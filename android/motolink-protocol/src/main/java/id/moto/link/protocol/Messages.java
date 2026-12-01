@@ -3,9 +3,11 @@ package id.moto.link.protocol;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /// Typed builders and parsers for the protocol messages.
@@ -122,6 +124,52 @@ public final class Messages
       this.lon = lon;
       this.exact = exact;
       this.action = action;
+    }
+  }
+
+  /// Forecast for the phone's position. Codes are WMO weather codes.
+  public static final class Weather
+  {
+    public static final class Hour
+    {
+      /// Local hour of day, 0-23.
+      public final int hour;
+      public final int code;
+      /// Precipitation probability, percent.
+      public final int pop;
+      /// Precipitation, mm.
+      public final double mm;
+      public final int temp;
+
+      public Hour(int hour, int code, int pop, double mm, int temp)
+      {
+        this.hour = hour;
+        this.code = code;
+        this.pop = pop;
+        this.mm = mm;
+        this.temp = temp;
+      }
+    }
+
+    public final String city;
+    public final int code;
+    public final int temp;
+    public final int hi;
+    public final int lo;
+    /// When the forecast was fetched, epoch seconds.
+    public final long time;
+    /// The coming hours, starting with the current one.
+    public final List<Hour> hours;
+
+    public Weather(String city, int code, int temp, int hi, int lo, long time, List<Hour> hours)
+    {
+      this.city = city;
+      this.code = code;
+      this.temp = temp;
+      this.hi = hi;
+      this.lo = lo;
+      this.time = time;
+      this.hours = hours;
     }
   }
 
@@ -332,6 +380,60 @@ public final class Messages
     if (id.isEmpty())
       throw new ProtocolException("place_ack without id");
     return id;
+  }
+
+  public static Message weather(Weather w)
+  {
+    Map<String, Object> o = new LinkedHashMap<>();
+    o.put("city", w.city);
+    o.put("code", w.code);
+    o.put("temp", w.temp);
+    o.put("hi", w.hi);
+    o.put("lo", w.lo);
+    o.put("t", w.time);
+    List<Object> hours = new ArrayList<>();
+    for (Weather.Hour h : w.hours)
+    {
+      Map<String, Object> ho = new LinkedHashMap<>();
+      ho.put("h", h.hour);
+      ho.put("code", h.code);
+      ho.put("pop", h.pop);
+      ho.put("mm", h.mm);
+      ho.put("temp", h.temp);
+      hours.add(ho);
+    }
+    o.put("hours", hours);
+    return Message.json(Protocol.WEATHER, Json.write(o));
+  }
+
+  public static Weather parseWeather(Message m) throws ProtocolException
+  {
+    return parseWeather(object(m, Protocol.WEATHER));
+  }
+
+  /// Also reads a weather payload stored as text, e.g. to show the last forecast after a restart.
+  public static Weather parseWeather(String json) throws ProtocolException
+  {
+    return parseWeather(Json.parseObject(json));
+  }
+
+  @SuppressWarnings("unchecked")
+  private static Weather parseWeather(Map<String, Object> o) throws ProtocolException
+  {
+    long time = Json.getLong(o, "t", 0);
+    if (time <= 0 || !(o.get("code") instanceof Number))
+      throw new ProtocolException("weather without time or code");
+    List<Weather.Hour> hours = new ArrayList<>();
+    if (o.get("hours") instanceof List<?> list)
+      for (Object item : list)
+        if (item instanceof Map)
+        {
+          Map<String, Object> h = (Map<String, Object>) item;
+          hours.add(new Weather.Hour(Json.getInt(h, "h", 0), Json.getInt(h, "code", 0), Json.getInt(h, "pop", 0),
+                                     Json.getDouble(h, "mm", 0), Json.getInt(h, "temp", 0)));
+        }
+    return new Weather(Json.getString(o, "city", ""), Json.getInt(o, "code", 0), Json.getInt(o, "temp", 0),
+                       Json.getInt(o, "hi", Integer.MIN_VALUE), Json.getInt(o, "lo", Integer.MIN_VALUE), time, hours);
   }
 
   /// Liveness check from the phone; the head unit answers with {@link #pong} carrying the same time.
