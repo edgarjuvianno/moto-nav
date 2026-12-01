@@ -115,4 +115,108 @@ public class MessagesTest
   {
     assertEquals(1e20, Json.parse("100000000000000000000"));
   }
+  @Test
+  public void notifRoundTrip() throws ProtocolException
+  {
+    String hash = Messages.iconHash("com.whatsapp:241");
+    Message m = Messages.notif(new Messages.Notif("0|com.whatsapp|1|null|10123", "WhatsApp", "Raka", "Udah otw?",
+                                                  1764483120L, hash));
+    assertEquals(Protocol.NOTIF, m.type);
+    Messages.Notif n = Messages.parseNotif(m);
+    assertEquals("0|com.whatsapp|1|null|10123", n.id);
+    assertEquals("WhatsApp", n.app);
+    assertEquals("Raka", n.title);
+    assertEquals("Udah otw?", n.text);
+    assertEquals(1764483120L, n.time);
+    assertEquals(hash, n.icon);
+  }
+
+  @Test
+  public void notifWithoutIconOmitsIt() throws ProtocolException
+  {
+    Message m = Messages.notif(new Messages.Notif("k", "Gmail", "KAI", "", 1L, ""));
+    assertFalse(m.text().contains("icon"));
+    assertEquals("", Messages.parseNotif(m).icon);
+  }
+
+  @Test
+  public void notifNeedsId()
+  {
+    assertThrows(ProtocolException.class,
+                 () -> Messages.parseNotif(Message.json(Protocol.NOTIF, "{\"app\":\"Gmail\"}")));
+  }
+
+  @Test
+  public void notifRemovedRoundTrip() throws ProtocolException
+  {
+    assertEquals("0|com.whatsapp|1|null|10123",
+                 Messages.parseNotifRemoved(Messages.notifRemoved("0|com.whatsapp|1|null|10123")));
+    assertThrows(ProtocolException.class,
+                 () -> Messages.parseNotifRemoved(Message.json(Protocol.NOTIF_REMOVED, "{}")));
+  }
+
+  @Test
+  public void iconHashIsStableHex()
+  {
+    String h = Messages.iconHash("com.whatsapp:241");
+    assertEquals(Protocol.ICON_HASH_BYTES * 2, h.length());
+    assertTrue(Messages.isIconHash(h));
+    assertEquals(h, Messages.iconHash("com.whatsapp:241"));
+    assertFalse(h.equals(Messages.iconHash("com.whatsapp:242")));
+    assertFalse(Messages.isIconHash("A1B2C3D4E5F60718"));
+    assertFalse(Messages.isIconHash("a1b2c3"));
+    assertFalse(Messages.isIconHash("../../etc/passwd"));
+  }
+
+  @Test
+  public void iconRequestRoundTrip() throws ProtocolException
+  {
+    String h = Messages.iconHash("x");
+    assertEquals(h, Messages.parseIconRequest(Messages.iconRequest(h)));
+    assertThrows(ProtocolException.class,
+                 () -> Messages.parseIconRequest(Message.json(Protocol.ICON_REQ, "{\"icon\":\"../a\"}")));
+  }
+
+  @Test
+  public void iconRoundTrip() throws ProtocolException
+  {
+    String h = "a1b2c3d4e5f60718";
+    byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0, (byte) 0xFF};
+    Message m = Messages.icon(h, png);
+    assertEquals(Protocol.ICON, m.type);
+    assertEquals(Protocol.ICON_HASH_BYTES + png.length, m.payload.length);
+    Messages.Icon icon = Messages.parseIcon(m);
+    assertEquals(h, icon.hash);
+    assertTrue(Arrays.equals(png, icon.png));
+    assertThrows(ProtocolException.class, () -> Messages.parseIcon(new Message(Protocol.ICON, new byte[8])));
+  }
+
+  @Test
+  public void iconSurvivesFraming() throws ProtocolException
+  {
+    byte[] png = new byte[3000];
+    for (int i = 0; i < png.length; ++i)
+      png[i] = (byte) i;
+    Message m = Messages.icon("0011223344556677", png);
+    Reassembler r = new Reassembler();
+    Message out = null;
+    for (byte[] p : new Framer().encode(m, Protocol.packetSize(185)))
+      out = r.feed(p);
+    assertEquals(m, out);
+  }
+
+  @Test
+  public void callRoundTrip() throws ProtocolException
+  {
+    Message ringing = Messages.call(new Messages.Call(Messages.Call.RINGING, "Ibu", "WhatsApp"));
+    Messages.Call c = Messages.parseCall(ringing);
+    assertTrue(c.isRinging());
+    assertEquals("Ibu", c.name);
+    assertEquals("WhatsApp", c.app);
+
+    Message idle = Messages.call(new Messages.Call(Messages.Call.IDLE, "Ibu", "WhatsApp"));
+    assertEquals("{\"state\":\"idle\"}", idle.text());
+    assertFalse(Messages.parseCall(idle).isRinging());
+    assertThrows(ProtocolException.class, () -> Messages.parseCall(Message.json(Protocol.CALL, "{}")));
+  }
 }

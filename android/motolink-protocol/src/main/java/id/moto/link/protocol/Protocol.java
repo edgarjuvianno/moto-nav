@@ -23,11 +23,23 @@ public final class Protocol
   /// Bigger messages are a bug on the sending side; the receiver drops them.
   public static final int MAX_MESSAGE = 64 * 1024;
 
-  // Message types, see the design page. Only hello, ping, pong and battery exist in M1.
+  // Message types, see the design page. Peers ignore types they don't know, so new ones keep VERSION.
   public static final int HELLO = 0x01;
   public static final int PING = 0x02;
   public static final int PONG = 0x03;
+  public static final int NOTIF = 0x10;
+  public static final int NOTIF_REMOVED = 0x11;
+  public static final int ICON_REQ = 0x12;
+  public static final int ICON = 0x13;
+  public static final int CALL = 0x20;
   public static final int BATTERY = 0x40;
+
+  /// App icons are square PNGs of this size, identified by an {@link #ICON_HASH_BYTES}-byte hash.
+  public static final int ICON_SIZE = 64;
+  public static final int ICON_HASH_BYTES = 8;
+  /// Notification text limits; the phone cuts longer values.
+  public static final int MAX_TITLE = 80;
+  public static final int MAX_TEXT = 300;
 
   private Protocol() {}
 
@@ -49,6 +61,11 @@ public final class Protocol
     case HELLO: return "hello";
     case PING: return "ping";
     case PONG: return "pong";
+    case NOTIF: return "notif";
+    case NOTIF_REMOVED: return "notif_removed";
+    case ICON_REQ: return "icon_req";
+    case ICON: return "icon";
+    case CALL: return "call";
     case BATTERY: return "battery";
     default: return String.format("0x%02x", type);
     }
