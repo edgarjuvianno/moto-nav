@@ -899,6 +899,8 @@ public final class MotoBar extends LinearLayout
     mWxDesc.setEllipsize(TextUtils.TruncateAt.END);
     wxDesc.addView(mWxDesc);
     mWxRange = text(13, false);
+    mWxRange.setSingleLine(true);
+    mWxRange.setEllipsize(TextUtils.TruncateAt.END);
     wxDesc.addView(mWxRange);
     wxTop.addView(wxDesc, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     mWxBox.addView(wxTop, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -2470,8 +2472,10 @@ public final class MotoBar extends LinearLayout
     mWxIcon.setText(Forecast.emoji(w.code));
     mWxTemp.setText(String.valueOf(w.temp));
     String name = Forecast.name(w.code);
-    mWxDesc.setText(w.city.isEmpty() ? name : name + " · " + w.city);
-    mWxRange.setText(w.hi == Integer.MIN_VALUE ? "" : "H " + w.hi + "° · L " + w.lo + "°");
+    // Condition names like "Thunderstorm" fill the line, so the city goes with the high and low.
+    mWxDesc.setText(name);
+    String range = w.hi == Integer.MIN_VALUE ? "" : "H " + w.hi + "° · L " + w.lo + "°";
+    mWxRange.setText(w.city.isEmpty() ? range : range.isEmpty() ? w.city : w.city + " · " + range);
     mWxChart.setHours(w.hours);
     String rain = Forecast.rainHint(w);
     mWxRain.setText(rain.isEmpty() ? "No rain in the next hours" : rain);
