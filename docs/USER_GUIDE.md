@@ -10,7 +10,7 @@ This guide walks you through setting up Moto Nav on a spare Android phone mounte
 - [4. Navigating](#4-navigating)
 - [5. Voice commands](#5-voice-commands)
 - [6. Saved places](#6-saved-places)
-- [7. Connecting your main phone (Chronos)](#7-connecting-your-main-phone-chronos)
+- [7. Connecting your main phone (RYDNEX LINK)](#7-connecting-your-main-phone-rydnex-link)
 - [8. Using the intercom button for voice (advanced)](#8-using-the-intercom-button-for-voice-advanced)
 - [9. Dock and app drawer](#9-dock-and-app-drawer)
 - [10. Trips](#10-trips)
@@ -26,7 +26,7 @@ This guide walks you through setting up Moto Nav on a spare Android phone mounte
 - A phone mount, and USB power from the bike if you can. Moto Nav keeps the screen on while charging.
 - Optional extras:
   - A Bluetooth helmet intercom, for hearing directions and giving voice commands.
-  - Your main phone with the **Chronos** app, for notifications, calls and weather.
+  - Your main phone with the **RYDNEX LINK** app, for notifications, calls, weather and places.
   - Root (Magisk), for ignition automation.
 
 ## 2. Install and first setup
@@ -38,7 +38,7 @@ This guide walks you through setting up Moto Nav on a spare Android phone mounte
    - **Home screen**, **Location** and **Microphone**: tap **Set** or **Allow**.
    - **Guidance voice**: tap **Download** to jump to the voices. Download one, such as Lessac or Amy, and tap **Use**.
    - **Voice commands model**: tap **Download** to jump to Whisper. **Base English** (about 157 MB) is recommended.
-   - The optional extras are music controls, the phone link (Chronos) and the intercom button. See sections 7 and 8.
+   - The optional extras are music controls, the phone link and the intercom button. See sections 7 and 8.
 5. Download the offline maps for your area: **Settings → Maps → Manage and update maps**.
 
 If a step is still missing, Moto Nav reminds you with a banner on the home screen.
@@ -54,11 +54,11 @@ Moto Nav works fully offline. You only need internet to download maps, voices an
 | Search box | Search places and addresses. While you're riding it starts voice input instead. |
 | ⛽ Fuel button | Finds the nearest gas stations. |
 | ⭐ Star button | Shows your saved places and lets you save your current location. |
-| Speed card | Your speed and GPS status. Tap it to open Trips. |
-| Side panel | Swipe or tap the dots to switch between **Music**, **Weather** and **Notifications**. It returns to Music after 15 seconds. |
+| Weather / speed card | While not navigating: the weather from your main phone, with a rain chart for the next 12 hours. Without a recent forecast it shows your speed and GPS status. Tap it to open Trips. |
+| Side panel | Swipe or tap the dots to switch between **Music** and **Notifications**. It returns to Music after 15 seconds. |
 | Grid button (bottom left) | App drawer, Trips, Find phone and Settings. Locked while riding. |
 | Dock icons | Your favourite apps. Long-press an icon to change the dock. |
-| Clock, date and batteries | The head unit's battery, and your main phone's battery once Chronos is connected. |
+| Clock, date and batteries | The head unit's battery, and your main phone's battery once RYDNEX LINK is connected. |
 | 🎤 Mic button | Voice commands. |
 
 Moto Nav considers you riding above 15 km/h, and stopped after 20 seconds below 5 km/h. While riding, the app drawer is locked and the search box switches to voice.
@@ -100,23 +100,27 @@ Short and clear phrases work best. Words like "nearest" and "near me" are fine. 
 - Give each place a short nickname you can say, such as **home**, **office** or **gym**. Then say "take me home" or "navigate to office".
 - **Rename or delete:** go to **Settings → Saved places**. Tap a place to rename it, or long-press it to delete it.
 
-## 7. Connecting your main phone (Chronos)
+## 7. Connecting your main phone (RYDNEX LINK)
 
-Moto Nav acts as a smartwatch for your main phone, using the free **Chronos** app.
+**RYDNEX LINK** is a small companion app for your main phone (Android 12 or newer). It links to Moto Nav over encrypted Bluetooth.
 
 What you get:
-- Notifications from your main phone, as a 5-second banner at the top plus a list in the Notifications panel. The list is kept until the phone disconnects.
-- An **Incoming call** banner with the caller's name. Tap it to hide it. It disappears by itself when the call ends.
-- Weather, with a heads-up banner when rain is expected within the hour.
+- Notifications from the apps you choose, with their real icons, as a 5-second banner at the top plus a list in the Notifications panel. A notification you open or dismiss on the phone disappears from the head unit too.
+- An **Incoming call** banner with the caller's name, for phone calls and app calls such as WhatsApp. It disappears when you answer or decline on the phone.
+- Weather for your phone's area, with a 12-hour rain chart and a heads-up banner when rain is expected in the next hour.
+- **Places from your phone**: in Google Maps, tap **Share → RYDNEX LINK**, then **Navigate**, **Show on map** or **Save place**. If the bike is off, the place waits and goes out when Moto Nav connects. While you're navigating, a new route waits for **Go** instead of replacing yours.
 - Your main phone's battery level, with a warning at 20% or below.
-- **Find phone**: open the app drawer → **Find phone** to make your main phone ring until you tap **Found it**.
+- **Find phone**: open the app drawer → **Find phone**. Your main phone rings at full alarm volume, even on silent, until you tap **Found it** on either screen, or for 60 seconds.
 
 Setup:
-1. On the head unit, turn Bluetooth on.
-2. In **Settings → Setup**, tap **Allow** next to **Phone link (Chronos)** to grant the Nearby devices permission.
-3. Open Moto Nav and keep it on screen.
-4. On your main phone, install **Chronos** from the Play Store and add a new watch. Pick the device that has the head unit's Bluetooth name.
-5. Moto Nav shows "Phone connected (Chronos)".
+1. Install `RYDNEX-LINK-…apk` from [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest) on your main phone.
+2. On the head unit, turn Bluetooth on. In **Settings → Setup**, tap **Allow** next to **Phone link**.
+3. On the head unit, open **Settings → Phone link → Pair phone**. Pairing stays open for 2 minutes.
+4. On the main phone, open RYDNEX LINK and tap **Pair**. Pick Moto Nav, then confirm the same code on both screens.
+5. Finish the rest of RYDNEX LINK's **Setup** list: Notification access, Location (approximate, for the weather), Notifications, Full-screen alarm and Run in background. If Notification access is greyed out, open **App info → ⋮ → Allow restricted settings** first.
+6. In RYDNEX LINK, open **Notifications** and switch on the apps you want on the bike. Every app starts off. Phone calls always come through.
+
+From then on the phone connects by itself within seconds of the head unit turning on. Moto Nav remembers one phone; pairing a new one replaces it.
 
 ## 8. Using the intercom button for voice (advanced)
 
@@ -189,7 +193,7 @@ Moto Nav is free. Only download it from this repository's [Releases](https://git
 | "Download a voice input model in Settings" | Download Whisper Base English in **Settings → Voice input**. |
 | Voice commands misheard | Speak English, in short phrases, after the listening screen appears. Use saved places for local names. |
 | GPS stuck on "searching" | Make sure location is on and the phone can see the sky. The first fix after a long time off can take a minute. |
-| Weather or notifications say "Connect your phone with Chronos" | Check **Settings → Setup → Phone link (Chronos)**, then follow [section 7](#7-connecting-your-main-phone-chronos). |
+| Notifications say "Pair your phone in Settings → Phone link", or no weather card | Check **Settings → Setup → Phone link**, then follow [section 7](#7-connecting-your-main-phone-rydnex-link). On the main phone, open RYDNEX LINK and finish its Setup list. |
 | Music panel shows nothing | In **Settings → Setup**, tap **Set** next to **Music controls** and allow Moto Nav. |
 | Apps button does nothing | It's locked while riding. Stop first. |
 | Ignition automation missing from Settings | The phone isn't rooted, or Magisk denied Moto Nav. |

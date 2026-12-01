@@ -10,7 +10,7 @@ Panduan ini membahas cara memasang Moto Nav di HP cadangan yang dipasang di moto
 - [4. Navigasi](#4-navigasi)
 - [5. Perintah suara](#5-perintah-suara)
 - [6. Tempat tersimpan](#6-tempat-tersimpan)
-- [7. Menghubungkan HP utama (Chronos)](#7-menghubungkan-hp-utama-chronos)
+- [7. Menghubungkan HP utama (RYDNEX LINK)](#7-menghubungkan-hp-utama-rydnex-link)
 - [8. Tombol intercom untuk perintah suara (lanjutan)](#8-tombol-intercom-untuk-perintah-suara-lanjutan)
 - [9. Dock dan menu aplikasi](#9-dock-dan-menu-aplikasi)
 - [10. Riwayat perjalanan (Trips)](#10-riwayat-perjalanan-trips)
@@ -28,7 +28,7 @@ Catatan: tampilan app memakai bahasa Inggris, jadi nama menu dan tombol di pandu
 - Holder HP. Sebaiknya juga ada colokan USB dari motor, karena layar tetap menyala selama HP dicas.
 - Opsional:
   - Intercom helm Bluetooth, untuk mendengar arah dan memberi perintah suara.
-  - HP utama dengan app **Chronos**, untuk notifikasi, telepon, dan cuaca.
+  - HP utama dengan app **RYDNEX LINK**, untuk notifikasi, telepon, cuaca, dan kirim tempat.
   - Root (Magisk), untuk fitur ikut kunci kontak.
 
 ## 2. Install dan setup awal
@@ -40,7 +40,7 @@ Catatan: tampilan app memakai bahasa Inggris, jadi nama menu dan tombol di pandu
    - **Home screen**, **Location**, dan **Microphone**: tekan **Set** atau **Allow**.
    - **Guidance voice**: tekan **Download** untuk lompat ke daftar suara. Download satu, misalnya Lessac atau Amy, lalu tekan **Use**.
    - **Voice commands model**: tekan **Download** untuk lompat ke Whisper. Disarankan **Base English** (sekitar 157 MB).
-   - Tambahan opsional: kontrol musik, koneksi HP (Chronos), dan tombol intercom. Lihat bagian 7 dan 8.
+   - Tambahan opsional: kontrol musik, koneksi HP, dan tombol intercom. Lihat bagian 7 dan 8.
 5. Download peta offline wilayahmu: **Settings → Maps → Manage and update maps**.
 
 Kalau masih ada langkah yang belum beres, Moto Nav akan mengingatkan lewat banner di layar utama.
@@ -56,11 +56,11 @@ Moto Nav berjalan sepenuhnya offline. Internet hanya dibutuhkan untuk download p
 | Kotak pencarian | Cari tempat dan alamat. Saat riding, mengetuknya langsung membuka input suara. |
 | ⛽ Tombol bensin | Mencari SPBU terdekat. |
 | ⭐ Tombol bintang | Daftar tempat tersimpan, dan menyimpan lokasi saat ini. |
-| Kartu kecepatan | Kecepatan dan status GPS. Ketuk untuk membuka Trips. |
-| Panel samping | Geser atau ketuk titik untuk pindah antara **Music**, **Weather**, dan **Notifications**. Kembali ke Music setelah 15 detik. |
+| Kartu cuaca / kecepatan | Saat tidak navigasi: cuaca dari HP utama, dengan grafik peluang hujan 12 jam. Kalau belum ada prakiraan terbaru, kartu menampilkan kecepatan dan status GPS. Ketuk untuk membuka Trips. |
+| Panel samping | Geser atau ketuk titik untuk pindah antara **Music** dan **Notifications**. Kembali ke Music setelah 15 detik. |
 | Tombol kotak-kotak (kiri bawah) | Menu aplikasi, Trips, Find phone, dan Settings. Terkunci saat riding. |
 | Ikon dock | Aplikasi favorit. Tekan lama ikon untuk mengatur dock. |
-| Jam, tanggal, baterai | Baterai HP head unit, dan baterai HP utama setelah Chronos tersambung. |
+| Jam, tanggal, baterai | Baterai HP head unit, dan baterai HP utama setelah RYDNEX LINK tersambung. |
 | 🎤 Tombol mic | Perintah suara. |
 
 Moto Nav menganggap kamu sedang riding kalau kecepatan di atas 15 km/jam, dan berhenti setelah 20 detik di bawah 5 km/jam. Saat riding, menu aplikasi terkunci dan kotak pencarian beralih ke input suara.
@@ -102,23 +102,27 @@ Kalimat pendek dan jelas paling mudah dikenali. Kata seperti "nearest" atau "nea
 - Beri nama panggilan pendek yang gampang diucapkan, misalnya **home**, **office**, atau **gym**. Lalu bilang "take me home" atau "navigate to office".
 - **Ganti nama atau hapus:** buka **Settings → Saved places**. Ketuk untuk ganti nama, tekan lama untuk menghapus.
 
-## 7. Menghubungkan HP utama (Chronos)
+## 7. Menghubungkan HP utama (RYDNEX LINK)
 
-Moto Nav berperan sebagai smartwatch untuk HP utamamu, lewat app gratis **Chronos**.
+**RYDNEX LINK** adalah app pendamping kecil untuk HP utamamu (Android 12 ke atas). App ini tersambung ke Moto Nav lewat Bluetooth yang terenkripsi.
 
 Yang kamu dapat:
-- Notifikasi dari HP utama, tampil sebagai banner 5 detik di atas, plus daftar di panel Notifications. Daftar itu disimpan sampai HP terputus.
-- Banner **Incoming call** dengan nama penelepon. Ketuk untuk menutup. Banner hilang sendiri saat panggilan selesai.
-- Cuaca, plus banner peringatan kalau akan hujan dalam satu jam.
+- Notifikasi dari app yang kamu pilih, lengkap dengan ikon aslinya, tampil sebagai banner 5 detik di atas plus daftar di panel Notifications. Notifikasi yang dibuka atau dihapus di HP ikut hilang dari head unit.
+- Banner **Incoming call** dengan nama penelepon, untuk telepon biasa maupun panggilan app seperti WhatsApp. Banner hilang saat panggilan diangkat atau ditolak di HP.
+- Cuaca untuk lokasi HP, dengan grafik peluang hujan 12 jam dan banner peringatan kalau akan hujan dalam satu jam ke depan.
+- **Kirim tempat dari HP**: di Google Maps, tekan **Share → RYDNEX LINK**, lalu **Navigate**, **Show on map**, atau **Save place**. Kalau motor sedang mati, tempatnya menunggu dan terkirim saat Moto Nav tersambung. Saat sedang navigasi, rute baru menunggu tombol **Go** supaya rute yang berjalan tidak terganti.
 - Persentase baterai HP utama, dengan peringatan saat 20% atau kurang.
-- **Find phone**: buka menu aplikasi → **Find phone** untuk membuat HP utama berdering sampai kamu tekan **Found it**.
+- **Find phone**: buka menu aplikasi → **Find phone**. HP utama berdering dengan volume alarm penuh, walaupun mode senyap, sampai kamu tekan **Found it** di salah satu layar, atau selama 60 detik.
 
 Cara setup:
-1. Di HP head unit, nyalakan Bluetooth.
-2. Di **Settings → Setup**, tekan **Allow** di sebelah **Phone link (Chronos)** untuk memberi izin Perangkat di sekitar.
-3. Buka Moto Nav dan biarkan tetap tampil di layar.
-4. Di HP utama, install **Chronos** dari Play Store dan tambahkan jam baru. Pilih perangkat dengan nama Bluetooth HP head unit.
-5. Moto Nav akan menampilkan "Phone connected (Chronos)".
+1. Install `RYDNEX-LINK-…apk` dari [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest) di HP utama.
+2. Di head unit, nyalakan Bluetooth. Di **Settings → Setup**, tekan **Allow** di sebelah **Phone link**.
+3. Di head unit, buka **Settings → Phone link → Pair phone**. Mode pairing terbuka selama 2 menit.
+4. Di HP utama, buka RYDNEX LINK dan tekan **Pair**. Pilih Moto Nav, lalu konfirmasi kode yang sama di kedua layar.
+5. Selesaikan sisa daftar **Setup** di RYDNEX LINK: Notification access, Location (perkiraan, untuk cuaca), Notifications, Full-screen alarm, dan Run in background. Kalau Notification access tidak bisa ditekan, buka **App info → ⋮ → Allow restricted settings** dulu.
+6. Di RYDNEX LINK, buka **Notifications** dan nyalakan app yang ingin tampil di motor. Semua app mati di awal. Telepon biasa selalu masuk.
+
+Setelah itu HP tersambung sendiri beberapa detik setelah head unit menyala. Moto Nav mengingat satu HP; pairing HP baru akan menggantikannya.
 
 ## 8. Tombol intercom untuk perintah suara (lanjutan)
 
@@ -191,7 +195,7 @@ Moto Nav gratis. Download hanya dari [Releases](https://github.com/edgarjuvianno
 | Muncul "Download a voice input model in Settings" | Download Whisper Base English di **Settings → Voice input**. |
 | Perintah suara salah dengar | Bicara dalam bahasa Inggris dengan kalimat pendek, setelah layar mendengarkan muncul. Pakai tempat tersimpan untuk nama lokal. |
 | GPS terus "searching" | Pastikan lokasi aktif dan HP bisa "melihat" langit. Fix pertama setelah lama mati bisa butuh satu menit. |
-| Weather atau Notifications bertuliskan "Connect your phone with Chronos" | Cek **Settings → Setup → Phone link (Chronos)**, lalu ikuti [bagian 7](#7-menghubungkan-hp-utama-chronos). |
+| Notifications bertuliskan "Pair your phone in Settings → Phone link", atau kartu cuaca tidak muncul | Cek **Settings → Setup → Phone link**, lalu ikuti [bagian 7](#7-menghubungkan-hp-utama-rydnex-link). Di HP utama, buka RYDNEX LINK dan selesaikan daftar Setup-nya. |
 | Panel musik kosong | Di **Settings → Setup**, tekan **Set** di sebelah **Music controls** lalu izinkan Moto Nav. |
 | Tombol menu aplikasi tidak bisa ditekan | Terkunci saat riding. Berhenti dulu. |
 | Ignition automation tidak ada di Settings | HP belum root, atau Magisk menolak Moto Nav. |

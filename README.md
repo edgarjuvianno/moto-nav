@@ -38,8 +38,11 @@ RYDNEX turns a spare Android phone into a dashboard for your motorcycle. It runs
 - Heat warning when the battery or CPU gets too hot
 - Trip history
 
-**Watch link (Chronos)**
-- RYDNEX acts as a Chronos-compatible watch, so your main phone's notifications, calls (with a reject button), weather and media show up on the head unit
+**Phone link (RYDNEX LINK)**
+- A companion app for your main phone links to the head unit over encrypted Bluetooth
+- Notifications from the apps you pick, with their icons, and incoming call banners (WhatsApp calls too)
+- Weather with a 12-hour rain chart and rain warnings
+- Share a place from Google Maps to navigate to it, show it or save it
 - Find your phone from the head unit
 
 **Ignition automation (root)**
