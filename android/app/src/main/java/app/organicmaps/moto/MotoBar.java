@@ -222,15 +222,10 @@ public final class MotoBar extends LinearLayout
   private final MotoPager mPager;
   private final LinearLayout mDots;
   /// Top-right card while not navigating: the phone's forecast, or speed when there is none or it is stale.
-  private final LinearLayout mWxBox;
-  private final TextView mWxIcon;
-  private final TextView mWxTemp;
-  private final TextView mWxUnit;
-  private final TextView mWxDesc;
-  private final TextView mWxRange;
-  private final MotoRainChart mWxChart;
-  private final TextView mWxRain;
-  private final TextView mWxGps;
+  private final MotoWeatherCard mWxBox;
+  /// The same forecast as a side pager page, only while navigating (the top-right card shows the route then).
+  private final MotoWeatherCard mWxNav;
+  private final View mWxNavPage;
   @Nullable
   private Messages.Weather mWeather;
   private final LinearLayout mNotifList;
@@ -874,52 +869,10 @@ public final class MotoBar extends LinearLayout
                       new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                                                   ViewGroup.LayoutParams.MATCH_PARENT));
 
-    mWxBox = new LinearLayout(activity);
-    mWxBox.setOrientation(VERTICAL);
+    mWxBox = new MotoWeatherCard(activity);
     mWxBox.setVisibility(GONE);
-    LinearLayout wxTop = new LinearLayout(activity);
-    wxTop.setOrientation(HORIZONTAL);
-    wxTop.setGravity(Gravity.CENTER_VERTICAL);
-    mWxIcon = text(30, false);
-    wxTop.addView(mWxIcon);
-    mWxTemp = text(46, true);
-    mWxTemp.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-    mWxTemp.setIncludeFontPadding(false);
-    mWxTemp.setPadding(dp(8), 0, 0, 0);
-    wxTop.addView(mWxTemp);
-    mWxUnit = text(16, true);
-    mWxUnit.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
-    mWxUnit.setText("°C");
-    mWxUnit.setPadding(dp(1), 0, dp(10), dp(20));
-    wxTop.addView(mWxUnit);
-    LinearLayout wxDesc = new LinearLayout(activity);
-    wxDesc.setOrientation(VERTICAL);
-    mWxDesc = text(15, true);
-    mWxDesc.setSingleLine(true);
-    mWxDesc.setEllipsize(TextUtils.TruncateAt.END);
-    wxDesc.addView(mWxDesc);
-    mWxRange = text(13, false);
-    mWxRange.setSingleLine(true);
-    mWxRange.setEllipsize(TextUtils.TruncateAt.END);
-    wxDesc.addView(mWxRange);
-    wxTop.addView(wxDesc, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    mWxBox.addView(wxTop, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    mWxChart = new MotoRainChart(activity);
-    LayoutParams chartLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
-    chartLp.topMargin = dp(6);
-    mWxBox.addView(mWxChart, chartLp);
-    LinearLayout wxFoot = new LinearLayout(activity);
-    wxFoot.setOrientation(HORIZONTAL);
-    wxFoot.setGravity(Gravity.CENTER_VERTICAL);
-    mWxRain = text(13, true);
-    mWxRain.setSingleLine(true);
-    mWxRain.setEllipsize(TextUtils.TruncateAt.END);
-    wxFoot.addView(mWxRain, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    mWxGps = text(12, true);
-    wxFoot.addView(mWxGps);
-    LayoutParams footLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    footLp.topMargin = dp(4);
-    mWxBox.addView(wxFoot, footLp);
+    mWxNav = new MotoWeatherCard(activity);
+    mWxNavPage = new MotoFit(activity, mWxNav);
     mInfoCard.addView(new MotoFit(activity, mWxBox),
                       new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                                                   ViewGroup.LayoutParams.MATCH_PARENT));
@@ -1139,19 +1092,13 @@ public final class MotoBar extends LinearLayout
     mDots.setOrientation(HORIZONTAL);
     mDots.setGravity(Gravity.CENTER);
     mDots.setPadding(0, dp(4), 0, 0);
-    for (int i = 0; i < 2; i++)
-    {
-      View dot = new View(activity);
-      int page = i;
-      dot.setOnClickListener(v -> mPager.setPage(page, true));
-      mDots.addView(dot, margins(new LayoutParams(dp(8), dp(8)), i == 0 ? 0 : 8));
-    }
+    buildDots();
     mMediaBox.addView(mDots, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     mPager.setListener(new MotoPager.Listener() {
       @Override
       public void onPageChanged(int page, boolean byUser)
       {
-        if (page == 1)
+        if (mPager.getChildAt(page) == mNotifScroll)
           mNotifScroll.scrollTo(0, 0);
         updateDots();
         touchPager();
@@ -1509,12 +1456,8 @@ public final class MotoBar extends LinearLayout
     mLoaderCancel.setTextColor(c.text);
     mLoaderCancel.setBackground(MotoColors.rounded(c.surfaceHigh, dp(20)));
     mDock.setBackground(MotoColors.rounded(c.card, dp(27)));
-    mWxTemp.setTextColor(c.text);
-    mWxUnit.setTextColor(c.text);
-    mWxDesc.setTextColor(c.text);
-    mWxRange.setTextColor(c.textDim);
-    mWxRain.setTextColor(rainColor());
-    mWxChart.setColors(c.surfaceHigh, rainColor(), c.textDim);
+    mWxBox.setColors(c);
+    mWxNav.setColors(c);
     renderWeather();
     renderNotifs();
     updateDots();
@@ -1750,10 +1693,11 @@ public final class MotoBar extends LinearLayout
     int tint = !permission || !mProviderEnabled ? mColors.bad : fresh ? mColors.ok : mColors.warn;
     mGpsIcon.setColorFilter(tint);
     mGpsText.setTextColor(tint);
-    mWxGps.setTextColor(tint);
-    mWxGps.setText(!permission || !mProviderEnabled ? "No GPS"
-                   : fresh && loc != null          ? "GPS ±" + Math.round(loc.getAccuracy()) + " m"
-                                                   : "GPS searching");
+    String gps = !permission || !mProviderEnabled ? "No GPS"
+               : fresh && loc != null          ? "GPS ±" + Math.round(loc.getAccuracy()) + " m"
+                                               : "GPS searching";
+    mWxBox.setGps(gps, tint);
+    mWxNav.setGps(gps, tint);
     updateIdleCard(RoutingController.get().isNavigating());
     if (!permission)
       mGpsText.setText("GPS · no permission");
@@ -2332,6 +2276,20 @@ public final class MotoBar extends LinearLayout
       mHandler.postDelayed(mPagerReturn, PAGER_RETURN_MS);
   }
 
+  /// One dot per pager page; the weather page comes and goes with navigation.
+  private void buildDots()
+  {
+    mDots.removeAllViews();
+    for (int i = 0; i < mPager.getPageCount(); i++)
+    {
+      View dot = new View(mActivity);
+      int page = i;
+      dot.setOnClickListener(v -> mPager.setPage(page, true));
+      mDots.addView(dot, margins(new LayoutParams(dp(8), dp(8)), i == 0 ? 0 : 8));
+    }
+    updateDots();
+  }
+
   private void updateDots()
   {
     if (mColors == null)
@@ -2452,16 +2410,26 @@ public final class MotoBar extends LinearLayout
     return w != null && System.currentTimeMillis() - w.time * 1000 < WEATHER_FRESH_MS;
   }
 
+  /// Idle: weather (or speed) top right. Navigating: the route top right, and weather joins the side pager.
   private void updateIdleCard(boolean navigating)
   {
-    boolean weather = !navigating && isWeatherFresh();
+    boolean fresh = isWeatherFresh();
+    boolean weather = !navigating && fresh;
     mIdleBox.setVisibility(navigating || weather ? GONE : VISIBLE);
     mWxBox.setVisibility(weather ? VISIBLE : GONE);
+    boolean inPager = mWxNavPage.getParent() != null;
+    if (navigating && fresh && !inPager)
+      mPager.addPage(mWxNavPage, 1);
+    else if (!(navigating && fresh) && inPager)
+      mPager.removePage(mWxNavPage);
+    else
+      return;
+    buildDots();
   }
 
   private int rainColor()
   {
-    return android.graphics.Color.luminance(mColors.card) < 0.5f ? 0xFF5EA2FF : 0xFF1E63C8;
+    return MotoWeatherCard.rainColor(mColors);
   }
 
   private void renderWeather()
@@ -2469,17 +2437,8 @@ public final class MotoBar extends LinearLayout
     Messages.Weather w = mWeather;
     if (w == null || mColors == null)
       return;
-    mWxIcon.setText(Forecast.emoji(w.code));
-    mWxTemp.setText(String.valueOf(w.temp));
-    String name = Forecast.name(w.code);
-    // Condition names like "Thunderstorm" fill the line, so the city goes with the high and low.
-    mWxDesc.setText(name);
-    String range = w.hi == Integer.MIN_VALUE ? "" : "H " + w.hi + "° · L " + w.lo + "°";
-    mWxRange.setText(w.city.isEmpty() ? range : range.isEmpty() ? w.city : w.city + " · " + range);
-    mWxChart.setHours(w.hours);
-    String rain = Forecast.rainHint(w);
-    mWxRain.setText(rain.isEmpty() ? "No rain in the next hours" : rain);
-    mWxRain.setTextColor(rain.isEmpty() ? mColors.textDim : rainColor());
+    mWxBox.render(w);
+    mWxNav.render(w);
     updateIdleCard(RoutingController.get().isNavigating());
   }
 
@@ -2694,8 +2653,7 @@ public final class MotoBar extends LinearLayout
       label = "Saved from phone";
       break;
     default:
-      if (!routing)
-        app.organicmaps.sdk.Framework.nativeZoomToPoint(p.lat, p.lon, 17, true);
+      showPin(p, !routing);
       break;
     }
     if (mBannerCall)
@@ -2705,6 +2663,21 @@ public final class MotoBar extends LinearLayout
     }
     showBanner(label, p.name, msg.toString(), false, 30000L, "Go", () -> navigateToPlace(target));
     bannerGlyph(R.drawable.ic_moto_pin, mColors.accent);
+  }
+
+  /// Drops a named pin on the map through Organic Maps' map API (the same as an om://map link), and moves the map
+  /// to it unless a route is on screen.
+  private void showPin(@NonNull Messages.Place p, boolean move)
+  {
+    String url = String.format(Locale.ROOT, "om://map?v=1&ll=%.6f,%.6f&n=%s", p.lat, p.lon,
+                               android.net.Uri.encode(p.name.isEmpty() ? "Place from phone" : p.name));
+    if (app.organicmaps.sdk.Framework.nativeParseAndSetApiUrl(url) != app.organicmaps.sdk.api.RequestType.MAP)
+      return;
+    if (move)
+    {
+      app.organicmaps.sdk.Framework.nativeStopLocationFollow();
+      app.organicmaps.sdk.Map.executeMapApiRequest();
+    }
   }
 
   @Override
