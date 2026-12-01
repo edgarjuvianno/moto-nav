@@ -219,4 +219,42 @@ public class MessagesTest
     assertFalse(Messages.parseCall(idle).isRinging());
     assertThrows(ProtocolException.class, () -> Messages.parseCall(Message.json(Protocol.CALL, "{}")));
   }
+  @Test
+  public void placeRoundTrip() throws ProtocolException
+  {
+    Message m = Messages.place(new Messages.Place("p7", "Kopi Toko Djawa", "Jl. Braga No.81, Bandung", -6.91766,
+                                                  107.60938, true, Messages.Place.NAVIGATE));
+    assertEquals(Protocol.PLACE, m.type);
+    Messages.Place p = Messages.parsePlace(m);
+    assertEquals("p7", p.id);
+    assertEquals("Kopi Toko Djawa", p.name);
+    assertEquals("Jl. Braga No.81, Bandung", p.addr);
+    assertEquals(-6.91766, p.lat, 0);
+    assertEquals(107.60938, p.lon, 0);
+    assertTrue(p.exact);
+    assertEquals(Messages.Place.NAVIGATE, p.action);
+  }
+
+  @Test
+  public void placeChecksCoordinatesAndAction() throws ProtocolException
+  {
+    assertThrows(ProtocolException.class,
+                 () -> Messages.parsePlace(Message.json(Protocol.PLACE, "{\"id\":\"a\",\"lat\":91,\"lon\":0}")));
+    assertThrows(ProtocolException.class,
+                 () -> Messages.parsePlace(Message.json(Protocol.PLACE, "{\"id\":\"a\",\"lat\":1}")));
+    assertThrows(ProtocolException.class,
+                 () -> Messages.parsePlace(Message.json(Protocol.PLACE, "{\"lat\":1,\"lon\":2}")));
+    Messages.Place p = Messages.parsePlace(
+        Message.json(Protocol.PLACE, "{\"id\":\"a\",\"lat\":-6,\"lon\":107,\"action\":\"teleport\"}"));
+    assertEquals("unknown actions fall back to showing the place", Messages.Place.SHOW, p.action);
+    assertTrue(p.exact);
+    assertEquals(-6.0, p.lat, 0);
+  }
+
+  @Test
+  public void placeAckRoundTrip() throws ProtocolException
+  {
+    assertEquals("p7", Messages.parsePlaceAck(Messages.placeAck("p7")));
+    assertThrows(ProtocolException.class, () -> Messages.parsePlaceAck(Message.json(Protocol.PLACE_ACK, "{}")));
+  }
 }
