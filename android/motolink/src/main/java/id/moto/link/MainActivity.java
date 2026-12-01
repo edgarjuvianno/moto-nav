@@ -89,6 +89,8 @@ public final class MainActivity extends Activity implements LinkState.Listener
   /// Bumped per share so a slow lookup can't overwrite a newer one.
   private int mShareSeq;
   private LinearLayout mPlaces;
+  /// Shown under Setup while notification access is missing: sideloaded apps need "restricted settings" first.
+  private LinearLayout mRestricted;
   private LinearLayout mWeather;
   private LinearLayout mSteps;
   /// Progress or error of the pairing flow, shown under the Pair step; null when idle.
@@ -200,13 +202,16 @@ public final class MainActivity extends Activity implements LinkState.Listener
     notifsHead.addView(notifsLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     notifsHead.addView(text("›", 20, false, mDim));
     notifs.addView(notifsHead);
-    mNotifsDetail = text("", 15, false, mText);
+    mNotifsDetail = text("", 16, false, mText);
     notifs.addView(mNotifsDetail);
     notifs.setOnClickListener(v -> startActivity(new Intent(this, NotificationsActivity.class)));
     root.addView(notifs);
 
     mPlaces = card();
     root.addView(mPlaces);
+    TextView placesHint = text("To send a place, tap Share in your maps app and pick RYDNEX LINK.", 14, false, mDim);
+    placesHint.setPadding(dp(4), dp(2), dp(4), dp(6));
+    root.addView(placesHint);
 
     TextView setup = text("Setup", 12, true, mAccent);
     setup.setAllCaps(true);
@@ -215,6 +220,13 @@ public final class MainActivity extends Activity implements LinkState.Listener
     root.addView(setup);
     mSteps = card();
     root.addView(mSteps);
+    mRestricted = card();
+    mRestricted.setBackground(rounded(mDark ? 0xFF1F252D : 0xFFDDE2E8, dp(18)));
+    mRestricted.addView(text("If access is greyed out", 12, true, mWarn));
+    mRestricted.addView(text("Open App info → ⋮ → Allow restricted settings, then come back.", 14, false, mText));
+    mRestricted.setOnClickListener(v -> startActivity(
+        new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
+    root.addView(mRestricted);
     TextView hint = text("Pairing starts on the bike: on RYDNEX open Settings → Phone link → Pair phone, then tap "
                              + "Pair here within two minutes.",
                          13, false, mDim);
@@ -605,16 +617,26 @@ public final class MainActivity extends Activity implements LinkState.Listener
     label.setLetterSpacing(0.08f);
     mPlaces.addView(label);
     List<PlaceQueue.Entry> entries = new PlaceQueue(this).entries();
+    mPlaces.setVisibility(entries.isEmpty() ? View.GONE : View.VISIBLE);
     for (int i = 0; i < Math.min(3, entries.size()); ++i)
     {
       PlaceQueue.Entry e = entries.get(i);
+      if (i > 0)
+      {
+        View div = new View(this);
+        div.setBackgroundColor(mDark ? 0xFF1F252D : 0xFFDDE2E8);
+        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                                       Math.max(1, dp(1)));
+        divLp.setMargins(0, dp(6), 0, dp(2));
+        mPlaces.addView(div, divLp);
+      }
       LinearLayout row = new LinearLayout(this);
       row.setOrientation(LinearLayout.HORIZONTAL);
       row.setGravity(Gravity.CENTER_VERTICAL);
-      row.setPadding(0, dp(6), 0, dp(2));
+      row.setPadding(0, dp(8), 0, dp(4));
       LinearLayout texts = new LinearLayout(this);
       texts.setOrientation(LinearLayout.VERTICAL);
-      TextView name = text(e.place.name, 15, true, mText);
+      TextView name = text(e.place.name, 16, true, mText);
       name.setSingleLine(true);
       name.setEllipsize(android.text.TextUtils.TruncateAt.END);
       texts.addView(name);
@@ -625,11 +647,11 @@ public final class MainActivity extends Activity implements LinkState.Listener
         default -> "Show";
       };
       texts.addView(text(action + " · " + (e.sent ? "sent " + hm.format(new Date(e.time)) : "waiting for RYDNEX"),
-                         13, false, mDim));
+                         14, false, mDim));
       row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
       View dot = new View(this);
-      dot.setBackground(rounded(e.sent ? mOk : mWarn, dp(4)));
-      row.addView(dot, new LinearLayout.LayoutParams(dp(8), dp(8)));
+      dot.setBackground(rounded(e.sent ? mOk : mWarn, dp(5)));
+      row.addView(dot, new LinearLayout.LayoutParams(dp(10), dp(10)));
       PlaceLink.Result again = new PlaceLink.Result(e.place.name, e.place.addr, e.place.lat, e.place.lon,
                                                     e.place.exact);
       row.setOnClickListener(v -> {
@@ -639,9 +661,6 @@ public final class MainActivity extends Activity implements LinkState.Listener
       });
       mPlaces.addView(row);
     }
-    TextView hint = text("To send a place, tap Share in your maps app and pick RYDNEX LINK.", 13, false, mDim);
-    hint.setPadding(0, dp(6), 0, 0);
-    mPlaces.addView(hint);
   }
 
   private String lastSeen(SimpleDateFormat hm)
@@ -669,11 +688,9 @@ public final class MainActivity extends Activity implements LinkState.Listener
     else
       step(2, "Pair with RYDNEX", pairDesc, false, mBonding != null ? null : "Pair", v -> pair());
     boolean access = NotifListener.isEnabled(this);
-    step(3, "Notification access",
-         access ? "Allowed"
-                : "To forward notifications and calls. If the switch is greyed out, open App info → ⋮ → Allow "
-                      + "restricted settings first.",
-         access, "Allow", v -> openListenerSettings());
+    step(3, "Notification access", access ? "Allowed" : "To forward notifications and calls", access, "Allow",
+         v -> openListenerSettings());
+    mRestricted.setVisibility(access ? View.GONE : View.VISIBLE);
     boolean location = WeatherUpdater.hasPermission(this);
     step(4, "Location", location ? "Approximate, for the weather" : "Approximate, for the weather on RYDNEX",
          location, "Allow",
