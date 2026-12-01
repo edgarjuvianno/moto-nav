@@ -74,6 +74,9 @@ public final class MotoLinkServer
 
     /// An icon requested by {@link #getIcon} arrived.
     void onPhoneIcon(@NonNull String hash);
+
+    /// A place shared on the phone; already acknowledged, so it arrives once.
+    void onPhonePlace(@NonNull Messages.Place place);
   }
 
   private static final String TAG = "MotoLink";
@@ -128,6 +131,11 @@ public final class MotoLinkServer
   @Nullable
   private PhoneListener mPhoneListener;
   private final MotoLinkIcons mIcons;
+  /// A place that arrived while nobody listened; handed over by {@link #setPhoneListener}.
+  @Nullable
+  private Messages.Place mPendingPlace;
+  /// Recently received place ids: an ack lost with the link makes the phone send the place again.
+  private final ArrayDeque<String> mPlaceIds = new ArrayDeque<>();
   /// Icon hashes asked for on the current link, so each is requested once.
   private final Set<String> mRequestedIcons = new HashSet<>();
   private boolean mStarted;
@@ -323,6 +331,12 @@ public final class MotoLinkServer
   public void setPhoneListener(@Nullable PhoneListener listener)
   {
     mPhoneListener = listener;
+    Messages.Place place = mPendingPlace;
+    if (listener != null && place != null)
+    {
+      mPendingPlace = null;
+      listener.onPhonePlace(place);
+    }
   }
 
   /// The cached app icon, or null; a missing one is requested from the phone and announced via
@@ -835,6 +849,19 @@ public final class MotoLinkServer
         Messages.Call call = Messages.parseCall(m);
         if (mPhoneListener != null)
           mPhoneListener.onPhoneCall(call);
+        break;
+      case Protocol.PLACE:
+        Messages.Place place = Messages.parsePlace(m);
+        send(peer, Messages.placeAck(place.id));
+        if (mPlaceIds.contains(place.id))
+          break;
+        mPlaceIds.addLast(place.id);
+        if (mPlaceIds.size() > 32)
+          mPlaceIds.removeFirst();
+        if (mPhoneListener != null)
+          mPhoneListener.onPhonePlace(place);
+        else
+          mPendingPlace = place;
         break;
       case Protocol.ICON:
         Messages.Icon icon = Messages.parseIcon(m);
