@@ -1899,6 +1899,7 @@ public final class MotoBar extends LinearLayout
     MotoAsr.warmUp(mActivity);
     MotoChronos chronos = MotoChronos.get(mActivity);
     chronos.start();
+    MotoLinkServer.get(mActivity).start();
     chronos.setListener(this);
     mLastSunCheck = 0;
     mHandler.post(mTicker);

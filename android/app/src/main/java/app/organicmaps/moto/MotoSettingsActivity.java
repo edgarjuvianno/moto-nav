@@ -42,6 +42,8 @@ import app.organicmaps.sdk.util.Config;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.Locale;
 
 public final class MotoSettingsActivity extends AppCompatActivity implements MotoVoices.Listener, MotoAsr.ModelsListener
@@ -70,7 +72,10 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
           }
         }
         else if (item == MotoSetup.Item.NEARBY)
+        {
           MotoChronos.get(this).start();
+          MotoLinkServer.get(this).start();
+        }
         else if (item == MotoSetup.Item.INTERCOM)
         {
           MotoCallRedirect.install(this);
@@ -109,13 +114,17 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private LinearLayout mPlacesList;
   private LinearLayout mThemeRow;
   private TextView mStatus;
+  private TextView mPhoneLinkStatus;
+  private TextView mPhoneLinkDetail;
+  private LinearLayout mPhoneLinkActions;
   private final Handler mHandler = new Handler(Looper.getMainLooper());
   private final Runnable mStatusTick = new Runnable() {
     @Override
     public void run()
     {
       renderStatus();
-      mHandler.postDelayed(this, 2000L);
+      renderPhoneLink();
+      mHandler.postDelayed(this, 1000L);
     }
   };
 
@@ -158,6 +167,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
     left.addView(setupCard());
+    left.addView(phoneLinkCard());
     mVoiceCardView = voiceCard();
     left.addView(mVoiceCardView);
     mAsrCardView = asrCard();
@@ -192,6 +202,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     renderTheme();
     renderPlaces();
     renderSetup();
+    MotoLinkServer.get(this).setListener(this::renderPhoneLink);
     mHandler.post(mStatusTick);
   }
 
@@ -201,6 +212,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     super.onPause();
     MotoVoices.setListener(null);
     MotoAsr.setModelsListener(null);
+    MotoLinkServer.get(this).setListener(null);
     mHandler.removeCallbacks(mStatusTick);
   }
 
@@ -624,6 +636,116 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         MotoUpdater.downloadAndInstall(this, release, progress);
       });
     });
+  }
+
+  @NonNull
+  private View phoneLinkCard()
+  {
+    LinearLayout card = card("Phone link");
+    mPhoneLinkStatus = text("", 15, true, mColors.text);
+    card.addView(mPhoneLinkStatus);
+    mPhoneLinkDetail = text("", 13, false, mColors.textDim);
+    mPhoneLinkDetail.setMaxLines(4);
+    card.addView(mPhoneLinkDetail);
+    mPhoneLinkActions = new LinearLayout(this);
+    mPhoneLinkActions.setOrientation(LinearLayout.HORIZONTAL);
+    mPhoneLinkActions.setPadding(0, dp(10), 0, 0);
+    card.addView(mPhoneLinkActions);
+    return card;
+  }
+
+  private void renderPhoneLink()
+  {
+    if (mPhoneLinkStatus == null)
+      return;
+    MotoLinkServer link = MotoLinkServer.get(this);
+    SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.ENGLISH);
+    String status;
+    int statusColor = mColors.text;
+    StringBuilder detail = new StringBuilder();
+    if (!link.isStarted())
+    {
+      status = "Not available";
+      detail.append("Allow Nearby devices in Setup first.");
+    }
+    else if (link.isPairing())
+    {
+      long left = (link.pairingRemainingMs() + 999) / 1000;
+      status = String.format(Locale.ENGLISH, "Ready to pair · %d:%02d", left / 60, left % 60);
+      statusColor = mColors.accent;
+      detail.append("Open Moto Link on your phone and tap Pair. Confirm the same 6-digit code on both screens.");
+      if (link.isPaired())
+        detail.append(" Pairing a new phone replaces ").append(link.getPhoneName()).append('.');
+    }
+    else if (!link.isPaired())
+    {
+      status = "No phone paired";
+      detail.append("Install Moto Link on your phone, then tap Pair phone.");
+    }
+    else if (link.isVersionMismatch())
+    {
+      status = "Update Moto Link";
+      statusColor = mColors.bad;
+      detail.append(link.getPhoneName()).append(" speaks protocol v").append(link.getPhoneVersion())
+          .append(", Moto Nav needs v").append(id.moto.link.protocol.Protocol.VERSION).append('.');
+    }
+    else if (link.isLinked())
+    {
+      status = "Connected · " + link.getPhoneName();
+      statusColor = mColors.ok;
+      int battery = link.getPhoneBattery();
+      if (battery >= 0)
+        detail.append("Battery ").append(battery).append('%').append(link.isPhoneCharging() ? " charging" : "")
+            .append(" · ");
+      detail.append("since ").append(hm.format(new Date(link.getLinkedSince())));
+      if (!link.getPhoneApp().isEmpty())
+        detail.append(" · Moto Link ").append(link.getPhoneApp());
+    }
+    else
+    {
+      status = "Not connected · " + link.getPhoneName();
+      long seen = link.getLastSeen();
+      detail.append(seen > 0 ? "Last seen " + hm.format(new Date(seen)) + ", " + ago(seen) : "Not seen yet");
+      detail.append(link.isAdvertising() ? " · waiting for the phone" : "");
+    }
+    mPhoneLinkStatus.setText(status);
+    mPhoneLinkStatus.setTextColor(statusColor);
+    mPhoneLinkDetail.setText(detail);
+
+    boolean pairing = link.isPairing();
+    boolean paired = link.isPaired();
+    String key = link.isStarted() + "/" + pairing + "/" + paired;
+    if (key.equals(mPhoneLinkActions.getTag()))
+      return;
+    mPhoneLinkActions.setTag(key);
+    mPhoneLinkActions.removeAllViews();
+    if (!link.isStarted())
+      return;
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
+    lp.rightMargin = dp(8);
+    if (pairing)
+      mPhoneLinkActions.addView(pill("Cancel", v -> link.closePairing()), lp);
+    else
+      mPhoneLinkActions.addView(pill(paired ? "Pair new phone" : "Pair phone", v -> link.openPairing()), lp);
+    if (paired && !pairing)
+      mPhoneLinkActions.addView(pill("Forget phone", v -> {
+        link.forgetPhone();
+        Toast.makeText(this, "Also remove the phone from Bluetooth settings", Toast.LENGTH_LONG).show();
+        startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
+      }), lp);
+  }
+
+  @NonNull
+  private static String ago(long time)
+  {
+    long min = Math.max(0, (System.currentTimeMillis() - time) / 60000);
+    if (min < 1)
+      return "just now";
+    if (min < 60)
+      return min + " min ago";
+    if (min < 48 * 60)
+      return (min / 60) + " h ago";
+    return (min / 1440) + " days ago";
   }
 
   @NonNull
