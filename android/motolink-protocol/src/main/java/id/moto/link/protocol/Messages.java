@@ -436,6 +436,29 @@ public final class Messages
                        Json.getInt(o, "hi", Integer.MIN_VALUE), Json.getInt(o, "lo", Integer.MIN_VALUE), time, hours);
   }
 
+  /// Head unit → phone: start or stop ringing.
+  public static Message find(boolean ring)
+  {
+    return Message.json(Protocol.FIND, Json.write(Collections.singletonMap("ring", ring)));
+  }
+
+  /// Phone → head unit: ringing stopped on the phone (found, or timed out).
+  public static Message findState(boolean ring)
+  {
+    return Message.json(Protocol.FIND_STATE, Json.write(Collections.singletonMap("ring", ring)));
+  }
+
+  /// The ring flag of a find or find_state message.
+  public static boolean parseRing(Message m) throws ProtocolException
+  {
+    if (m.type != Protocol.FIND && m.type != Protocol.FIND_STATE)
+      throw new ProtocolException("not a find message: " + m);
+    Map<String, Object> o = Json.parseObject(m.text());
+    if (!(o.get("ring") instanceof Boolean))
+      throw new ProtocolException("find without ring");
+    return (Boolean) o.get("ring");
+  }
+
   /// Liveness check from the phone; the head unit answers with {@link #pong} carrying the same time.
   public static Message ping(long time)
   {

@@ -289,4 +289,14 @@ public class MessagesTest
                  () -> Messages.parseWeather(Message.json(Protocol.WEATHER, "{\"code\":3}")));
     assertThrows(ProtocolException.class, () -> Messages.parseWeather("{\"t\":5}"));
   }
+  @Test
+  public void findRoundTrip() throws ProtocolException
+  {
+    assertTrue(Messages.parseRing(Messages.find(true)));
+    assertFalse(Messages.parseRing(Messages.find(false)));
+    assertEquals(Protocol.FIND_STATE, Messages.findState(false).type);
+    assertFalse(Messages.parseRing(Messages.findState(false)));
+    assertThrows(ProtocolException.class, () -> Messages.parseRing(Message.json(Protocol.FIND, "{}")));
+    assertThrows(ProtocolException.class, () -> Messages.parseRing(Messages.placeAck("x")));
+  }
 }
