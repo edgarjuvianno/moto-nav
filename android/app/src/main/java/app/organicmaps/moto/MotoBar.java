@@ -63,6 +63,7 @@ import app.organicmaps.R;
 import java.text.SimpleDateFormat;
 import app.organicmaps.sdk.sound.TtsPlayer;
 import android.util.Log;
+import id.moto.link.protocol.Forecast;
 import id.moto.link.protocol.Messages;
 import java.util.ArrayList;
 import java.util.Date;
@@ -220,11 +221,18 @@ public final class MotoBar extends LinearLayout
   private final ImageView mMusicIcon;
   private final MotoPager mPager;
   private final LinearLayout mDots;
-  private final TextView mWeatherIcon;
-  private final TextView mWeatherTemp;
-  private final TextView mWeatherUnit;
-  private final TextView mWeatherDesc;
-  private final TextView mWeatherSub;
+  /// Top-right card while not navigating: the phone's forecast, or speed when there is none or it is stale.
+  private final LinearLayout mWxBox;
+  private final TextView mWxIcon;
+  private final TextView mWxTemp;
+  private final TextView mWxUnit;
+  private final TextView mWxDesc;
+  private final TextView mWxRange;
+  private final MotoRainChart mWxChart;
+  private final TextView mWxRain;
+  private final TextView mWxGps;
+  @Nullable
+  private Messages.Weather mWeather;
   private final LinearLayout mNotifList;
   private final android.widget.ScrollView mNotifScroll;
   /// One row of the Notifications page; newest first.
@@ -866,6 +874,54 @@ public final class MotoBar extends LinearLayout
                       new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                                                   ViewGroup.LayoutParams.MATCH_PARENT));
 
+    mWxBox = new LinearLayout(activity);
+    mWxBox.setOrientation(VERTICAL);
+    mWxBox.setVisibility(GONE);
+    LinearLayout wxTop = new LinearLayout(activity);
+    wxTop.setOrientation(HORIZONTAL);
+    wxTop.setGravity(Gravity.CENTER_VERTICAL);
+    mWxIcon = text(30, false);
+    wxTop.addView(mWxIcon);
+    mWxTemp = text(46, true);
+    mWxTemp.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+    mWxTemp.setIncludeFontPadding(false);
+    mWxTemp.setPadding(dp(8), 0, 0, 0);
+    wxTop.addView(mWxTemp);
+    mWxUnit = text(16, true);
+    mWxUnit.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+    mWxUnit.setText("°C");
+    mWxUnit.setPadding(dp(1), 0, dp(10), dp(20));
+    wxTop.addView(mWxUnit);
+    LinearLayout wxDesc = new LinearLayout(activity);
+    wxDesc.setOrientation(VERTICAL);
+    mWxDesc = text(15, true);
+    mWxDesc.setSingleLine(true);
+    mWxDesc.setEllipsize(TextUtils.TruncateAt.END);
+    wxDesc.addView(mWxDesc);
+    mWxRange = text(13, false);
+    wxDesc.addView(mWxRange);
+    wxTop.addView(wxDesc, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    mWxBox.addView(wxTop, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    mWxChart = new MotoRainChart(activity);
+    LayoutParams chartLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
+    chartLp.topMargin = dp(6);
+    mWxBox.addView(mWxChart, chartLp);
+    LinearLayout wxFoot = new LinearLayout(activity);
+    wxFoot.setOrientation(HORIZONTAL);
+    wxFoot.setGravity(Gravity.CENTER_VERTICAL);
+    mWxRain = text(13, true);
+    mWxRain.setSingleLine(true);
+    mWxRain.setEllipsize(TextUtils.TruncateAt.END);
+    wxFoot.addView(mWxRain, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    mWxGps = text(12, true);
+    wxFoot.addView(mWxGps);
+    LayoutParams footLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    footLp.topMargin = dp(4);
+    mWxBox.addView(wxFoot, footLp);
+    mInfoCard.addView(new MotoFit(activity, mWxBox),
+                      new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                                  ViewGroup.LayoutParams.MATCH_PARENT));
+
     mNavBox = new LinearLayout(activity);
     mNavBox.setOrientation(VERTICAL);
     LinearLayout turnRow = new LinearLayout(activity);
@@ -1010,6 +1066,8 @@ public final class MotoBar extends LinearLayout
     mSaveDest.setOnClickListener(v -> mPanels.openAddStop());
     mIdleBox.setOnClickListener(v -> runUnlocked(
         () -> mActivity.startActivity(new Intent(mActivity, MotoTripsActivity.class))));
+    mWxBox.setOnClickListener(v -> runUnlocked(
+        () -> mActivity.startActivity(new Intent(mActivity, MotoTripsActivity.class))));
     mNavBox.addView(bottomRow, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     mNavBox.setVisibility(GONE);
     mNavBox.setGravity(Gravity.CENTER_VERTICAL);
@@ -1063,36 +1121,6 @@ public final class MotoBar extends LinearLayout
     music.addView(controls, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     mPager.addPage(new MotoFit(activity, music));
 
-    LinearLayout weather = new LinearLayout(activity);
-    weather.setOrientation(VERTICAL);
-    weather.setGravity(Gravity.CENTER);
-    LinearLayout tempRow = new LinearLayout(activity);
-    tempRow.setOrientation(HORIZONTAL);
-    tempRow.setGravity(Gravity.CENTER);
-    mWeatherIcon = text(34, false);
-    mWeatherIcon.setPadding(0, 0, dp(8), 0);
-    tempRow.addView(mWeatherIcon);
-    mWeatherTemp = text(50, true);
-    mWeatherTemp.setTypeface(condensed);
-    mWeatherTemp.setIncludeFontPadding(false);
-    tempRow.addView(mWeatherTemp);
-    mWeatherUnit = text(20, true);
-    mWeatherUnit.setTypeface(condensed);
-    mWeatherUnit.setText("°C");
-    mWeatherUnit.setPadding(dp(2), 0, 0, dp(26));
-    tempRow.addView(mWeatherUnit);
-    weather.addView(tempRow);
-    mWeatherDesc = text(15, true);
-    mWeatherDesc.setGravity(Gravity.CENTER);
-    mWeatherDesc.setSingleLine(true);
-    mWeatherDesc.setEllipsize(TextUtils.TruncateAt.END);
-    weather.addView(mWeatherDesc, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    mWeatherSub = text(12, false);
-    mWeatherSub.setGravity(Gravity.CENTER);
-    mWeatherSub.setSingleLine(true);
-    mWeatherSub.setEllipsize(TextUtils.TruncateAt.END);
-    weather.addView(mWeatherSub, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    mPager.addPage(new MotoFit(activity, weather));
 
     android.widget.ScrollView notif = new android.widget.ScrollView(activity);
     notif.setVerticalScrollBarEnabled(false);
@@ -1109,7 +1137,7 @@ public final class MotoBar extends LinearLayout
     mDots.setOrientation(HORIZONTAL);
     mDots.setGravity(Gravity.CENTER);
     mDots.setPadding(0, dp(4), 0, 0);
-    for (int i = 0; i < 3; i++)
+    for (int i = 0; i < 2; i++)
     {
       View dot = new View(activity);
       int page = i;
@@ -1121,7 +1149,7 @@ public final class MotoBar extends LinearLayout
       @Override
       public void onPageChanged(int page, boolean byUser)
       {
-        if (page == 2)
+        if (page == 1)
           mNotifScroll.scrollTo(0, 0);
         updateDots();
         touchPager();
@@ -1136,7 +1164,7 @@ public final class MotoBar extends LinearLayout
     LinearLayout.LayoutParams mediaLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     mediaLp.topMargin = dp(12);
     mSide.addView(mMediaBox, mediaLp);
-    renderWeather(MotoChronos.get(activity).getWeather());
+    mWeather = MotoLinkServer.get(activity).getWeather();
     renderNotifs();
 
     mDock = new LinearLayout(activity);
@@ -1479,10 +1507,13 @@ public final class MotoBar extends LinearLayout
     mLoaderCancel.setTextColor(c.text);
     mLoaderCancel.setBackground(MotoColors.rounded(c.surfaceHigh, dp(20)));
     mDock.setBackground(MotoColors.rounded(c.card, dp(27)));
-    mWeatherTemp.setTextColor(c.text);
-    mWeatherUnit.setTextColor(c.text);
-    mWeatherDesc.setTextColor(c.text);
-    mWeatherSub.setTextColor(c.textDim);
+    mWxTemp.setTextColor(c.text);
+    mWxUnit.setTextColor(c.text);
+    mWxDesc.setTextColor(c.text);
+    mWxRange.setTextColor(c.textDim);
+    mWxRain.setTextColor(rainColor());
+    mWxChart.setColors(c.surfaceHigh, rainColor(), c.textDim);
+    renderWeather();
     renderNotifs();
     updateDots();
     mClock.setTextColor(c.text);
@@ -1672,7 +1703,7 @@ public final class MotoBar extends LinearLayout
     View zoom = mActivity.findViewById(R.id.zoom_buttons_container);
     if (zoom != null && (navigating || mRiding))
       zoom.setVisibility(GONE);
-    mIdleBox.setVisibility(navigating ? GONE : VISIBLE);
+    updateIdleCard(navigating);
     if (info == null)
       return;
     if (info.carDirection != null)
@@ -1732,6 +1763,11 @@ public final class MotoBar extends LinearLayout
     int tint = !permission || !mProviderEnabled ? mColors.bad : fresh ? mColors.ok : mColors.warn;
     mGpsIcon.setColorFilter(tint);
     mGpsText.setTextColor(tint);
+    mWxGps.setTextColor(tint);
+    mWxGps.setText(!permission || !mProviderEnabled ? "No GPS"
+                   : fresh && loc != null          ? "GPS ±" + Math.round(loc.getAccuracy()) + " m"
+                                                   : "GPS searching");
+    updateIdleCard(RoutingController.get().isNavigating());
     if (!permission)
       mGpsText.setText("GPS · no permission");
     else if (!mProviderEnabled)
@@ -2424,80 +2460,72 @@ public final class MotoBar extends LinearLayout
     }
   }
 
-  private static final String[] WEATHER_EMOJI = {"\u26C5", "\u2600\uFE0F", "\u2744\uFE0F", "\uD83C\uDF27\uFE0F",
-                                                 "\u2601\uFE0F", "\uD83C\uDF2A\uFE0F", "\uD83D\uDCA8", "\uD83C\uDF2B\uFE0F"};
-  private static final String[] WEATHER_NAME = {"Partly cloudy", "Sunny", "Snow", "Rain", "Cloudy", "Storm", "Windy", "Haze"};
+  /// Forecasts older than this give the card back to the speed readout.
+  private static final long WEATHER_FRESH_MS = 3 * 3600_000L;
 
-  private void renderWeather(@NonNull MotoChronos.Weather w)
+  private boolean isWeatherFresh()
   {
-    if (!w.hasData())
-    {
-      mWeatherIcon.setText("");
-      mWeatherTemp.setText("--");
-      mWeatherUnit.setVisibility(GONE);
-      mWeatherDesc.setText("No weather yet");
-      mWeatherSub.setText("Connect your phone with Chronos");
-      return;
-    }
-    int icon = Math.max(0, Math.min(7, w.icon));
-    mWeatherIcon.setText(WEATHER_EMOJI[icon]);
-    mWeatherTemp.setText(String.valueOf(w.temp));
-    mWeatherUnit.setVisibility(VISIBLE);
-    mWeatherDesc.setText(w.city.isEmpty() ? WEATHER_NAME[icon] : WEATHER_NAME[icon] + " · " + w.city);
-    StringBuilder sub = new StringBuilder();
-    if (w.high != Integer.MIN_VALUE && w.low != Integer.MIN_VALUE)
-      sub.append("H ").append(w.high).append("° · L ").append(w.low).append("°");
-    String rain = rainHint(w);
-    if (!rain.isEmpty())
-      sub.append(sub.length() > 0 ? " · " : "").append(rain);
-    mWeatherSub.setText(sub.toString());
+    Messages.Weather w = mWeather;
+    return w != null && System.currentTimeMillis() - w.time * 1000 < WEATHER_FRESH_MS;
   }
 
-  @NonNull
-  private static String rainHint(@NonNull MotoChronos.Weather w)
+  private void updateIdleCard(boolean navigating)
   {
-    int now = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
-    boolean raining = w.icon == 3 || w.icon == 5;
-    for (int h = now + 1; h < Math.min(24, now + 7); h++)
-    {
-      int ic = w.hourlyIcon[h];
-      if (ic < 0)
-        continue;
-      boolean wet = ic == 3 || ic == 5;
-      if (raining && !wet)
-        return String.format(Locale.ENGLISH, "rain until %02d:00", h);
-      if (!raining && wet)
-        return String.format(Locale.ENGLISH, "rain around %02d:00", h);
-    }
-    return raining ? "rain for a while" : "";
+    boolean weather = !navigating && isWeatherFresh();
+    mIdleBox.setVisibility(navigating || weather ? GONE : VISIBLE);
+    mWxBox.setVisibility(weather ? VISIBLE : GONE);
+  }
+
+  private int rainColor()
+  {
+    return android.graphics.Color.luminance(mColors.card) < 0.5f ? 0xFF5EA2FF : 0xFF1E63C8;
+  }
+
+  private void renderWeather()
+  {
+    Messages.Weather w = mWeather;
+    if (w == null || mColors == null)
+      return;
+    mWxIcon.setText(Forecast.emoji(w.code));
+    mWxTemp.setText(String.valueOf(w.temp));
+    String name = Forecast.name(w.code);
+    mWxDesc.setText(w.city.isEmpty() ? name : name + " · " + w.city);
+    mWxRange.setText(w.hi == Integer.MIN_VALUE ? "" : "H " + w.hi + "° · L " + w.lo + "°");
+    mWxChart.setHours(w.hours);
+    String rain = Forecast.rainHint(w);
+    mWxRain.setText(rain.isEmpty() ? "No rain in the next hours" : rain);
+    mWxRain.setTextColor(rain.isEmpty() ? mColors.textDim : rainColor());
+    updateIdleCard(RoutingController.get().isNavigating());
   }
 
   @Override
   public void onChronosWeather(@NonNull MotoChronos.Weather weather)
   {
-    renderWeather(weather);
+    // Weather now comes from RYDNEX LINK; Chronos stays only for what it still covers until it is retired.
+  }
+
+  @Override
+  public void onPhoneWeather(@NonNull Messages.Weather weather)
+  {
+    mWeather = weather;
+    renderWeather();
     checkRainWarning(weather);
   }
 
-  private void checkRainWarning(@NonNull MotoChronos.Weather w)
+  /// Warns once per hour when the coming hour looks wet, also while navigating.
+  private void checkRainWarning(@NonNull Messages.Weather w)
   {
-    if (!w.hasData() || w.icon == 3 || w.icon == 5)
+    if (w.hours.size() < 2 || Forecast.isWet(w.hours.get(0)))
       return;
-    java.util.Calendar cal = java.util.Calendar.getInstance();
-    int now = cal.get(java.util.Calendar.HOUR_OF_DAY);
-    for (int h = now + 1; h <= Math.min(23, now + 1); h++)
-    {
-      int ic = w.hourlyIcon[h];
-      if (ic != 3 && ic != 5)
-        continue;
-      String key = cal.get(java.util.Calendar.DAY_OF_YEAR) + ":" + h;
-      if (key.equals(mRainWarnedKey))
-        return;
-      mRainWarnedKey = key;
-      showBanner("Weather", String.format(Locale.ENGLISH, "Rain expected around %02d:00", h),
-                 w.city.isEmpty() ? "Get your rain gear ready" : w.city + " · get your rain gear ready", false, 5000L);
+    Messages.Weather.Hour next = w.hours.get(1);
+    if (!Forecast.isWet(next))
       return;
-    }
+    String key = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR) + ":" + next.hour;
+    if (key.equals(mRainWarnedKey) || mBannerCall)
+      return;
+    mRainWarnedKey = key;
+    showBanner("Weather", String.format(Locale.ENGLISH, "Rain expected around %02d:00", next.hour),
+               next.pop + "% · get your rain gear ready", false, 8000L);
   }
 
   private void runBannerAction()
