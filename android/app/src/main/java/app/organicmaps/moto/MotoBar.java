@@ -2653,6 +2653,54 @@ public final class MotoBar extends LinearLayout
   }
 
   @Override
+  public void onPhonePlace(@NonNull Messages.Place p)
+  {
+    MotoPlaces.Place target = new MotoPlaces.Place(p.name, p.name, p.lat, p.lon);
+    StringBuilder msg = new StringBuilder(p.addr);
+    Location loc = mLocation != null ? mLocation
+                                     : MwmApplication.from(mActivity).getLocationHelper().getSavedLocation();
+    if (loc != null)
+    {
+      float[] meters = new float[1];
+      Location.distanceBetween(loc.getLatitude(), loc.getLongitude(), p.lat, p.lon, meters);
+      if (msg.length() > 0)
+        msg.append(" · ");
+      msg.append(meters[0] < 1000 ? Math.round(meters[0] / 10) * 10 + " m"
+                                  : String.format(Locale.ENGLISH, "%.1f km", meters[0] / 1000));
+    }
+    if (!p.exact)
+      msg.append(msg.length() > 0 ? " · " : "").append("approximate");
+    RoutingController rc = RoutingController.get();
+    boolean routing = rc.isNavigating() || rc.isPlanning();
+    String label = "Place from phone";
+    switch (p.action)
+    {
+    case Messages.Place.NAVIGATE:
+      // Starting right away is fine when idle; a route in progress is only replaced on Go.
+      if (!routing)
+      {
+        navigateToPlace(target);
+        return;
+      }
+      break;
+    case Messages.Place.SAVE:
+      MotoPlaces.add(mActivity, target);
+      label = "Saved from phone";
+      break;
+    default:
+      if (!routing)
+        app.organicmaps.sdk.Framework.nativeZoomToPoint(p.lat, p.lon, 17, true);
+      break;
+    }
+    if (mBannerCall)
+    {
+      toast(label + ": " + p.name);
+      return;
+    }
+    showBanner(label, p.name, msg.toString(), false, 30000L, "Go", () -> navigateToPlace(target));
+  }
+
+  @Override
   public void onPhoneIcon(@NonNull String hash)
   {
     if (hash.equals(mBannerIconHash) && mBanner.getVisibility() == VISIBLE)
