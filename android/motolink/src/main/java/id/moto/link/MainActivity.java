@@ -41,12 +41,17 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
+import id.moto.link.protocol.Messages;
 import id.moto.link.protocol.Protocol;
+import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 /// Status and setup: permissions, pairing with Moto Nav (CompanionDeviceManager + bonding) and the battery
@@ -65,13 +70,20 @@ public final class MainActivity extends Activity implements LinkState.Listener
   private CompanionDeviceManager mCdm;
 
   private boolean mDark;
-  private int mBg, mCard, mText, mDim, mAccent, mOk;
+  private int mBg, mCard, mText, mDim, mAccent, mOk, mWarn;
 
   private TextView mStatusLabel;
   private TextView mStatusTitle;
   private TextView mStatusDetail;
   private TextView mConnectNow;
   private TextView mNotifsDetail;
+  private LinearLayout mRoot;
+  /// Scrim and bottom sheet for a place shared from a maps app, on top of the main screen.
+  private FrameLayout mShareScrim;
+  private LinearLayout mShare;
+  /// Bumped per share so a slow lookup can't overwrite a newer one.
+  private int mShareSeq;
+  private LinearLayout mPlaces;
   private LinearLayout mSteps;
   /// Progress or error of the pairing flow, shown under the Pair step; null when idle.
   private String mPairingNote;
@@ -124,21 +136,24 @@ public final class MainActivity extends Activity implements LinkState.Listener
     mDim = mDark ? 0xFFB4BCC8 : 0xFF4A515B;
     mAccent = mDark ? 0xFFF01826 : 0xFFD8101C;
     mOk = mDark ? 0xFF3DDC84 : 0xFF00702A;
+    mWarn = mDark ? 0xFFFFB300 : 0xFF9A5B00;
 
     ScrollView scroll = new ScrollView(this);
     scroll.setBackgroundColor(mBg);
     LinearLayout root = new LinearLayout(this);
     root.setOrientation(LinearLayout.VERTICAL);
+    mRoot = root;
     root.setPadding(dp(16), dp(8), dp(16), dp(24));
     scroll.addView(root);
     scroll.setOnApplyWindowInsetsListener((v, insets) -> {
       Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
       v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+      mShare.setPadding(dp(24), dp(12), dp(24), dp(24) + bars.bottom);
       return WindowInsets.CONSUMED;
     });
 
     TextView title = text("RYDNEX LINK", 30, true, mText);
-    title.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+    title.setTypeface(Fonts.condensedBold(this));
     title.setPadding(dp(4), dp(8), 0, dp(8));
     root.addView(title);
 
@@ -173,6 +188,9 @@ public final class MainActivity extends Activity implements LinkState.Listener
     notifs.setOnClickListener(v -> startActivity(new Intent(this, NotificationsActivity.class)));
     root.addView(notifs);
 
+    mPlaces = card();
+    root.addView(mPlaces);
+
     TextView setup = text("Setup", 12, true, mAccent);
     setup.setAllCaps(true);
     setup.setLetterSpacing(0.08f);
@@ -186,8 +204,225 @@ public final class MainActivity extends Activity implements LinkState.Listener
     hint.setPadding(dp(4), dp(8), dp(4), 0);
     root.addView(hint);
 
-    setContentView(scroll);
+    FrameLayout frame = new FrameLayout(this);
+    frame.addView(scroll);
+    mShareScrim = new FrameLayout(this);
+    mShareScrim.setBackgroundColor(0x99000000);
+    mShareScrim.setVisibility(View.GONE);
+    mShareScrim.setOnClickListener(v -> hideShare());
+    mShare = new LinearLayout(this);
+    mShare.setOrientation(LinearLayout.VERTICAL);
+    mShare.setClickable(true);
+    mShare.setPadding(dp(24), dp(12), dp(24), dp(24));
+    GradientDrawable sheet = new GradientDrawable();
+    sheet.setColor(mCard);
+    sheet.setCornerRadii(new float[] {dp(22), dp(22), dp(22), dp(22), 0, 0, 0, 0});
+    mShare.setBackground(sheet);
+    mShareScrim.addView(mShare, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                             ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+    frame.addView(mShareScrim);
+    setContentView(frame);
+    if (savedInstanceState == null)
+      handleShare(getIntent());
   }
+
+  @Override
+  protected void onNewIntent(Intent intent)
+  {
+    super.onNewIntent(intent);
+    handleShare(intent);
+  }
+
+  // ---- Shared places ----
+
+  /// Share → RYDNEX LINK from a maps app, or a geo: link opened with it.
+  private void handleShare(Intent intent)
+  {
+    String text = sharedText(intent);
+    if (text == null)
+      return;
+    int seq = ++mShareSeq;
+    startSheet();
+    TextView finding = text("Finding the location…", 18, true, mText);
+    finding.setPadding(0, dp(6), 0, dp(4));
+    mShare.addView(finding);
+    openSheet();
+    PlaceResolver resolver = new PlaceResolver(mRoot);
+    new Thread(() -> {
+      PlaceLink.Result r = null;
+      try
+      {
+        r = PlaceLink.parse(text, resolver);
+      }
+      catch (IOException | RuntimeException e)
+      {
+        Log.w(TAG, "Couldn't open the shared link", e);
+      }
+      PlaceLink.Result found = r;
+      runOnUiThread(() -> {
+        if (!isDestroyed() && seq == mShareSeq)
+          showShared(found);
+      });
+    }, "share").start();
+  }
+
+  private static String sharedText(Intent intent)
+  {
+    if (intent == null)
+      return null;
+    if (Intent.ACTION_VIEW.equals(intent.getAction()))
+      return intent.getData() == null ? null : intent.getData().toString();
+    if (!Intent.ACTION_SEND.equals(intent.getAction()))
+      return null;
+    CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+    String subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+    if (text == null)
+      return subject;
+    // Some apps put the place name in the subject and only the link in the text.
+    return subject != null && !text.toString().contains(subject) ? subject + "\n" + text : text.toString();
+  }
+
+  private void showShared(PlaceLink.Result r)
+  {
+    startSheet();
+    if (r == null)
+    {
+      TextView fail = text("Couldn't find a location in this link", 20, true, mText);
+      fail.setTypeface(Fonts.condensedBold(this));
+      fail.setPadding(0, dp(6), 0, dp(14));
+      mShare.addView(fail);
+      mShare.addView(sheetButton("Close", false, v -> hideShare()), fill(0));
+      return;
+    }
+    String placeName = r.name.isEmpty() ? "Shared place" : r.name;
+    TextView name = text(placeName, 28, true, mText);
+    name.setTypeface(Fonts.condensedBold(this));
+    name.setPadding(0, dp(6), 0, dp(6));
+    mShare.addView(name);
+    if (!r.addr.isEmpty())
+      mShare.addView(text(r.addr, 15, false, mDim));
+    TextView coords = text(String.format(Locale.ROOT, "%.5f, %.5f · %s", r.lat, r.lon,
+                                         r.exact ? "exact pin" : "approximate"),
+                           15, false, mDim);
+    coords.setTypeface(Fonts.mono(this));
+    coords.setPadding(0, dp(8), 0, dp(12));
+    mShare.addView(coords);
+    MapPreview map = new MapPreview(this, r.lat, r.lon, mDark ? 0xFF1C2A3A : 0xFFC9D3DD, mAccent);
+    LinearLayout.LayoutParams mapLp = fill(0);
+    mapLp.height = dp(170);
+    mapLp.bottomMargin = dp(14);
+    mShare.addView(map, mapLp);
+
+    boolean linked = LinkService.isLinked();
+    LinearLayout chip = new LinearLayout(this);
+    chip.setOrientation(LinearLayout.HORIZONTAL);
+    chip.setGravity(Gravity.CENTER_VERTICAL);
+    chip.setPadding(dp(12), dp(6), dp(14), dp(6));
+    chip.setBackground(rounded(mDark ? 0xFF1F252D : 0xFFDDE2E8, dp(16)));
+    View dot = new View(this);
+    dot.setBackground(rounded(linked ? mOk : mWarn, dp(5)));
+    LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(10), dp(10));
+    dotLp.rightMargin = dp(8);
+    chip.addView(dot, dotLp);
+    chip.addView(text(linked ? "RYDNEX connected" : "Sends when RYDNEX connects", 14, true, mText));
+    LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                                                                     ViewGroup.LayoutParams.WRAP_CONTENT);
+    chipLp.bottomMargin = dp(14);
+    mShare.addView(chip, chipLp);
+
+    mShare.addView(sheetButton("Navigate", true, v -> sendShared(r, placeName, Messages.Place.NAVIGATE)), fill(0));
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    row.addView(sheetButton("Show on map", false, v -> sendShared(r, placeName, Messages.Place.SHOW)), left);
+    LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    right.leftMargin = dp(12);
+    row.addView(sheetButton("Save place", false, v -> sendShared(r, placeName, Messages.Place.SAVE)), right);
+    mShare.addView(row, fill(dp(12)));
+  }
+
+  private TextView sheetButton(String label, boolean primary, View.OnClickListener onClick)
+  {
+    TextView b = text(label, primary ? 17 : 16, true, primary ? 0xFFFFFFFF : mText);
+    b.setGravity(Gravity.CENTER);
+    b.setPadding(dp(16), dp(15), dp(16), dp(15));
+    b.setBackground(rounded(primary ? mAccent : (mDark ? 0xFF1F252D : 0xFFDDE2E8), dp(28)));
+    b.setOnClickListener(onClick);
+    return b;
+  }
+
+  private void sendShared(PlaceLink.Result r, String name, String action)
+  {
+    LinkService.sendPlace(this, new Messages.Place(PlaceQueue.newId(), name, r.addr, r.lat, r.lon, r.exact, action));
+    Toast.makeText(this, LinkService.isLinked() ? "Sent to RYDNEX" : "Sends when RYDNEX connects", Toast.LENGTH_SHORT)
+        .show();
+    hideShare();
+    render();
+  }
+
+  private void openSheet()
+  {
+    // Cancelling also drops a running fade-out's "hide when done".
+    mShareScrim.animate().cancel();
+    if (mShareScrim.getVisibility() != View.VISIBLE)
+    {
+      mShareScrim.setVisibility(View.VISIBLE);
+      mShareScrim.setAlpha(0f);
+      mShare.setTranslationY(dp(400));
+      mShare.animate().translationY(0f).setDuration(220L).start();
+    }
+    mShareScrim.animate().alpha(1f).setDuration(150L).start();
+  }
+
+  /// Clears the sheet and puts back its grab handle and label.
+  private void startSheet()
+  {
+    mShare.removeAllViews();
+    View grab = new View(this);
+    grab.setBackground(rounded(mDark ? 0xFF1F252D : 0xFFDDE2E8, dp(2)));
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(36), dp(4));
+    lp.gravity = Gravity.CENTER_HORIZONTAL;
+    lp.bottomMargin = dp(18);
+    mShare.addView(grab, lp);
+    TextView label = label("Send to RYDNEX");
+    label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+    label.setLetterSpacing(0.1f);
+    mShare.addView(label);
+  }
+
+  private void hideShare()
+  {
+    ++mShareSeq; // A lookup still running must not reopen it.
+    mShareScrim.animate().alpha(0f).setDuration(150L).withEndAction(() -> mShareScrim.setVisibility(View.GONE))
+        .start();
+  }
+
+  @Override
+  @SuppressWarnings("deprecation")
+  public void onBackPressed()
+  {
+    if (mShareScrim.getVisibility() == View.VISIBLE)
+      hideShare();
+    else
+      super.onBackPressed();
+  }
+
+  private TextView label(String s)
+  {
+    TextView t = text(s, 12, true, mAccent);
+    t.setAllCaps(true);
+    t.setLetterSpacing(0.08f);
+    return t;
+  }
+
+  private LinearLayout.LayoutParams fill(int top)
+  {
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                                 ViewGroup.LayoutParams.WRAP_CONTENT);
+    lp.topMargin = top;
+    return lp;
+  }
+
 
   @Override
   protected void onResume()
@@ -294,7 +529,55 @@ public final class MainActivity extends Activity implements LinkState.Listener
       sb.setSpan(new ForegroundColorSpan(mDim), dimFrom, sb.length(), 0);
       mNotifsDetail.setText(sb);
     }
+    renderPlaces(hm);
     renderSteps();
+  }
+
+  private void renderPlaces(SimpleDateFormat hm)
+  {
+    mPlaces.removeAllViews();
+    TextView label = text("Places", 12, true, mAccent);
+    label.setAllCaps(true);
+    label.setLetterSpacing(0.08f);
+    mPlaces.addView(label);
+    List<PlaceQueue.Entry> entries = new PlaceQueue(this).entries();
+    for (int i = 0; i < Math.min(3, entries.size()); ++i)
+    {
+      PlaceQueue.Entry e = entries.get(i);
+      LinearLayout row = new LinearLayout(this);
+      row.setOrientation(LinearLayout.HORIZONTAL);
+      row.setGravity(Gravity.CENTER_VERTICAL);
+      row.setPadding(0, dp(6), 0, dp(2));
+      LinearLayout texts = new LinearLayout(this);
+      texts.setOrientation(LinearLayout.VERTICAL);
+      TextView name = text(e.place.name, 15, true, mText);
+      name.setSingleLine(true);
+      name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+      texts.addView(name);
+      String action = switch (e.place.action)
+      {
+        case Messages.Place.NAVIGATE -> "Navigate";
+        case Messages.Place.SAVE -> "Save";
+        default -> "Show";
+      };
+      texts.addView(text(action + " · " + (e.sent ? "sent " + hm.format(new Date(e.time)) : "waiting for RYDNEX"),
+                         13, false, mDim));
+      row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+      View dot = new View(this);
+      dot.setBackground(rounded(e.sent ? mOk : mWarn, dp(4)));
+      row.addView(dot, new LinearLayout.LayoutParams(dp(8), dp(8)));
+      PlaceLink.Result again = new PlaceLink.Result(e.place.name, e.place.addr, e.place.lat, e.place.lon,
+                                                    e.place.exact);
+      row.setOnClickListener(v -> {
+        ++mShareSeq;
+        showShared(again);
+        openSheet();
+      });
+      mPlaces.addView(row);
+    }
+    TextView hint = text("To send a place, tap Share in your maps app and pick RYDNEX LINK.", 13, false, mDim);
+    hint.setPadding(0, dp(6), 0, 0);
+    mPlaces.addView(hint);
   }
 
   private String lastSeen(SimpleDateFormat hm)

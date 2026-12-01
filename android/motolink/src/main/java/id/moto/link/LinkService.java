@@ -154,6 +154,15 @@ public final class LinkService extends Service implements GattClient.Callback
     return s != null && s.mClient.send(m);
   }
 
+  /// Queues a shared place and sends it now if RYDNEX is linked; otherwise it goes out on the next link.
+  static void sendPlace(Context context, Messages.Place place)
+  {
+    new PlaceQueue(context).add(place);
+    LinkState.get(context).notifyChanged();
+    if (!forward(Messages.place(place)))
+      start(context, "place");
+  }
+
   static boolean hasPermission(Context context)
   {
     return context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
@@ -299,6 +308,10 @@ public final class LinkService extends Service implements GattClient.Callback
         mState.onHeadBattery(b.level, b.charging);
         updateNotification();
         break;
+      case Protocol.PLACE_ACK:
+        if (new PlaceQueue(this).markSent(Messages.parsePlaceAck(m)))
+          mState.notifyChanged();
+        break;
       case Protocol.ICON_REQ:
         String hash = Messages.parseIconRequest(m);
         byte[] png = AppIcons.get(this).png(hash);
@@ -332,6 +345,8 @@ public final class LinkService extends Service implements GattClient.Callback
     }
     mState.setStatus(LinkState.Status.CONNECTED);
     sLinked = this;
+    for (Messages.Place p : new PlaceQueue(this).pending())
+      mClient.send(Messages.place(p));
     mSentBatteryLevel = -1;
     sendBatteryIfChanged();
     mHandler.removeCallbacks(mPing);
