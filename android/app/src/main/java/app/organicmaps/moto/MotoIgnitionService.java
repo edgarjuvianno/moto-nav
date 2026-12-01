@@ -184,9 +184,9 @@ public final class MotoIgnitionService extends Service
     releaseWakeLock();
     cancelShutdown(this);
     // Without a SIM the modem only hunts for emergency service, which costs power and heat, so stay in airplane mode.
-    String radios = hasSim(this) ? "cmd connectivity airplane-mode disable" : "cmd bluetooth_manager enable";
-    MotoRoot.run("cmd location set-location-enabled true", radios, "sleep 1", "input keyevent 224",
-                 "am start -a android.intent.action.MAIN -c android.intent.category.HOME");
+    String airplane = hasSim(this) ? "cmd connectivity airplane-mode disable" : "true";
+    MotoRoot.run("cmd location set-location-enabled true", airplane, "cmd bluetooth_manager enable", "sleep 1",
+                 "input keyevent 224", "am start -a android.intent.action.MAIN -c android.intent.category.HOME");
   }
 
   private static boolean hasSim(@NonNull Context context)
@@ -219,9 +219,11 @@ public final class MotoIgnitionService extends Service
     releaseWakeLock();
     if (isPlugged(this))
       return;
-    Log.i(TAG, "Parked: location off, airplane on");
+    Log.i(TAG, "Parked: location off, airplane on, Bluetooth off");
     MotoTrips.get(this).finish();
-    MotoRoot.run("cmd location set-location-enabled false", "cmd connectivity airplane-mode enable");
+    // Airplane mode leaves Bluetooth on once it was turned on in airplane mode, so turn it off explicitly.
+    MotoRoot.run("cmd location set-location-enabled false", "cmd connectivity airplane-mode enable",
+                 "cmd bluetooth_manager disable");
   }
 
   private static boolean isPlugged(@NonNull Context context)
