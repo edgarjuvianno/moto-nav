@@ -53,6 +53,12 @@ public final class Json
     return v instanceof Number ? ((Number) v).intValue() : fallback;
   }
 
+  public static double getDouble(Map<String, Object> o, String key, double fallback)
+  {
+    Object v = o.get(key);
+    return v instanceof Number ? ((Number) v).doubleValue() : fallback;
+  }
+
   public static boolean getBoolean(Map<String, Object> o, String key, boolean fallback)
   {
     Object v = o.get(key);

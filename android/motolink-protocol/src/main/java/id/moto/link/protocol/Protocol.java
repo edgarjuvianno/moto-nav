@@ -33,6 +33,8 @@ public final class Protocol
   public static final int ICON = 0x13;
   public static final int CALL = 0x20;
   public static final int BATTERY = 0x40;
+  public static final int PLACE = 0x60;
+  public static final int PLACE_ACK = 0x61;
 
   /// App icons are square PNGs of this size, identified by an {@link #ICON_HASH_BYTES}-byte hash.
   public static final int ICON_SIZE = 64;
@@ -67,6 +69,8 @@ public final class Protocol
     case ICON: return "icon";
     case CALL: return "call";
     case BATTERY: return "battery";
+    case PLACE: return "place";
+    case PLACE_ACK: return "place_ack";
     default: return String.format("0x%02x", type);
     }
   }

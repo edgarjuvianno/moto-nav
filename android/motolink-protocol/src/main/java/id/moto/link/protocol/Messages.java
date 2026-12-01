@@ -97,6 +97,34 @@ public final class Messages
     }
   }
 
+  /// A place shared on the phone. The phone queues it until Moto Nav acknowledges its {@link #id}.
+  public static final class Place
+  {
+    public static final String NAVIGATE = "navigate";
+    public static final String SHOW = "show";
+    public static final String SAVE = "save";
+
+    public final String id;
+    public final String name;
+    public final String addr;
+    public final double lat;
+    public final double lon;
+    /// False when the coordinates are only the map centre of the shared link.
+    public final boolean exact;
+    public final String action;
+
+    public Place(String id, String name, String addr, double lat, double lon, boolean exact, String action)
+    {
+      this.id = id;
+      this.name = name;
+      this.addr = addr;
+      this.lat = lat;
+      this.lon = lon;
+      this.exact = exact;
+      this.action = action;
+    }
+  }
+
   public static Message hello(String app, String name)
   {
     Map<String, Object> o = new LinkedHashMap<>();
@@ -263,6 +291,47 @@ public final class Messages
     for (int i = 0; i < b.length; ++i)
       b[i] = (byte) Integer.parseInt(s.substring(2 * i, 2 * i + 2), 16);
     return b;
+  }
+
+  public static Message place(Place p)
+  {
+    Map<String, Object> o = new LinkedHashMap<>();
+    o.put("id", p.id);
+    o.put("name", p.name);
+    o.put("addr", p.addr);
+    o.put("lat", p.lat);
+    o.put("lon", p.lon);
+    o.put("exact", p.exact);
+    o.put("action", p.action);
+    return Message.json(Protocol.PLACE, Json.write(o));
+  }
+
+  public static Place parsePlace(Message m) throws ProtocolException
+  {
+    Map<String, Object> o = object(m, Protocol.PLACE);
+    String id = Json.getString(o, "id", "");
+    double lat = Json.getDouble(o, "lat", Double.NaN);
+    double lon = Json.getDouble(o, "lon", Double.NaN);
+    if (id.isEmpty() || !(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180))
+      throw new ProtocolException("bad place " + m.text());
+    String action = Json.getString(o, "action", Place.SHOW);
+    if (!action.equals(Place.NAVIGATE) && !action.equals(Place.SAVE))
+      action = Place.SHOW;
+    return new Place(id, Json.getString(o, "name", ""), Json.getString(o, "addr", ""), lat, lon,
+                     Json.getBoolean(o, "exact", true), action);
+  }
+
+  public static Message placeAck(String id)
+  {
+    return Message.json(Protocol.PLACE_ACK, Json.write(Collections.singletonMap("id", id)));
+  }
+
+  public static String parsePlaceAck(Message m) throws ProtocolException
+  {
+    String id = Json.getString(object(m, Protocol.PLACE_ACK), "id", "");
+    if (id.isEmpty())
+      throw new ProtocolException("place_ack without id");
+    return id;
   }
 
   /// Liveness check from the phone; the head unit answers with {@link #pong} carrying the same time.
