@@ -3,7 +3,7 @@ package id.moto.link.protocol;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
-/// One protocol message: a type byte and its payload (UTF-8 JSON for every type in M1).
+/// One protocol message: a type byte and its payload (UTF-8 JSON for every type except icon).
 public final class Message
 {
   public final int type;

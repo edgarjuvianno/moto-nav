@@ -1,9 +1,14 @@
 package id.moto.link.protocol;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/// Typed builders and parsers for the M1 messages.
+/// Typed builders and parsers for the protocol messages.
 public final class Messages
 {
   private Messages() {}
@@ -32,6 +37,63 @@ public final class Messages
     {
       this.level = level;
       this.charging = charging;
+    }
+  }
+
+  /// A phone notification. {@link #id} is the phone's notification key; an update reuses it.
+  public static final class Notif
+  {
+    public final String id;
+    public final String app;
+    public final String title;
+    public final String text;
+    /// Post time, epoch seconds.
+    public final long time;
+    /// Hex icon hash, empty when the phone sent none.
+    public final String icon;
+
+    public Notif(String id, String app, String title, String text, long time, String icon)
+    {
+      this.id = id;
+      this.app = app;
+      this.title = title;
+      this.text = text;
+      this.time = time;
+      this.icon = icon;
+    }
+  }
+
+  public static final class Call
+  {
+    public static final String RINGING = "ringing";
+    public static final String IDLE = "idle";
+
+    public final String state;
+    public final String name;
+    public final String app;
+
+    public Call(String state, String name, String app)
+    {
+      this.state = state;
+      this.name = name;
+      this.app = app;
+    }
+
+    public boolean isRinging()
+    {
+      return RINGING.equals(state);
+    }
+  }
+
+  public static final class Icon
+  {
+    public final String hash;
+    public final byte[] png;
+
+    public Icon(String hash, byte[] png)
+    {
+      this.hash = hash;
+      this.png = png;
     }
   }
 
@@ -68,6 +130,139 @@ public final class Messages
     if (level < 0 || level > 100)
       throw new ProtocolException("bad battery level " + level);
     return new Battery(level, Json.getBoolean(o, "charging", false));
+  }
+
+  public static Message notif(Notif n)
+  {
+    Map<String, Object> o = new LinkedHashMap<>();
+    o.put("id", n.id);
+    o.put("app", n.app);
+    o.put("title", n.title);
+    o.put("text", n.text);
+    o.put("t", n.time);
+    if (!n.icon.isEmpty())
+      o.put("icon", n.icon);
+    return Message.json(Protocol.NOTIF, Json.write(o));
+  }
+
+  public static Notif parseNotif(Message m) throws ProtocolException
+  {
+    Map<String, Object> o = object(m, Protocol.NOTIF);
+    String id = Json.getString(o, "id", "");
+    if (id.isEmpty())
+      throw new ProtocolException("notif without id");
+    return new Notif(id, Json.getString(o, "app", ""), Json.getString(o, "title", ""), Json.getString(o, "text", ""),
+                     Json.getLong(o, "t", 0), Json.getString(o, "icon", ""));
+  }
+
+  public static Message notifRemoved(String id)
+  {
+    return Message.json(Protocol.NOTIF_REMOVED, Json.write(Collections.singletonMap("id", id)));
+  }
+
+  public static String parseNotifRemoved(Message m) throws ProtocolException
+  {
+    String id = Json.getString(object(m, Protocol.NOTIF_REMOVED), "id", "");
+    if (id.isEmpty())
+      throw new ProtocolException("notif_removed without id");
+    return id;
+  }
+
+  public static Message iconRequest(String hash)
+  {
+    return Message.json(Protocol.ICON_REQ, Json.write(Collections.singletonMap("icon", hash)));
+  }
+
+  public static String parseIconRequest(Message m) throws ProtocolException
+  {
+    String hash = Json.getString(object(m, Protocol.ICON_REQ), "icon", "");
+    if (!isIconHash(hash))
+      throw new ProtocolException("bad icon hash " + hash);
+    return hash;
+  }
+
+  /// Binary payload: the raw hash bytes, then the PNG.
+  public static Message icon(String hash, byte[] png)
+  {
+    byte[] h = unhex(hash);
+    byte[] payload = new byte[h.length + png.length];
+    System.arraycopy(h, 0, payload, 0, h.length);
+    System.arraycopy(png, 0, payload, h.length, png.length);
+    return new Message(Protocol.ICON, payload);
+  }
+
+  public static Icon parseIcon(Message m) throws ProtocolException
+  {
+    if (m.type != Protocol.ICON)
+      throw new ProtocolException("expected icon, got " + m);
+    int n = Protocol.ICON_HASH_BYTES;
+    if (m.payload.length <= n)
+      throw new ProtocolException("icon without image");
+    return new Icon(hex(Arrays.copyOf(m.payload, n)), Arrays.copyOfRange(m.payload, n, m.payload.length));
+  }
+
+  public static Message call(Call c)
+  {
+    Map<String, Object> o = new LinkedHashMap<>();
+    o.put("state", c.state);
+    if (c.isRinging())
+    {
+      o.put("name", c.name);
+      o.put("app", c.app);
+    }
+    return Message.json(Protocol.CALL, Json.write(o));
+  }
+
+  public static Call parseCall(Message m) throws ProtocolException
+  {
+    Map<String, Object> o = object(m, Protocol.CALL);
+    String state = Json.getString(o, "state", "");
+    if (state.isEmpty())
+      throw new ProtocolException("call without state");
+    return new Call(state, Json.getString(o, "name", ""), Json.getString(o, "app", ""));
+  }
+
+  /// Icon hash: the first {@link Protocol#ICON_HASH_BYTES} bytes of SHA-256 over {@code key}, in lower-case hex.
+  /// The phone keys it on package and version, so an app update brings a fresh icon.
+  public static String iconHash(String key)
+  {
+    try
+    {
+      byte[] d = MessageDigest.getInstance("SHA-256").digest(key.getBytes(StandardCharsets.UTF_8));
+      return hex(Arrays.copyOf(d, Protocol.ICON_HASH_BYTES));
+    }
+    catch (NoSuchAlgorithmException e)
+    {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  public static boolean isIconHash(String s)
+  {
+    if (s.length() != Protocol.ICON_HASH_BYTES * 2)
+      return false;
+    for (int i = 0; i < s.length(); ++i)
+      if (Character.digit(s.charAt(i), 16) < 0 || Character.isUpperCase(s.charAt(i)))
+        return false;
+    return true;
+  }
+
+  private static String hex(byte[] b)
+  {
+    StringBuilder sb = new StringBuilder(b.length * 2);
+    for (byte x : b)
+      sb.append(Character.forDigit((x >> 4) & 0xF, 16)).append(Character.forDigit(x & 0xF, 16));
+    return sb.toString();
+  }
+
+  private static byte[] unhex(String s)
+  {
+    if (!isIconHash(s))
+      throw new IllegalArgumentException("bad icon hash " + s);
+    byte[] b = new byte[s.length() / 2];
+    for (int i = 0; i < b.length; ++i)
+      b[i] = (byte) Integer.parseInt(s.substring(2 * i, 2 * i + 2), 16);
+    return b;
   }
 
   /// Liveness check from the phone; the head unit answers with {@link #pong} carrying the same time.
