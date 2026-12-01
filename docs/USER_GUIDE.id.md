@@ -115,7 +115,7 @@ Yang kamu dapat:
 - **Find phone**: buka menu aplikasi → **Find phone**. HP utama berdering dengan volume alarm penuh, walaupun mode senyap, sampai kamu tekan **Found it** di salah satu layar, atau selama 60 detik.
 
 Cara setup:
-1. Install `RYDNEX-LINK-…apk` dari [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest) di HP utama.
+1. Install `RYDNEX-LINK-…apk` dari [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest) di HP utama. Kalau Google Play Protect bilang app diblokir, lihat [Install saat diblokir Play Protect](#install-saat-diblokir-play-protect) di bawah.
 2. Di head unit, nyalakan Bluetooth. Di **Settings → Setup**, tekan **Allow** di sebelah **Phone link**.
 3. Di head unit, buka **Settings → Phone link → Pair phone**. Mode pairing terbuka selama 2 menit.
 4. Di HP utama, buka RYDNEX LINK dan tekan **Pair**. Pilih Moto Nav, lalu konfirmasi kode yang sama di kedua layar.
@@ -123,6 +123,14 @@ Cara setup:
 6. Di RYDNEX LINK, buka **Notifications** dan nyalakan app yang ingin tampil di motor. Semua app mati di awal. Telepon biasa selalu masuk.
 
 Setelah itu HP tersambung sendiri beberapa detik setelah head unit menyala. Moto Nav mengingat satu HP; pairing HP baru akan menggantikannya.
+
+### Install saat diblokir Play Protect
+
+Di beberapa negara, termasuk Indonesia, Google Play Protect memblokir app yang dipasang dari browser, app chat, atau file manager kalau app itu membaca notifikasi. RYDNEX LINK butuh izin itu untuk meneruskan notifikasi. Android juga bisa memblokir app dari developer yang belum terdaftar di Google. App ini aman; pakai salah satu cara berikut:
+
+- **Matikan Play Protect sementara:** buka Play Store, ketuk foto profil → **Play Protect** → ⚙️, lalu matikan **Scan apps with Play Protect**. Install APK-nya, lalu nyalakan lagi pengaturan itu.
+- **Install dari komputer lewat ADB:** nyalakan **Opsi developer → USB debugging** (atau **Wireless debugging**) di HP, lalu jalankan `adb install -r RYDNEX-LINK-…apk`. Install lewat ADB tidak diblokir.
+- Kalau Android bilang developer belum terverifikasi, ada opsi lanjutan untuk mengizinkan app dari developer yang belum terverifikasi. Izinkan, lalu install lagi.
 
 ## 8. Tombol intercom untuk perintah suara (lanjutan)
 
