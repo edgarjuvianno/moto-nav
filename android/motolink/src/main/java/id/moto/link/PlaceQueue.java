@@ -19,6 +19,7 @@ final class PlaceQueue
   private static final String PREFS = "places";
   private static final String KEY = "list";
   private static final int MAX_HISTORY = 10;
+  private static final float SAME_PLACE_M = 50f;
 
   static final class Entry
   {
@@ -63,7 +64,12 @@ final class PlaceQueue
                                               Json.getString(o, "addr", ""), Json.getDouble(o, "lat", 0),
                                               Json.getDouble(o, "lon", 0), Json.getBoolean(o, "exact", true),
                                               Json.getString(o, "action", Messages.Place.SHOW));
-        out.add(new Entry(p, Json.getLong(o, "time", 0), Json.getBoolean(o, "sent", false)));
+        // Lists saved before duplicates were merged may still hold some; the newest wins.
+        boolean dup = false;
+        for (Entry kept : out)
+          dup |= isSamePlace(kept.place, p);
+        if (!dup)
+          out.add(new Entry(p, Json.getLong(o, "time", 0), Json.getBoolean(o, "sent", false)));
       }
     }
     catch (ProtocolException e)
@@ -82,11 +88,21 @@ final class PlaceQueue
     return out;
   }
 
+  /// Adds a place at the top. Sharing the same place again (same name within {@link #SAME_PLACE_M}) replaces the
+  /// earlier entry instead of listing it twice.
   void add(Messages.Place place)
   {
     List<Entry> list = entries();
+    list.removeIf(e -> isSamePlace(e.place, place));
     list.add(0, new Entry(place, System.currentTimeMillis(), false));
     save(list);
+  }
+
+  static boolean isSamePlace(Messages.Place a, Messages.Place b)
+  {
+    float[] d = new float[1];
+    android.location.Location.distanceBetween(a.lat, a.lon, b.lat, b.lon, d);
+    return d[0] < SAME_PLACE_M && a.name.equalsIgnoreCase(b.name);
   }
 
   /// True when the id was waiting.
