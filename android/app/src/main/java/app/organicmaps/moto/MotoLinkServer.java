@@ -77,6 +77,9 @@ public final class MotoLinkServer
 
     /// A place shared on the phone; already acknowledged, so it arrives once.
     void onPhonePlace(@NonNull Messages.Place place);
+
+    /// A forecast for the phone's position.
+    void onPhoneWeather(@NonNull Messages.Weather weather);
   }
 
   private static final String TAG = "MotoLink";
@@ -85,6 +88,8 @@ public final class MotoLinkServer
   private static final String KEY_NAME = "phone_name";
   private static final String KEY_APP = "phone_app";
   private static final String KEY_LAST_SEEN = "phone_last_seen";
+  private static final String KEY_WEATHER = "weather";
+
 
   private static final long PAIRING_WINDOW_MS = 120_000L;
   private static final long NOTIFY_TIMEOUT_MS = 30_000L;
@@ -326,6 +331,23 @@ public final class MotoLinkServer
   public void setListener(@Nullable Listener listener)
   {
     mListener = listener;
+  }
+
+  /// The last forecast from the phone, kept across restarts; null when there is none. Callers judge its age.
+  @Nullable
+  public Messages.Weather getWeather()
+  {
+    String json = mPrefs.getString(KEY_WEATHER, null);
+    if (json == null)
+      return null;
+    try
+    {
+      return Messages.parseWeather(json);
+    }
+    catch (ProtocolException e)
+    {
+      return null;
+    }
   }
 
   public void setPhoneListener(@Nullable PhoneListener listener)
@@ -849,6 +871,12 @@ public final class MotoLinkServer
         Messages.Call call = Messages.parseCall(m);
         if (mPhoneListener != null)
           mPhoneListener.onPhoneCall(call);
+        break;
+      case Protocol.WEATHER:
+        Messages.Weather weather = Messages.parseWeather(m);
+        mPrefs.edit().putString(KEY_WEATHER, m.text()).apply();
+        if (mPhoneListener != null)
+          mPhoneListener.onPhoneWeather(weather);
         break;
       case Protocol.PLACE:
         Messages.Place place = Messages.parsePlace(m);
