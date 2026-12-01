@@ -84,7 +84,7 @@ public final class NotificationsActivity extends Activity
     back.setOnClickListener(v -> finish());
     top.addView(back);
     TextView title = text("Notifications", 26, true, mText);
-    title.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+    title.setTypeface(Fonts.condensedBold(this));
     title.setPadding(dp(12), 0, 0, 0);
     top.addView(title);
     root.addView(top);

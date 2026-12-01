@@ -71,6 +71,12 @@ final class LinkState
     mListeners.remove(l);
   }
 
+  /// For state kept elsewhere (places, notification settings) that the screens also show.
+  void notifyChanged()
+  {
+    changed();
+  }
+
   private void changed()
   {
     for (Listener l : new ArrayList<>(mListeners))
