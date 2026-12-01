@@ -257,4 +257,36 @@ public class MessagesTest
     assertEquals("p7", Messages.parsePlaceAck(Messages.placeAck("p7")));
     assertThrows(ProtocolException.class, () -> Messages.parsePlaceAck(Message.json(Protocol.PLACE_ACK, "{}")));
   }
+  @Test
+  public void weatherRoundTrip() throws ProtocolException
+  {
+    Messages.Weather w = new Messages.Weather(
+        "Bandung", 3, 24, 28, 19, 1764482280L,
+        Arrays.asList(new Messages.Weather.Hour(14, 61, 70, 1.2, 23), new Messages.Weather.Hour(15, 3, 20, 0, 22)));
+    Message m = Messages.weather(w);
+    assertEquals(Protocol.WEATHER, m.type);
+    Messages.Weather out = Messages.parseWeather(m);
+    assertEquals("Bandung", out.city);
+    assertEquals(3, out.code);
+    assertEquals(24, out.temp);
+    assertEquals(28, out.hi);
+    assertEquals(19, out.lo);
+    assertEquals(1764482280L, out.time);
+    assertEquals(2, out.hours.size());
+    Messages.Weather.Hour h = out.hours.get(0);
+    assertEquals(14, h.hour);
+    assertEquals(61, h.code);
+    assertEquals(70, h.pop);
+    assertEquals(1.2, h.mm, 0);
+    assertEquals(23, h.temp);
+    assertEquals("stored text parses the same", 2, Messages.parseWeather(m.text()).hours.size());
+  }
+
+  @Test
+  public void weatherNeedsTimeAndCode()
+  {
+    assertThrows(ProtocolException.class,
+                 () -> Messages.parseWeather(Message.json(Protocol.WEATHER, "{\"code\":3}")));
+    assertThrows(ProtocolException.class, () -> Messages.parseWeather("{\"t\":5}"));
+  }
 }

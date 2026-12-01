@@ -32,6 +32,7 @@ public final class Protocol
   public static final int ICON_REQ = 0x12;
   public static final int ICON = 0x13;
   public static final int CALL = 0x20;
+  public static final int WEATHER = 0x31;
   public static final int BATTERY = 0x40;
   public static final int PLACE = 0x60;
   public static final int PLACE_ACK = 0x61;
@@ -68,6 +69,7 @@ public final class Protocol
     case ICON_REQ: return "icon_req";
     case ICON: return "icon";
     case CALL: return "call";
+    case WEATHER: return "weather";
     case BATTERY: return "battery";
     case PLACE: return "place";
     case PLACE_ACK: return "place_ack";
