@@ -24,7 +24,7 @@ public final class MotoSetup
     MICROPHONE("Microphone", "Needed for voice commands", true),
     VOICE_INPUT("Voice commands model", "Download Whisper to give voice commands", true),
     MEDIA("Music controls", "Shows the song playing and lets you skip tracks", false),
-    NEARBY("Phone link (Chronos)", "Nearby devices permission to connect your main phone", false),
+    NEARBY("Phone link", "Nearby devices permission to connect your main phone", false),
     INTERCOM("Intercom voice button", "Use your intercom's redial to start voice commands", false);
 
     public final String title;

@@ -73,7 +73,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         }
         else if (item == MotoSetup.Item.NEARBY)
         {
-          MotoChronos.get(this).start();
           MotoLinkServer.get(this).start();
         }
         else if (item == MotoSetup.Item.INTERCOM)
