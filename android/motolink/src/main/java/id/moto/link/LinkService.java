@@ -56,6 +56,9 @@ public final class LinkService extends Service implements GattClient.Callback
   private static final long PING_INTERVAL_MS = 2 * 60_000L;
   private static final long PONG_TIMEOUT_MS = 30_000L;
 
+  /// The service while it is linked (hello exchanged, same protocol), for {@link #forward}.
+  private static LinkService sLinked;
+
   private final Handler mHandler = new Handler(Looper.getMainLooper());
   private LinkState mState;
   private GattClient mClient;
@@ -139,6 +142,18 @@ public final class LinkService extends Service implements GattClient.Callback
     cancelAlarm(context);
   }
 
+  static boolean isLinked()
+  {
+    return sLinked != null;
+  }
+
+  /// Sends a message to Moto Nav if the link is up; main thread only.
+  static boolean forward(Message m)
+  {
+    LinkService s = sLinked;
+    return s != null && s.mClient.send(m);
+  }
+
   static boolean hasPermission(Context context)
   {
     return context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
@@ -194,6 +209,7 @@ public final class LinkService extends Service implements GattClient.Callback
   @Override
   public void onDestroy()
   {
+    sLinked = null;
     mHandler.removeCallbacksAndMessages(null);
     mClient.close();
     unregisterReceiver(mAdapterReceiver);
@@ -283,6 +299,12 @@ public final class LinkService extends Service implements GattClient.Callback
         mState.onHeadBattery(b.level, b.charging);
         updateNotification();
         break;
+      case Protocol.ICON_REQ:
+        String hash = Messages.parseIconRequest(m);
+        byte[] png = AppIcons.get(this).png(hash);
+        if (png != null)
+          mClient.send(Messages.icon(hash, png));
+        break;
       default: Log.i(TAG, "Ignoring " + m);
       }
     }
@@ -303,11 +325,13 @@ public final class LinkService extends Service implements GattClient.Callback
     Log.i(TAG, "Hello from head unit, protocol " + hello.version + ", RYDNEX " + hello.app);
     if (!Protocol.isCompatible(hello.version))
     {
+      sLinked = null;
       mState.setStatus(LinkState.Status.UPDATE_NEEDED);
       updateNotification();
       return;
     }
     mState.setStatus(LinkState.Status.CONNECTED);
+    sLinked = this;
     mSentBatteryLevel = -1;
     sendBatteryIfChanged();
     mHandler.removeCallbacks(mPing);
@@ -318,6 +342,7 @@ public final class LinkService extends Service implements GattClient.Callback
   @Override
   public void onDisconnected(int status, boolean authError)
   {
+    sLinked = null;
     mHandler.removeCallbacks(mPing);
     mHandler.removeCallbacks(mPongTimeout);
     if (mState.status() == LinkState.Status.CONNECTED)
@@ -349,6 +374,7 @@ public final class LinkService extends Service implements GattClient.Callback
   /// Stop the foreground service and leave reconnecting to CompanionDeviceManager and the slow probe.
   private void goIdle()
   {
+    sLinked = null;
     mClient.close();
     mDownSince = 0;
     mBackoffMs = BACKOFF_MIN_MS;

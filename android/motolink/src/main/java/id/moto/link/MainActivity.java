@@ -12,7 +12,9 @@ import android.companion.AssociationInfo;
 import android.companion.AssociationRequest;
 import android.companion.BluetoothLeDeviceFilter;
 import android.companion.CompanionDeviceManager;
+import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -30,6 +32,9 @@ import android.os.ParcelUuid;
 import android.os.Parcelable;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.text.SpannableStringBuilder;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -66,6 +71,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
   private TextView mStatusTitle;
   private TextView mStatusDetail;
   private TextView mConnectNow;
+  private TextView mNotifsDetail;
   private LinearLayout mSteps;
   /// Progress or error of the pairing flow, shown under the Pair step; null when idle.
   private String mPairingNote;
@@ -132,6 +138,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
     });
 
     TextView title = text("RYDNEX LINK", 30, true, mText);
+    title.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
     title.setPadding(dp(4), dp(8), 0, dp(8));
     root.addView(title);
 
@@ -150,6 +157,21 @@ public final class MainActivity extends Activity implements LinkState.Listener
     lp.topMargin = dp(10);
     status.addView(mConnectNow, lp);
     root.addView(status);
+
+    LinearLayout notifs = card();
+    LinearLayout notifsHead = new LinearLayout(this);
+    notifsHead.setOrientation(LinearLayout.HORIZONTAL);
+    notifsHead.setGravity(Gravity.CENTER_VERTICAL);
+    TextView notifsLabel = text("Notifications", 12, true, mAccent);
+    notifsLabel.setAllCaps(true);
+    notifsLabel.setLetterSpacing(0.08f);
+    notifsHead.addView(notifsLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    notifsHead.addView(text("›", 20, false, mDim));
+    notifs.addView(notifsHead);
+    mNotifsDetail = text("", 15, false, mText);
+    notifs.addView(mNotifsDetail);
+    notifs.setOnClickListener(v -> startActivity(new Intent(this, NotificationsActivity.class)));
+    root.addView(notifs);
 
     TextView setup = text("Setup", 12, true, mAccent);
     setup.setAllCaps(true);
@@ -254,6 +276,24 @@ public final class MainActivity extends Activity implements LinkState.Listener
     mConnectNow.setVisibility(
         mState.isPaired() && (s == LinkState.Status.WAITING || s == LinkState.Status.BLUETOOTH_OFF) ? View.VISIBLE
                                                                                                      : View.GONE);
+    NotifPrefs prefs = new NotifPrefs(this);
+    int allowed = prefs.allowedCount();
+    if (!NotifListener.isEnabled(this))
+      mNotifsDetail.setText("Off · allow notification access below");
+    else if (!prefs.enabled())
+      mNotifsDetail.setText("Off");
+    else if (allowed == 0)
+      mNotifsDetail.setText("No apps switched on yet");
+    else
+    {
+      SpannableStringBuilder sb = new SpannableStringBuilder();
+      sb.append(String.valueOf(prefs.sentToday()), new StyleSpan(Typeface.BOLD), 0);
+      int dimFrom = sb.length();
+      sb.append(" sent today");
+      sb.append(" · ").append(String.valueOf(allowed)).append(allowed == 1 ? " app on" : " apps on");
+      sb.setSpan(new ForegroundColorSpan(mDim), dimFrom, sb.length(), 0);
+      mNotifsDetail.setText(sb);
+    }
     renderSteps();
   }
 
@@ -281,15 +321,21 @@ public final class MainActivity extends Activity implements LinkState.Listener
       step(2, "Pair with RYDNEX", pairDesc, true, "Unpair", v -> unpair());
     else
       step(2, "Pair with RYDNEX", pairDesc, false, mBonding != null ? null : "Pair", v -> pair());
+    boolean access = NotifListener.isEnabled(this);
+    step(3, "Notification access",
+         access ? "Allowed"
+                : "To forward notifications and calls. If the switch is greyed out, open App info → ⋮ → Allow "
+                      + "restricted settings first.",
+         access, "Allow", v -> openListenerSettings());
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
     {
       boolean posted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
-      step(3, "Notifications", posted ? "Allowed" : "Shows the link status while connected", posted, "Allow",
+      step(4, "Notifications", posted ? "Allowed" : "Shows the link status while connected", posted, "Allow",
            v -> requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS));
     }
     PowerManager pm = getSystemService(PowerManager.class);
     boolean unrestricted = pm.isIgnoringBatteryOptimizations(getPackageName());
-    step(4, "Run in background", unrestricted ? "Unrestricted" : "Keeps the link up with the screen off", unrestricted,
+    step(5, "Run in background", unrestricted ? "Unrestricted" : "Keeps the link up with the screen off", unrestricted,
          "Allow", v -> requestBatteryExemption());
   }
 
@@ -330,6 +376,21 @@ public final class MainActivity extends Activity implements LinkState.Listener
   }
 
   @SuppressLint("BatteryLife")
+  private void openListenerSettings()
+  {
+    Intent detail = new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                        .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME,
+                                  new ComponentName(this, NotifListener.class).flattenToString());
+    try
+    {
+      startActivity(detail);
+    }
+    catch (ActivityNotFoundException e)
+    {
+      startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+    }
+  }
+
   private void requestBatteryExemption()
   {
     try
