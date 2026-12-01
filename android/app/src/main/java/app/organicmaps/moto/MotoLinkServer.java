@@ -51,8 +51,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/// Moto Link GATT server: the head unit side of the link to the Moto Link phone app.
-/// Runs next to {@link MotoChronos} until Moto Link reaches feature parity (milestone M6).
+/// Moto Link GATT server: the head unit side of the link to the RYDNEX LINK phone app.
 /// All state lives on the main thread; binder callbacks are copied and posted there.
 @SuppressLint("MissingPermission")
 public final class MotoLinkServer
@@ -80,6 +79,9 @@ public final class MotoLinkServer
 
     /// A forecast for the phone's position.
     void onPhoneWeather(@NonNull Messages.Weather weather);
+
+    /// The phone stopped ringing: found it there, or it timed out.
+    void onPhoneFindStopped();
   }
 
   private static final String TAG = "MotoLink";
@@ -167,6 +169,9 @@ public final class MotoLinkServer
   private boolean mPhoneCharging;
   private boolean mVersionMismatch;
   private int mPhoneVersion;
+
+  /// The phone was asked to ring and hasn't reported back yet.
+  private boolean mFinding;
 
   private long mPairingUntil;
   private final Runnable mPairingTimeout = this::closePairing;
@@ -331,6 +336,26 @@ public final class MotoLinkServer
   public void setListener(@Nullable Listener listener)
   {
     mListener = listener;
+  }
+
+  public boolean isFinding()
+  {
+    return mFinding;
+  }
+
+  /// Starts or stops ringing the phone; false when it isn't linked.
+  public boolean setFindPhone(boolean ring)
+  {
+    Peer phone = mPhone;
+    if (phone == null || mVersionMismatch)
+    {
+      mFinding = false;
+      return !ring;
+    }
+    mFinding = ring;
+    send(phone, Messages.find(ring));
+    changed();
+    return true;
   }
 
   /// The last forecast from the phone, kept across restarts; null when there is none. Callers judge its age.
@@ -728,8 +753,8 @@ public final class MotoLinkServer
     return key(device).equals(pairedAddress());
   }
 
-  /// Moto Link attributes are open to the paired phone, and to any bonded phone while pairing.
-  /// Foreign links are not dropped: until MotoChronos goes away (M6) they may belong to a Chronos client.
+  /// Moto Link attributes are open to the paired phone, and to any bonded phone while pairing. Other LE links
+  /// are ignored rather than dropped: they can be the rider's other accessories, such as an intercom button.
   private boolean isAllowed(@NonNull BluetoothDevice device)
   {
     return isPairedPhone(device) || isPairing();
@@ -755,6 +780,13 @@ public final class MotoLinkServer
     {
       mPhone = null;
       mPhoneBattery = -1;
+      // The phone keeps ringing until it times out; nothing to wait for here.
+      if (mFinding)
+      {
+        mFinding = false;
+        if (mPhoneListener != null)
+          mPhoneListener.onPhoneFindStopped();
+      }
       markSeen();
       changed();
     }
@@ -871,6 +903,15 @@ public final class MotoLinkServer
         Messages.Call call = Messages.parseCall(m);
         if (mPhoneListener != null)
           mPhoneListener.onPhoneCall(call);
+        break;
+      case Protocol.FIND_STATE:
+        if (!Messages.parseRing(m) && mFinding)
+        {
+          mFinding = false;
+          if (mPhoneListener != null)
+            mPhoneListener.onPhoneFindStopped();
+          changed();
+        }
         break;
       case Protocol.WEATHER:
         Messages.Weather weather = Messages.parseWeather(m);

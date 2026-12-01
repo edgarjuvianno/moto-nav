@@ -73,7 +73,7 @@ import java.util.Locale;
 
 @SuppressLint("ViewConstructor")
 public final class MotoBar extends LinearLayout
-    implements DefaultLifecycleObserver, MotoMedia.Listener, MotoChronos.Listener, MotoLinkServer.PhoneListener
+    implements DefaultLifecycleObserver, MotoMedia.Listener, MotoLinkServer.PhoneListener
 {
   private static final String FUTO_PACKAGE = "org.futo.voiceinput";
   private static final Locale INDONESIA = Locale.ENGLISH;
@@ -238,7 +238,7 @@ public final class MotoBar extends LinearLayout
   /// One row of the Notifications page; newest first.
   private static final class Notif
   {
-    /// Phone notification key from Moto Link, or null for Chronos rows.
+    /// Phone notification key, or null for call rows.
     @Nullable
     final String id;
     final String app;
@@ -1587,15 +1587,12 @@ public final class MotoBar extends LinearLayout
 
   private void updatePhoneStatus()
   {
-    MotoChronos chronos = MotoChronos.get(mActivity);
     MotoLinkServer link = MotoLinkServer.get(mActivity);
-    boolean linked = link.isLinked();
-    boolean connected = linked || chronos.isConnected();
-    int level = linked ? link.getPhoneBattery() : chronos.getPhoneBattery();
-    boolean charging = linked ? link.isPhoneCharging() : chronos.isPhoneCharging();
-    boolean low = connected && level >= 0 && level <= 20 && !charging;
+    boolean connected = link.isLinked();
+    int level = link.getPhoneBattery();
+    boolean low = connected && level >= 0 && level <= 20 && !link.isPhoneCharging();
     int dim = (mColors.textDim & 0x00FFFFFF) | 0x55000000;
-    mPhoneIcon.setColorFilter(!connected ? dim : chronos.isFinding() ? mColors.accent : low ? mColors.bad : mColors.ok);
+    mPhoneIcon.setColorFilter(!connected ? dim : link.isFinding() ? mColors.accent : low ? mColors.bad : mColors.ok);
     mPhoneText.setTextColor(low ? mColors.bad : mColors.textDim);
     mPhoneText.setText(connected && level >= 0 ? level + "%" : "");
     mPhoneText.setVisibility(connected && level >= 0 ? VISIBLE : GONE);
@@ -1655,20 +1652,8 @@ public final class MotoBar extends LinearLayout
 
   private void stopFindPhone()
   {
-    MotoChronos.get(mActivity).setFindPhone(false);
-    android.widget.FrameLayout modal = mFindModal;
-    mFindModal = null;
-    if (modal != null && modal.getParent() instanceof ViewGroup)
-      ((ViewGroup) modal.getParent()).removeView(modal);
-    updatePhoneStatus();
-  }
-
-  @Override
-  public void onChronosPhoneBattery(int level, boolean charging)
-  {
-    updatePhoneStatus();
-    if (!MotoLinkServer.get(mActivity).isLinked())
-      warnPhoneBattery(level, charging);
+    MotoLinkServer.get(mActivity).setFindPhone(false);
+    onPhoneFindStopped();
   }
 
   private void warnPhoneBattery(int level, boolean charging)
@@ -1981,11 +1966,8 @@ public final class MotoBar extends LinearLayout
     mMedia.setListener(this);
     mMedia.start();
     MotoAsr.warmUp(mActivity);
-    MotoChronos chronos = MotoChronos.get(mActivity);
-    chronos.start();
     MotoLinkServer.get(mActivity).start();
     MotoLinkServer.get(mActivity).setPhoneListener(this);
-    chronos.setListener(this);
     mLastSunCheck = 0;
     mHandler.post(mTicker);
     mHandler.post(mLoaderPoll);
@@ -2003,7 +1985,7 @@ public final class MotoBar extends LinearLayout
     hideStatusBar();
     syncForcedTheme();
     MotoCallRedirect.install(mActivity);
-    if (MotoChronos.get(mActivity).isFinding())
+    if (MotoLinkServer.get(mActivity).isFinding())
       showFindBanner();
     MotoCallRedirect.setTrigger(() -> runUnlocked(this::startVoice));
     if (MotoCallRedirect.consumePendingVoice())
@@ -2100,7 +2082,6 @@ public final class MotoBar extends LinearLayout
       mSensorManager.unregisterListener(mLightListener);
     cancelPendingTheme();
     mMedia.stop();
-    MotoChronos.get(mActivity).setListener(null);
     MotoLinkServer.get(mActivity).setPhoneListener(null);
   }
 
@@ -2386,7 +2367,7 @@ public final class MotoBar extends LinearLayout
 
   private boolean isPhoneConnected()
   {
-    return MotoLinkServer.get(mActivity).isLinked() || MotoChronos.get(mActivity).isConnected();
+    return MotoLinkServer.get(mActivity).isLinked();
   }
 
   private void renderNotifs()
@@ -2499,12 +2480,6 @@ public final class MotoBar extends LinearLayout
   }
 
   @Override
-  public void onChronosWeather(@NonNull MotoChronos.Weather weather)
-  {
-    // Weather now comes from RYDNEX LINK; Chronos stays only for what it still covers until it is retired.
-  }
-
-  @Override
   public void onPhoneWeather(@NonNull Messages.Weather weather)
   {
     mWeather = weather;
@@ -2591,54 +2566,35 @@ public final class MotoBar extends LinearLayout
     mBannerAction.setBackground(MotoColors.rounded(mColors.accent, dp(24)));
   }
 
-  @Override
-  public void onChronosNotification(@NonNull String app, @NonNull String title, @NonNull String message)
-  {
-    // Both apps may run on the phone until Chronos is retired; Moto Link wins.
-    if (MotoLinkServer.get(mActivity).isLinked())
-      return;
-    boolean sameAsApp = title.equalsIgnoreCase(app) || title.isEmpty();
-    addNotif(null, app, sameAsApp ? message : title, sameAsApp ? "" : message, "");
-    if (mBannerCall)
-      return;
-    if (sameAsApp)
-      showBanner(app, message, "", false, 5000L);
-    else
-      showBanner(app, title, message, false, 5000L);
-  }
-
-  @Override
-  public void onChronosCall(@Nullable String caller)
-  {
-    if (MotoLinkServer.get(mActivity).isLinked())
-      return;
-    if (caller == null)
-    {
-      if (mBannerCall)
-      {
-        mHandler.removeCallbacks(mHideBanner);
-        mHideBanner.run();
-      }
-      return;
-    }
-    addNotif(null, "Call", caller, "Incoming call", "");
-    showBanner("Incoming call", caller, "", true, 30000L);
-  }
-
   // ---- Moto Link ----
+
+  @Nullable
+  private Boolean mWasLinked;
+
+  @Override
+  public void onPhoneFindStopped()
+  {
+    android.widget.FrameLayout modal = mFindModal;
+    mFindModal = null;
+    if (modal != null && modal.getParent() instanceof ViewGroup)
+      ((ViewGroup) modal.getParent()).removeView(modal);
+    updatePhoneStatus();
+  }
 
   @Override
   public void onPhoneLinkChanged()
   {
     updatePhoneStatus();
     MotoLinkServer link = MotoLinkServer.get(mActivity);
-    if (link.isLinked())
+    boolean linked = link.isLinked();
+    if (mWasLinked != null && mWasLinked != linked)
+      toast(linked ? "Phone connected" : "Phone disconnected");
+    mWasLinked = linked;
+    if (linked)
       warnPhoneBattery(link.getPhoneBattery(), link.isPhoneCharging());
     else
     {
-      for (Iterator<Notif> it = mNotifs.iterator(); it.hasNext();)
-        if (it.next().id != null)
-          it.remove();
+      mNotifs.clear();
       if (mBannerCall)
       {
         mHandler.removeCallbacks(mHideBanner);
@@ -2743,23 +2699,6 @@ public final class MotoBar extends LinearLayout
         break;
       }
   }
-
-  @Override
-  public void onChronosConnection(boolean connected)
-  {
-    if (mWasChronosConnected != null && mWasChronosConnected != connected)
-      toast(connected ? "Phone connected (Chronos)" : "Phone disconnected");
-    mWasChronosConnected = connected;
-    updatePhoneStatus();
-    if (!connected)
-      for (Iterator<Notif> it = mNotifs.iterator(); it.hasNext();)
-        if (it.next().id == null)
-          it.remove();
-    renderNotifs();
-  }
-
-  @Nullable
-  private Boolean mWasChronosConnected;
 
   private void openPicker(int slot)
   {

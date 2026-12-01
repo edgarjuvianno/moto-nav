@@ -62,14 +62,11 @@ public final class MotoAppsActivity extends AppCompatActivity
     {
       header.addView(button("Trips", v -> startActivity(new Intent(this, MotoTripsActivity.class))));
       header.addView(button("Find phone", v -> {
-        MotoChronos chronos = MotoChronos.get(this);
-        if (!chronos.isConnected())
-          android.widget.Toast.makeText(this, "Connect your phone with Chronos first", android.widget.Toast.LENGTH_SHORT).show();
+        if (!MotoLinkServer.get(this).setFindPhone(true))
+          android.widget.Toast.makeText(this, "Connect your phone with RYDNEX LINK first", android.widget.Toast.LENGTH_SHORT)
+              .show();
         else
-        {
-          chronos.setFindPhone(true);
           finish();
-        }
       }));
       header.addView(button("Settings", v -> startActivity(new Intent(this, MotoSettingsActivity.class))));
     }
