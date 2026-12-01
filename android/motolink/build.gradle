@@ -40,4 +40,5 @@ android {
 dependencies {
     implementation project(':motolink-protocol')
     compileOnly libs.androidx.annotation
+    testImplementation libs.junit
 }
