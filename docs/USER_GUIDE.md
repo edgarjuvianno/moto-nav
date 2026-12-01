@@ -113,7 +113,7 @@ What you get:
 - **Find phone**: open the app drawer → **Find phone**. Your main phone rings at full alarm volume, even on silent, until you tap **Found it** on either screen, or for 60 seconds.
 
 Setup:
-1. Install `RYDNEX-LINK-…apk` from [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest) on your main phone.
+1. Install `RYDNEX-LINK-…apk` from [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest) on your main phone. If Google Play Protect says the app was blocked, see [Installing when Play Protect blocks it](#installing-when-play-protect-blocks-it) below.
 2. On the head unit, turn Bluetooth on. In **Settings → Setup**, tap **Allow** next to **Phone link**.
 3. On the head unit, open **Settings → Phone link → Pair phone**. Pairing stays open for 2 minutes.
 4. On the main phone, open RYDNEX LINK and tap **Pair**. Pick Moto Nav, then confirm the same code on both screens.
@@ -121,6 +121,14 @@ Setup:
 6. In RYDNEX LINK, open **Notifications** and switch on the apps you want on the bike. Every app starts off. Phone calls always come through.
 
 From then on the phone connects by itself within seconds of the head unit turning on. Moto Nav remembers one phone; pairing a new one replaces it.
+
+### Installing when Play Protect blocks it
+
+In some countries, Indonesia included, Google Play Protect blocks apps installed from a browser, chat app or file manager when they read notifications, which RYDNEX LINK needs to forward them. Android may also block apps from developers that aren't registered with Google. The app is safe; use one of these:
+
+- **Turn Play Protect off while installing:** open the Play Store, tap your profile picture → **Play Protect** → ⚙️ and turn off **Scan apps with Play Protect**. Install the APK, then turn the setting back on.
+- **Install from a computer with ADB:** turn on **Developer options → USB debugging** (or **Wireless debugging**) on the phone, then run `adb install -r RYDNEX-LINK-…apk`. ADB installs aren't blocked.
+- If Android says the developer isn't verified, it offers an advanced option to allow apps from unverified developers. Allow it, then install again.
 
 ## 8. Using the intercom button for voice (advanced)
 
