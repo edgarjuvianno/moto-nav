@@ -22,6 +22,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Handler;
@@ -43,10 +44,12 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /// Moto Link GATT server: the head unit side of the link to the Moto Link phone app.
 /// Runs next to {@link MotoChronos} until Moto Link reaches feature parity (milestone M6).
@@ -57,6 +60,20 @@ public final class MotoLinkServer
   public interface Listener
   {
     void onPhoneLinkChanged();
+  }
+
+  /// What the phone forwards: notifications, calls, and icons as they arrive. Separate from {@link Listener} so the
+  /// home screen and the Settings card can both listen.
+  public interface PhoneListener extends Listener
+  {
+    void onPhoneNotification(@NonNull Messages.Notif notif);
+
+    void onPhoneNotificationRemoved(@NonNull String id);
+
+    void onPhoneCall(@NonNull Messages.Call call);
+
+    /// An icon requested by {@link #getIcon} arrived.
+    void onPhoneIcon(@NonNull String hash);
   }
 
   private static final String TAG = "MotoLink";
@@ -108,6 +125,11 @@ public final class MotoLinkServer
   private final Handler mHandler = new Handler(Looper.getMainLooper());
   @Nullable
   private Listener mListener;
+  @Nullable
+  private PhoneListener mPhoneListener;
+  private final MotoLinkIcons mIcons;
+  /// Icon hashes asked for on the current link, so each is requested once.
+  private final Set<String> mRequestedIcons = new HashSet<>();
   private boolean mStarted;
 
   @Nullable
@@ -282,6 +304,7 @@ public final class MotoLinkServer
   {
     mContext = context.getApplicationContext();
     mPrefs = mContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    mIcons = new MotoLinkIcons(mContext);
   }
 
   @NonNull
@@ -295,6 +318,25 @@ public final class MotoLinkServer
   public void setListener(@Nullable Listener listener)
   {
     mListener = listener;
+  }
+
+  public void setPhoneListener(@Nullable PhoneListener listener)
+  {
+    mPhoneListener = listener;
+  }
+
+  /// The cached app icon, or null; a missing one is requested from the phone and announced via
+  /// {@link PhoneListener#onPhoneIcon}.
+  @Nullable
+  public Bitmap getIcon(@NonNull String hash)
+  {
+    if (hash.isEmpty())
+      return null;
+    Bitmap b = mIcons.get(hash);
+    Peer phone = mPhone;
+    if (b == null && phone != null && !mVersionMismatch && Messages.isIconHash(hash) && mRequestedIcons.add(hash))
+      send(phone, Messages.iconRequest(hash));
+    return b;
   }
 
   public void start()
@@ -779,6 +821,26 @@ public final class MotoLinkServer
         mPhoneCharging = b.charging;
         changed();
         break;
+      case Protocol.NOTIF:
+        Messages.Notif n = Messages.parseNotif(m);
+        if (mPhoneListener != null)
+          mPhoneListener.onPhoneNotification(n);
+        break;
+      case Protocol.NOTIF_REMOVED:
+        String id = Messages.parseNotifRemoved(m);
+        if (mPhoneListener != null)
+          mPhoneListener.onPhoneNotificationRemoved(id);
+        break;
+      case Protocol.CALL:
+        Messages.Call call = Messages.parseCall(m);
+        if (mPhoneListener != null)
+          mPhoneListener.onPhoneCall(call);
+        break;
+      case Protocol.ICON:
+        Messages.Icon icon = Messages.parseIcon(m);
+        if (mIcons.put(icon.hash, icon.png) && mPhoneListener != null)
+          mPhoneListener.onPhoneIcon(icon.hash);
+        break;
       default: Log.i(TAG, "Ignoring " + m);
       }
     }
@@ -816,7 +878,10 @@ public final class MotoLinkServer
     mPhoneVersion = hello.version;
     mVersionMismatch = !Protocol.isCompatible(hello.version);
     if (fresh)
+    {
       mLinkedSince = System.currentTimeMillis();
+      mRequestedIcons.clear();
+    }
     markSeen();
     Log.i(TAG, "Hello from phone, protocol " + hello.version + ", app " + hello.app);
     send(peer, Messages.hello(BuildConfig.MOTO_VERSION, HEAD_UNIT_NAME));
@@ -851,6 +916,9 @@ public final class MotoLinkServer
     Listener l = mListener;
     if (l != null)
       l.onPhoneLinkChanged();
+    PhoneListener p = mPhoneListener;
+    if (p != null)
+      p.onPhoneLinkChanged();
   }
 
   // ---- Notify queue: one notification in flight, gated on onNotificationSent ----
