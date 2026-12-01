@@ -44,6 +44,41 @@ public final class MotoPager extends FrameLayout
     addView(page, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
   }
 
+  /// Inserts a page at {@code index}; the shown page stays the same.
+  public void addPage(@NonNull View page, int index)
+  {
+    index = Math.max(0, Math.min(index, getChildCount()));
+    page.setVisibility(GONE);
+    addView(page, index, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+    if (index <= mPage && getChildCount() > 1)
+      ++mPage;
+  }
+
+  /// Removes a page; when it was the shown one, the first page shows instead.
+  public void removePage(@NonNull View page)
+  {
+    int index = indexOfChild(page);
+    if (index < 0)
+      return;
+    page.animate().cancel();
+    removeViewAt(index);
+    if (index == mPage)
+    {
+      mPage = 0;
+      if (getChildCount() > 0)
+      {
+        View first = getChildAt(0);
+        first.setVisibility(VISIBLE);
+        first.setTranslationX(0f);
+        first.setAlpha(1f);
+      }
+      if (mListener != null)
+        mListener.onPageChanged(mPage, false);
+    }
+    else if (index < mPage)
+      --mPage;
+  }
+
   public int getPage()
   {
     return mPage;
