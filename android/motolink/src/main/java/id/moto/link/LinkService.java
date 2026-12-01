@@ -152,7 +152,7 @@ public final class LinkService extends Service implements GattClient.Callback
     mClient = new GattClient(this, this);
     logLastExit();
     NotificationManager nm = getSystemService(NotificationManager.class);
-    nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Link to Moto Nav", NotificationManager.IMPORTANCE_LOW));
+    nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Link to RYDNEX", NotificationManager.IMPORTANCE_LOW));
     registerReceiver(mAdapterReceiver, new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
                      Context.RECEIVER_NOT_EXPORTED);
     Intent battery = registerReceiver(mBatteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED),
@@ -300,7 +300,7 @@ public final class LinkService extends Service implements GattClient.Callback
     mBackoffMs = BACKOFF_MIN_MS;
     mState.markSeen();
     mState.onHello(hello.name, hello.app, hello.version);
-    Log.i(TAG, "Hello from head unit, protocol " + hello.version + ", Moto Nav " + hello.app);
+    Log.i(TAG, "Hello from head unit, protocol " + hello.version + ", RYDNEX " + hello.app);
     if (!Protocol.isCompatible(hello.version))
     {
       mState.setStatus(LinkState.Status.UPDATE_NEEDED);
@@ -408,14 +408,14 @@ public final class LinkService extends Service implements GattClient.Callback
       int battery = mState.headBattery();
       text = "Connected to " + mState.headName() + (battery >= 0 ? " · " + battery + "%" : "");
       break;
-    case UPDATE_NEEDED: text = "Update Moto Link or Moto Nav"; break;
+    case UPDATE_NEEDED: text = "Update RYDNEX LINK or RYDNEX"; break;
     default: text = "Looking for " + mState.headName();
     }
     PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
                                                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     return new Notification.Builder(this, CHANNEL)
         .setSmallIcon(R.drawable.ic_link)
-        .setContentTitle("Moto Link")
+        .setContentTitle("RYDNEX LINK")
         .setContentText(text)
         .setContentIntent(open)
         .setOngoing(true)

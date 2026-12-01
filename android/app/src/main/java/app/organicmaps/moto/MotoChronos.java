@@ -517,7 +517,7 @@ public final class MotoChronos
     {
       Listener l = mListener;
       if (l != null)
-        l.onChronosNotification("Chronos", "Find device", "Your phone is looking for Moto Nav");
+        l.onChronosNotification("Chronos", "Find device", "Your phone is looking for RYDNEX");
     }
   }
 

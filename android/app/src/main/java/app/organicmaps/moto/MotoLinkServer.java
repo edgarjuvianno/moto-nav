@@ -71,7 +71,7 @@ public final class MotoLinkServer
   private static final long NOTIFY_RETRY_MS = 100L;
   private static final int NOTIFY_RETRIES = 5;
   private static final long ADAPTER_SETTLE_MS = 1500L;
-  private static final String HEAD_UNIT_NAME = "Moto Nav";
+  private static final String HEAD_UNIT_NAME = "RYDNEX";
 
   private static MotoLinkServer sInstance;
 

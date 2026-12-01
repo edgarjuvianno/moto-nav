@@ -1,8 +1,8 @@
-<h1 align="center">Moto Nav</h1>
+<h1 align="center">RYDNEX</h1>
 
 <p align="center">An offline motorcycle head unit for Android, built on <a href="https://organicmaps.app">Organic Maps</a>.</p>
 
-Moto Nav turns a spare Android phone into a dashboard for your motorcycle. It runs as the home screen (launcher) and is built for landscape mounts, gloves and quick glances while riding. It needs no Google services and no account, and maps, routing, voice guidance and voice commands all work offline.
+RYDNEX turns a spare Android phone into a dashboard for your motorcycle. It runs as the home screen (launcher) and is built for landscape mounts, gloves and quick glances while riding. It needs no Google services and no account, and maps, routing, voice guidance and voice commands all work offline.
 
 <p align="center">
   <img src="docs/screenshots/home_light.jpg" width="49%" alt="Home screen in light theme"/>
@@ -39,14 +39,14 @@ Moto Nav turns a spare Android phone into a dashboard for your motorcycle. It ru
 - Trip history
 
 **Watch link (Chronos)**
-- Moto Nav acts as a Chronos-compatible watch, so your main phone's notifications, calls (with a reject button), weather and media show up on the head unit
+- RYDNEX acts as a Chronos-compatible watch, so your main phone's notifications, calls (with a reject button), weather and media show up on the head unit
 - Find your phone from the head unit
 
 **Ignition automation (root)**
 - Charger plugged in: the screen wakes, location turns on and airplane mode turns off
 - Charger unplugged: the screen turns off, then location turns off and airplane mode turns on after 15 seconds
 - Optionally powers off after 48 hours unplugged, for phones that boot by themselves on charger
-- When the screen turns off, Moto Nav comes back to the front, so the map is always the first thing you see
+- When the screen turns off, RYDNEX comes back to the front, so the map is always the first thing you see
 
 **In-app updates**
 - Settings → About → Check for updates checks the latest GitHub release, then downloads and installs it
@@ -54,15 +54,15 @@ Moto Nav turns a spare Android phone into a dashboard for your motorcycle. It ru
 
 ## Free, not for sale
 
-Moto Nav is free. Please don't sell it, bundle it with phones or head units you sell, or charge people to install it. If you paid for Moto Nav, you were overcharged: ask for a refund and get it here instead.
+RYDNEX is free. Please don't sell it, bundle it with phones or head units you sell, or charge people to install it. If you paid for RYDNEX, you were overcharged: ask for a refund and get it here instead.
 
-Official builds come only from this repository's [Releases](https://github.com/edgarjuvianno/moto-nav/releases) and are signed with the Moto Nav release key:
+Official builds come only from this repository's [Releases](https://github.com/edgarjuvianno/moto-nav/releases) and are signed with the RYDNEX release key:
 
 ```
 SHA-256: 07:BC:31:72:29:95:24:F9:AB:95:A2:24:51:C8:4B:A2:95:1D:41:FC:DE:7E:C3:A4:A8:78:BF:4D:0C:01:CE:8D
 ```
 
-Only official builds receive in-app updates. If you see Moto Nav being sold, please [open an issue](https://github.com/edgarjuvianno/moto-nav/issues).
+Only official builds receive in-app updates. If you see RYDNEX being sold, please [open an issue](https://github.com/edgarjuvianno/moto-nav/issues).
 
 ## Requirements
 
@@ -74,7 +74,7 @@ Only official builds receive in-app updates. If you see Moto Nav being sold, ple
 
 1. Download `MotoNav-vX.Y.Z-arm64.apk` from [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest).
 2. Open it on the phone and allow installing from that source.
-3. Set Moto Nav as the default home app.
+3. Set RYDNEX as the default home app.
 4. In **Settings**, download:
    - a voice for guidance
    - a Whisper model for voice commands (Base English is recommended, about 157 MB)
@@ -88,13 +88,13 @@ Show your own picture when the screen turns on, for example your bike:
 
 1. Open **Settings → Splash**.
 2. Tap **Light** or **Dark** and pick a photo. If you pick only one, it's used for both themes.
-3. Tap **Preview** to check it, or **Use default** to go back to the Moto Nav splash.
+3. Tap **Preview** to check it, or **Use default** to go back to the RYDNEX splash.
 
 Photos are cropped to fill the screen (2160 × 1080), and the loading bar runs across the lower right, so a picture with a calm lower-right area looks best. **Falling petals** adds drifting red petals on top. Your pictures stay on the phone and survive app updates.
 
 ## Building
 
-Moto Nav builds like Organic Maps. Set up the toolchain with [docs/INSTALL.md](docs/INSTALL.md), then:
+RYDNEX builds like Organic Maps. Set up the toolchain with [docs/INSTALL.md](docs/INSTALL.md), then:
 
 ```bash
 cd android
@@ -126,12 +126,12 @@ Useful Gradle properties:
 
 The in-app updater reads `releases/latest`, compares the tag with the installed version and verifies the asset's SHA-256 when GitHub provides it.
 
-Moto Nav-specific code lives in `android/app/src/main/java/app/organicmaps/moto/`.
+RYDNEX-specific code lives in `android/app/src/main/java/app/organicmaps/moto/`.
 
 ## Credits
 
-- Built on [Organic Maps](https://organicmaps.app), which uses [OpenStreetMap](https://www.openstreetmap.org) data. Moto Nav is an independent fork and isn't affiliated with or endorsed by the Organic Maps project.
-- Moto Nav is a community project for riders and isn't affiliated with, endorsed by or sponsored by any motorcycle manufacturer. All trademarks belong to their owners.
+- Built on [Organic Maps](https://organicmaps.app), which uses [OpenStreetMap](https://www.openstreetmap.org) data. RYDNEX is an independent fork and isn't affiliated with or endorsed by the Organic Maps project.
+- RYDNEX is a community project for riders and isn't affiliated with, endorsed by or sponsored by any motorcycle manufacturer. All trademarks belong to their owners.
 - Offline speech uses [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx), [Piper](https://github.com/rhasspy/piper) voices and [Whisper](https://github.com/openai/whisper) models.
 
 ## License

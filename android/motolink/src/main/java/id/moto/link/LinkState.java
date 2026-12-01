@@ -155,7 +155,7 @@ final class LinkState
   String headName()
   {
     String name = mPrefs.getString(KEY_HEAD_NAME, "");
-    return name == null || name.isEmpty() ? "Moto Nav" : name;
+    return name == null || name.isEmpty() ? "RYDNEX" : name;
   }
 
   String headApp()

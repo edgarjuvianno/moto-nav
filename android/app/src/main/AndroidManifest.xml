@@ -511,7 +511,7 @@
     <service
         android:name="app.organicmaps.moto.MotoTtsService"
         android:exported="true"
-        android:label="Moto Nav voice">
+        android:label="RYDNEX voice">
       <intent-filter>
         <action android:name="android.intent.action.TTS_SERVICE" />
         <category android:name="android.intent.category.DEFAULT" />

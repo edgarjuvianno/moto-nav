@@ -17,7 +17,7 @@ public final class MotoSetup
 {
   public enum Item
   {
-    HOME("Home screen", "Make Moto Nav your home app so it opens on wake", true),
+    HOME("Home screen", "Make RYDNEX your home app so it opens on wake", true),
     LOCATION("Location", "Needed for the map, speed and navigation", true),
     NOTIFICATIONS("Notifications", "Map download and update progress", false),
     VOICE("Guidance voice", "Download a voice to hear turn-by-turn directions", true),

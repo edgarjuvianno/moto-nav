@@ -570,7 +570,7 @@ public final class MotoBar extends LinearLayout
       return;
     MotoUpdater.checkInBackground(mActivity, (release, error) -> {
       if (release != null && !mRiding && !RoutingController.get().isNavigating())
-        showBanner("Moto Nav", "Update available", "Version " + release.version + " is ready to install", false,
+        showBanner("RYDNEX", "Update available", "Version " + release.version + " is ready to install", false,
                    10_000L, "Open",
                    () -> mActivity.startActivity(new Intent(mActivity, MotoSettingsActivity.class)));
     });
@@ -1939,7 +1939,7 @@ public final class MotoBar extends LinearLayout
     int left = MotoSetup.missingRequired(mActivity);
     if (left <= 0)
       return;
-    showBanner("Moto Nav", "Finish setting up", left + (left == 1 ? " step" : " steps") + " left in Settings", false,
+    showBanner("RYDNEX", "Finish setting up", left + (left == 1 ? " step" : " steps") + " left in Settings", false,
                10_000L, "Open", () -> mActivity.startActivity(new Intent(mActivity, MotoSettingsActivity.class)));
   }
 
