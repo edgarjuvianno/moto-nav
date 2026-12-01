@@ -34,6 +34,8 @@ public final class Protocol
   public static final int CALL = 0x20;
   public static final int WEATHER = 0x31;
   public static final int BATTERY = 0x40;
+  public static final int FIND = 0x50;
+  public static final int FIND_STATE = 0x51;
   public static final int PLACE = 0x60;
   public static final int PLACE_ACK = 0x61;
 
@@ -71,6 +73,8 @@ public final class Protocol
     case CALL: return "call";
     case WEATHER: return "weather";
     case BATTERY: return "battery";
+    case FIND: return "find";
+    case FIND_STATE: return "find_state";
     case PLACE: return "place";
     case PLACE_ACK: return "place_ack";
     default: return String.format("0x%02x", type);
