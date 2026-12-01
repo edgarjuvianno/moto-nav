@@ -229,7 +229,7 @@ final class GattClient
     BluetoothGattDescriptor cccd = mToPhone == null ? null : mToPhone.getDescriptor(Protocol.CCCD);
     if (mToHead == null || cccd == null)
     {
-      fail(STATUS_NO_SERVICE, "Moto Link service missing");
+      fail(STATUS_NO_SERVICE, "RYDNEX LINK service missing");
       return;
     }
     enqueue(new Op("mtu") {

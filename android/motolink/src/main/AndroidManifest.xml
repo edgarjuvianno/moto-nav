@@ -17,7 +17,7 @@
   <application
     android:allowBackup="false"
     android:icon="@mipmap/ic_launcher"
-    android:label="Moto Link"
+    android:label="RYDNEX LINK"
     android:supportsRtl="true"
     android:theme="@android:style/Theme.DeviceDefault.DayNight">
 

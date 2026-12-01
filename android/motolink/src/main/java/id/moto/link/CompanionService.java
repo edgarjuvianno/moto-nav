@@ -15,7 +15,7 @@ public final class CompanionService extends CompanionDeviceService
 
   private void appeared(String how)
   {
-    Log.i(TAG, "Moto Nav appeared (" + how + ")");
+    Log.i(TAG, "RYDNEX appeared (" + how + ")");
     LinkService.start(this, "presence");
   }
 

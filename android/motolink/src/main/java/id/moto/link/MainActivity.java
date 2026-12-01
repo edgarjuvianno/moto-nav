@@ -72,7 +72,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
 
   private AssociationInfo mNewAssociation;
   private BluetoothDevice mBonding;
-  private final Runnable mBondTimeout = () -> pairingFailed("Pairing timed out. Is Moto Nav in pairing mode?");
+  private final Runnable mBondTimeout = () -> pairingFailed("Pairing timed out. Is RYDNEX in pairing mode?");
   private final Runnable mTick = new Runnable() {
     @Override
     public void run()
@@ -131,7 +131,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
       return WindowInsets.CONSUMED;
     });
 
-    TextView title = text("Moto Link", 30, true, mText);
+    TextView title = text("RYDNEX LINK", 30, true, mText);
     title.setPadding(dp(4), dp(8), 0, dp(8));
     root.addView(title);
 
@@ -158,7 +158,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
     root.addView(setup);
     mSteps = card();
     root.addView(mSteps);
-    TextView hint = text("Pairing starts on the bike: on Moto Nav open Settings → Phone link → Pair phone, then tap "
+    TextView hint = text("Pairing starts on the bike: on RYDNEX open Settings → Phone link → Pair phone, then tap "
                              + "Pair here within two minutes.",
                          13, false, mDim);
     hint.setPadding(dp(4), dp(8), dp(4), 0);
@@ -223,7 +223,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
             .append(" · ");
       detail.append("since ").append(hm.format(new Date(mState.connectedSince())));
       if (!mState.headApp().isEmpty())
-        detail.append("\nMoto Nav ").append(mState.headApp());
+        detail.append("\nRYDNEX ").append(mState.headApp());
       break;
     case CONNECTING:
       label = "Connecting";
@@ -231,15 +231,15 @@ public final class MainActivity extends Activity implements LinkState.Listener
       break;
     case BLUETOOTH_OFF:
       label = "Bluetooth is off";
-      detail.append("Turn Bluetooth on to link with Moto Nav.");
+      detail.append("Turn Bluetooth on to link with RYDNEX.");
       break;
     case REPAIR_NEEDED:
       label = "Pair again";
-      detail.append("Moto Nav doesn't accept this phone any more. Open pairing mode on Moto Nav, then tap Pair below.");
+      detail.append("RYDNEX doesn't accept this phone any more. Open pairing mode on RYDNEX, then tap Pair below.");
       break;
     case UPDATE_NEEDED:
       label = "Update needed";
-      detail.append("Moto Nav speaks protocol v").append(mState.headVersion()).append(", this app v")
+      detail.append("RYDNEX speaks protocol v").append(mState.headVersion()).append(", this app v")
           .append(Protocol.VERSION).append(". Update the older one.");
       break;
     default:
@@ -271,16 +271,16 @@ public final class MainActivity extends Activity implements LinkState.Listener
   {
     mSteps.removeAllViews();
     boolean nearby = LinkService.hasPermission(this);
-    step(1, "Nearby devices", nearby ? "Allowed" : "To connect to Moto Nav", nearby, "Allow",
+    step(1, "Nearby devices", nearby ? "Allowed" : "To connect to RYDNEX", nearby, "Allow",
          v -> requestPermissions(new String[] {Manifest.permission.BLUETOOTH_CONNECT}, REQ_NEARBY));
     boolean paired = mState.isPaired() && mState.status() != LinkState.Status.REPAIR_NEEDED;
     String pairDesc = mPairingNote != null ? mPairingNote
                     : paired               ? "Paired with " + mState.headName()
                                            : "Confirm the same code on both screens";
     if (paired && mPairingNote == null)
-      step(2, "Pair with Moto Nav", pairDesc, true, "Unpair", v -> unpair());
+      step(2, "Pair with RYDNEX", pairDesc, true, "Unpair", v -> unpair());
     else
-      step(2, "Pair with Moto Nav", pairDesc, false, mBonding != null ? null : "Pair", v -> pair());
+      step(2, "Pair with RYDNEX", pairDesc, false, mBonding != null ? null : "Pair", v -> pair());
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
     {
       boolean posted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
@@ -367,7 +367,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
     }
     // Start from scratch so the chooser shows up again and no stale bond gets in the way.
     forget();
-    setPairingNote("Looking for Moto Nav…");
+    setPairingNote("Looking for RYDNEX…");
     // Filter by our service UUID, not by address: the head unit's Bluetooth address rotates.
     ScanFilter scan = new ScanFilter.Builder().setServiceUuid(new ParcelUuid(Protocol.SERVICE)).build();
     AssociationRequest request = new AssociationRequest.Builder()
@@ -398,7 +398,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
       @Override
       public void onFailure(CharSequence error)
       {
-        pairingFailed("Moto Nav not found. Is it in pairing mode and nearby?" + (error == null ? "" : " (" + error + ")"));
+        pairingFailed("RYDNEX not found. Is it in pairing mode and nearby?" + (error == null ? "" : " (" + error + ")"));
       }
     };
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)

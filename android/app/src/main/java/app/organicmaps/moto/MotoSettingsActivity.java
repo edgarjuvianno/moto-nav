@@ -564,8 +564,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private View updateCard()
   {
     LinearLayout card = card("About");
-    card.addView(text("Moto Nav " + MotoUpdater.currentVersion(), 14, true, mColors.text));
-    TextView free = text("Moto Nav is free and not for sale. If you paid for it, ask for a refund and get the official "
+    card.addView(text("RYDNEX " + MotoUpdater.currentVersion(), 14, true, mColors.text));
+    TextView free = text("RYDNEX is free and not for sale. If you paid for it, ask for a refund and get the official "
                              + "build from github.com/edgarjuvianno/moto-nav. Only official builds receive updates.",
                          13, false, mColors.textDim);
     free.setMaxLines(5);
@@ -673,21 +673,21 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       long left = (link.pairingRemainingMs() + 999) / 1000;
       status = String.format(Locale.ENGLISH, "Ready to pair · %d:%02d", left / 60, left % 60);
       statusColor = mColors.accent;
-      detail.append("Open Moto Link on your phone and tap Pair. Confirm the same 6-digit code on both screens.");
+      detail.append("Open RYDNEX LINK on your phone and tap Pair. Confirm the same 6-digit code on both screens.");
       if (link.isPaired())
         detail.append(" Pairing a new phone replaces ").append(link.getPhoneName()).append('.');
     }
     else if (!link.isPaired())
     {
       status = "No phone paired";
-      detail.append("Install Moto Link on your phone, then tap Pair phone.");
+      detail.append("Install RYDNEX LINK on your phone, then tap Pair phone.");
     }
     else if (link.isVersionMismatch())
     {
-      status = "Update Moto Link";
+      status = "Update RYDNEX LINK";
       statusColor = mColors.bad;
       detail.append(link.getPhoneName()).append(" speaks protocol v").append(link.getPhoneVersion())
-          .append(", Moto Nav needs v").append(id.moto.link.protocol.Protocol.VERSION).append('.');
+          .append(", RYDNEX needs v").append(id.moto.link.protocol.Protocol.VERSION).append('.');
     }
     else if (link.isLinked())
     {
@@ -699,7 +699,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
             .append(" · ");
       detail.append("since ").append(hm.format(new Date(link.getLinkedSince())));
       if (!link.getPhoneApp().isEmpty())
-        detail.append(" · Moto Link ").append(link.getPhoneApp());
+        detail.append(" · RYDNEX LINK ").append(link.getPhoneApp());
     }
     else
     {
@@ -783,7 +783,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     if (!required.isEmpty())
       mSetupSummary.setText(required.size() + (required.size() == 1 ? " step" : " steps") + " left to finish setup");
     else if (!optional.isEmpty())
-      mSetupSummary.setText("Moto Nav is ready. These extras are optional.");
+      mSetupSummary.setText("RYDNEX is ready. These extras are optional.");
     else
       mSetupSummary.setText("✓ Everything is set up.");
     mSetupSummary.setTextColor(required.isEmpty() && optional.isEmpty() ? mColors.ok : mColors.textDim);
