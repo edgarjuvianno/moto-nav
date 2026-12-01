@@ -29,6 +29,8 @@ include ':libs:wear-protocol-gms'
 
 include ':wear'
 
+include ':motolink-protocol'
+
 include ':sdk'
 include ':sdk:car'
 include ':sdk:location:core'
