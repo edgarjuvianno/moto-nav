@@ -166,7 +166,9 @@ public final class MotoUpdater
     {
       JSONObject a = assets.getJSONObject(i);
       String name = a.optString("name", "");
-      if (!name.toLowerCase(Locale.ROOT).endsWith(".apk"))
+      // Releases also carry the RYDNEX LINK phone app; only the head unit's own APK counts.
+      String lower = name.toLowerCase(Locale.ROOT);
+      if (!lower.endsWith(".apk") || !lower.startsWith("motonav-"))
         continue;
       String digest = a.optString("digest", "");
       String sha = digest.startsWith("sha256:") ? digest.substring(7).toLowerCase(Locale.ROOT) : null;
