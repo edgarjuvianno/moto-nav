@@ -127,6 +127,13 @@ def notification_icon():
   return vector(24, group(fit(bbox, 1, 1, 22, 22), body))
 
 
+def logo():
+  """In-app logo (About, map help button): flat colours, readable on light backgrounds; tinted in dark theme."""
+  body = path(gen.d_of(gen.ICON_BLADES), argb(gen.RED)) + path(gen.d_of(gen.MARK_SLASH), argb(gen.RED))
+  body += path(gen.d_of(gen.MARK_WHITE), '#FF2A2E35')
+  return vector(24, group(fit(gen.ICON_BBOX, 0.5, 0.5, 23, 23), body))
+
+
 def write(path_, text):
   os.makedirs(os.path.dirname(path_), exist_ok=True)
   with open(path_, 'w') as f:
@@ -162,6 +169,7 @@ if __name__ == '__main__':
   write(os.path.join(BRANDING, 'drawable', 'ic_rydnex_monochrome.xml'), foreground(False, False))
   for name in ('ic_splash', 'ic_splash_system'):
     write(os.path.join(BRANDING, 'drawable', name + '.xml'), notification_icon())
+  write(os.path.join(BRANDING, 'drawable', 'logo.xml'), logo())
   for name in ('ic_launcher', 'ic_launcher_round'):
     write(os.path.join(BRANDING, 'mipmap-anydpi-v26', name + '.xml'),
           adaptive('ic_rydnex_foreground', 'ic_rydnex_background', 'ic_rydnex_monochrome'))
