@@ -46,8 +46,10 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
+import id.moto.link.protocol.Forecast;
 import id.moto.link.protocol.Messages;
 import id.moto.link.protocol.Protocol;
+import id.moto.link.protocol.ProtocolException;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -63,6 +65,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
   private static final int REQ_NEARBY = 1;
   private static final int REQ_NOTIFICATIONS = 2;
   private static final int REQ_ASSOCIATE = 3;
+  private static final int REQ_LOCATION = 4;
   private static final long BOND_TIMEOUT_MS = 60_000L;
 
   private final Handler mHandler = new Handler(Looper.getMainLooper());
@@ -73,6 +76,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
   private int mBg, mCard, mText, mDim, mAccent, mOk, mWarn;
 
   private TextView mStatusLabel;
+  private View mStatusDot;
   private TextView mStatusTitle;
   private TextView mStatusDetail;
   private TextView mConnectNow;
@@ -84,6 +88,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
   /// Bumped per share so a slow lookup can't overwrite a newer one.
   private int mShareSeq;
   private LinearLayout mPlaces;
+  private LinearLayout mWeather;
   private LinearLayout mSteps;
   /// Progress or error of the pairing flow, shown under the Pair step; null when idle.
   private String mPairingNote;
@@ -158,11 +163,20 @@ public final class MainActivity extends Activity implements LinkState.Listener
     root.addView(title);
 
     LinearLayout status = card();
-    mStatusLabel = text("", 12, true, mAccent);
+    LinearLayout statusHead = new LinearLayout(this);
+    statusHead.setOrientation(LinearLayout.HORIZONTAL);
+    statusHead.setGravity(Gravity.CENTER_VERTICAL);
+    mStatusDot = new View(this);
+    LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(10), dp(10));
+    dotLp.rightMargin = dp(10);
+    statusHead.addView(mStatusDot, dotLp);
+    mStatusLabel = text("", 13, true, mAccent);
     mStatusLabel.setAllCaps(true);
-    mStatusLabel.setLetterSpacing(0.08f);
-    status.addView(mStatusLabel);
-    mStatusTitle = text("", 24, true, mText);
+    mStatusLabel.setLetterSpacing(0.1f);
+    statusHead.addView(mStatusLabel);
+    status.addView(statusHead);
+    mStatusTitle = text("", 30, true, mText);
+    mStatusTitle.setTypeface(Fonts.condensedBold(this));
     status.addView(mStatusTitle);
     mStatusDetail = text("", 14, false, mDim);
     status.addView(mStatusDetail);
@@ -172,6 +186,8 @@ public final class MainActivity extends Activity implements LinkState.Listener
     lp.topMargin = dp(10);
     status.addView(mConnectNow, lp);
     root.addView(status);
+    mWeather = card();
+    root.addView(mWeather);
 
     LinearLayout notifs = card();
     LinearLayout notifsHead = new LinearLayout(this);
@@ -430,6 +446,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
     super.onResume();
     mState.addListener(this);
     mHandler.post(mTick);
+    WeatherUpdater.update(this);
     if (mState.isPaired())
       LinkService.start(this, "app");
   }
@@ -505,6 +522,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
     }
     mStatusLabel.setText(label);
     mStatusLabel.setTextColor(labelColor);
+    mStatusDot.setBackground(rounded(labelColor, dp(5)));
     mStatusTitle.setText(title);
     mStatusDetail.setText(detail);
     LinkState.Status s = mState.status();
@@ -529,8 +547,53 @@ public final class MainActivity extends Activity implements LinkState.Listener
       sb.setSpan(new ForegroundColorSpan(mDim), dimFrom, sb.length(), 0);
       mNotifsDetail.setText(sb);
     }
+    renderWeather(hm);
     renderPlaces(hm);
     renderSteps();
+  }
+
+  /// The last forecast sent to RYDNEX; hidden until there is one.
+  /// The forecast for the phone's position, also sent to RYDNEX; a progress line while the first one loads.
+  private void renderWeather(SimpleDateFormat hm)
+  {
+    mWeather.removeAllViews();
+    Messages.Weather w = null;
+    String json = mState.weather();
+    try
+    {
+      w = json == null ? null : Messages.parseWeather(json);
+    }
+    catch (ProtocolException e)
+    {
+      Log.w(TAG, "Dropping a broken stored forecast", e);
+    }
+    boolean busy = WeatherUpdater.isBusy();
+    mWeather.setVisibility(w == null && !busy ? View.GONE : View.VISIBLE);
+    mWeather.addView(label("Weather"));
+    if (w == null)
+    {
+      TextView loading = text("Getting the weather…", 17, true, mText);
+      loading.setPadding(0, dp(4), 0, 0);
+      mWeather.addView(loading);
+      return;
+    }
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setPadding(0, dp(4), 0, dp(4));
+    TextView big = text(w.temp + "° " + Forecast.name(w.code), 30, true, mText);
+    big.setTypeface(Fonts.condensedBold(this));
+    row.addView(big, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    if (!w.city.isEmpty())
+      row.addView(text(w.city, 15, false, mDim));
+    mWeather.addView(row);
+    String rain = Forecast.rainHint(w);
+    if (!rain.isEmpty())
+      mWeather.addView(text(rain, 15, true, mDark ? 0xFF5EA2FF : 0xFF1E63C8));
+    String updated = busy ? "Updating…" : "Updated " + hm.format(new Date(w.time * 1000)) + " for this phone's location";
+    TextView when = text(updated, 15, false, mDim);
+    when.setPadding(0, dp(4), 0, 0);
+    mWeather.addView(when);
   }
 
   private void renderPlaces(SimpleDateFormat hm)
@@ -610,15 +673,19 @@ public final class MainActivity extends Activity implements LinkState.Listener
                 : "To forward notifications and calls. If the switch is greyed out, open App info → ⋮ → Allow "
                       + "restricted settings first.",
          access, "Allow", v -> openListenerSettings());
+    boolean location = WeatherUpdater.hasPermission(this);
+    step(4, "Location", location ? "Approximate, for the weather" : "Approximate, for the weather on RYDNEX",
+         location, "Allow",
+         v -> requestPermissions(new String[] {Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION));
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
     {
       boolean posted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
-      step(4, "Notifications", posted ? "Allowed" : "Shows the link status while connected", posted, "Allow",
+      step(5, "Notifications", posted ? "Allowed" : "Shows the link status while connected", posted, "Allow",
            v -> requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS));
     }
     PowerManager pm = getSystemService(PowerManager.class);
     boolean unrestricted = pm.isIgnoringBatteryOptimizations(getPackageName());
-    step(5, "Run in background", unrestricted ? "Unrestricted" : "Keeps the link up with the screen off", unrestricted,
+    step(6, "Run in background", unrestricted ? "Unrestricted" : "Keeps the link up with the screen off", unrestricted,
          "Allow", v -> requestBatteryExemption());
   }
 
@@ -655,6 +722,8 @@ public final class MainActivity extends Activity implements LinkState.Listener
       startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
     if (granted && requestCode == REQ_NEARBY && mState.isPaired())
       LinkService.start(this, "permission");
+    if (granted && requestCode == REQ_LOCATION)
+      WeatherUpdater.update(this);
     render();
   }
 

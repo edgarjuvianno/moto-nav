@@ -82,6 +82,16 @@ public final class LinkService extends Service implements GattClient.Callback
       mHandler.postDelayed(this, PING_INTERVAL_MS);
     }
   };
+  private final Runnable mWeatherTick = new Runnable() {
+    @Override
+    public void run()
+    {
+      if (sLinked == null)
+        return;
+      WeatherUpdater.update(LinkService.this);
+      mHandler.postDelayed(this, WeatherUpdater.INTERVAL_MS);
+    }
+  };
   private final Runnable mPongTimeout = () -> {
     Log.w(TAG, "No pong, dropping the link");
     mClient.close();
@@ -347,6 +357,12 @@ public final class LinkService extends Service implements GattClient.Callback
     sLinked = this;
     for (Messages.Place p : new PlaceQueue(this).pending())
       mClient.send(Messages.place(p));
+    // The last forecast goes out right away; a fresher one follows if it is due.
+    Message weather = WeatherUpdater.stored(this);
+    if (weather != null)
+      mClient.send(weather);
+    mHandler.removeCallbacks(mWeatherTick);
+    mWeatherTick.run();
     mSentBatteryLevel = -1;
     sendBatteryIfChanged();
     mHandler.removeCallbacks(mPing);
