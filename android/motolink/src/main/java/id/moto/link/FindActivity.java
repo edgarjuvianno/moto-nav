@@ -1,5 +1,8 @@
 package id.moto.link;
 
+import android.animation.ObjectAnimator;
+import android.animation.PropertyValuesHolder;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -9,7 +12,10 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.util.Locale;
@@ -50,16 +56,29 @@ public final class FindActivity extends Activity implements FindPhone.Listener
     root.setBackgroundColor(accent);
     root.setPadding(dp(28), dp(28), dp(28), dp(28));
 
-    TextView bell = new TextView(this);
-    bell.setText("🔔");
-    bell.setTextSize(TypedValue.COMPLEX_UNIT_SP, 44);
-    bell.setGravity(Gravity.CENTER);
-    GradientDrawable ring = new GradientDrawable();
-    ring.setShape(GradientDrawable.OVAL);
-    ring.setColor(0x2EFFFFFF);
-    ring.setStroke(dp(3), 0x59FFFFFF);
-    bell.setBackground(ring);
-    root.addView(bell, new LinearLayout.LayoutParams(dp(140), dp(140)));
+    // Bell in two rings, the outer one pulsing outwards as in the design.
+    FrameLayout rings = new FrameLayout(this);
+    View pulse = new View(this);
+    pulse.setBackground(oval(0, dp(2), 0x2EFFFFFF));
+    rings.addView(pulse, new FrameLayout.LayoutParams(dp(176), dp(176), Gravity.CENTER));
+    View ring = new View(this);
+    ring.setBackground(oval(0, dp(3), 0x59FFFFFF));
+    rings.addView(ring, new FrameLayout.LayoutParams(dp(140), dp(140), Gravity.CENTER));
+    ImageView bell = new ImageView(this);
+    bell.setImageResource(R.drawable.ic_bell);
+    bell.setPadding(dp(22), dp(22), dp(22), dp(22));
+    bell.setBackground(oval(0x2EFFFFFF, 0, 0));
+    rings.addView(bell, new FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER));
+    root.addView(rings, new LinearLayout.LayoutParams(dp(176), dp(176)));
+    if (ValueAnimator.areAnimatorsEnabled())
+    {
+      ObjectAnimator a = ObjectAnimator.ofPropertyValuesHolder(pulse, PropertyValuesHolder.ofFloat(View.SCALE_X, 0.8f, 1f),
+                                                               PropertyValuesHolder.ofFloat(View.SCALE_Y, 0.8f, 1f),
+                                                               PropertyValuesHolder.ofFloat(View.ALPHA, 1f, 0f));
+      a.setDuration(1600L);
+      a.setRepeatCount(ValueAnimator.INFINITE);
+      a.start();
+    }
 
     TextView title = new TextView(this);
     title.setText("RYDNEX is looking for this phone");
@@ -67,7 +86,7 @@ public final class FindActivity extends Activity implements FindPhone.Listener
     title.setTypeface(Fonts.condensedBold(this));
     title.setTextColor(0xFFFFFFFF);
     title.setGravity(Gravity.CENTER);
-    title.setPadding(0, dp(32), 0, dp(8));
+    title.setPadding(0, dp(24), 0, dp(8));
     root.addView(title);
 
     mCountdown = new TextView(this);
@@ -94,6 +113,16 @@ public final class FindActivity extends Activity implements FindPhone.Listener
     root.addView(found, foundLp);
 
     setContentView(root);
+  }
+
+  private static GradientDrawable oval(int fill, int stroke, int strokeColor)
+  {
+    GradientDrawable d = new GradientDrawable();
+    d.setShape(GradientDrawable.OVAL);
+    d.setColor(fill);
+    if (stroke > 0)
+      d.setStroke(stroke, strokeColor);
+    return d;
   }
 
   @Override
