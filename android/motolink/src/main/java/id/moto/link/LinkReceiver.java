@@ -21,6 +21,7 @@ public final class LinkReceiver extends BroadcastReceiver
     case Intent.ACTION_BOOT_COMPLETED:
     case Intent.ACTION_MY_PACKAGE_REPLACED: LinkService.start(context, "boot"); break;
     case LinkService.ACTION_RECONNECT: LinkService.start(context, "alarm"); break;
+    case FindPhone.ACTION_FOUND: FindPhone.stop(true); break;
     case BluetoothDevice.ACTION_ACL_CONNECTED:
       BluetoothDevice device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
       String address = LinkState.get(context).address();

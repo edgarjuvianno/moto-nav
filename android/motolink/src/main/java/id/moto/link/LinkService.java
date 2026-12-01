@@ -318,6 +318,12 @@ public final class LinkService extends Service implements GattClient.Callback
         mState.onHeadBattery(b.level, b.charging);
         updateNotification();
         break;
+      case Protocol.FIND:
+        if (Messages.parseRing(m))
+          FindPhone.start(this);
+        else
+          FindPhone.stop(false);
+        break;
       case Protocol.PLACE_ACK:
         if (new PlaceQueue(this).markSent(Messages.parsePlaceAck(m)))
           mState.notifyChanged();

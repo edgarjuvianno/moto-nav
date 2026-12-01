@@ -12,6 +12,7 @@ import android.companion.AssociationInfo;
 import android.companion.AssociationRequest;
 import android.companion.BluetoothLeDeviceFilter;
 import android.companion.CompanionDeviceManager;
+import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -683,9 +684,16 @@ public final class MainActivity extends Activity implements LinkState.Listener
       step(5, "Notifications", posted ? "Allowed" : "Shows the link status while connected", posted, "Allow",
            v -> requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS));
     }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    {
+      boolean fullScreen = getSystemService(NotificationManager.class).canUseFullScreenIntent();
+      step(6, "Full-screen alarm", fullScreen ? "Allowed" : "Find phone shows over the lock screen", fullScreen, "Allow",
+           v -> startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                                         Uri.parse("package:" + getPackageName()))));
+    }
     PowerManager pm = getSystemService(PowerManager.class);
     boolean unrestricted = pm.isIgnoringBatteryOptimizations(getPackageName());
-    step(6, "Run in background", unrestricted ? "Unrestricted" : "Keeps the link up with the screen off", unrestricted,
+    step(7, "Run in background", unrestricted ? "Unrestricted" : "Keeps the link up with the screen off", unrestricted,
          "Allow", v -> requestBatteryExemption());
   }
 
