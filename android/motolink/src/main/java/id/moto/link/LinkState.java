@@ -35,6 +35,7 @@ final class LinkState
   private static final String KEY_HEAD_APP = "head_app";
   private static final String KEY_LAST_SEEN = "last_seen";
   private static final String KEY_REPAIR = "repair_needed";
+  private static final String KEY_WEATHER = "weather";
 
   private static LinkState sInstance;
 
@@ -151,6 +152,18 @@ final class LinkState
     mHeadBattery = level;
     mHeadCharging = charging;
     changed();
+  }
+
+  /// The last forecast sent to the head unit, as the weather message's JSON.
+  void onWeather(String json)
+  {
+    mPrefs.edit().putString(KEY_WEATHER, json).apply();
+    changed();
+  }
+
+  String weather()
+  {
+    return mPrefs.getString(KEY_WEATHER, null);
   }
 
   void markSeen()
