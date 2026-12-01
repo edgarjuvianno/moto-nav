@@ -113,9 +113,11 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private LinearLayout mPlacesList;
   private LinearLayout mThemeRow;
   private TextView mStatus;
-  private TextView mPhoneLinkStatus;
-  private TextView mPhoneLinkDetail;
-  private LinearLayout mPhoneLinkActions;
+  @Nullable
+  private LinearLayout mPhoneLinkBody;
+  /// The line that changes every tick (countdown, battery, last seen); null when the state has none.
+  @Nullable
+  private TextView mPhoneLinkLive;
   private final Handler mHandler = new Handler(Looper.getMainLooper());
   private final Runnable mStatusTick = new Runnable() {
     @Override
@@ -641,97 +643,207 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private View phoneLinkCard()
   {
     LinearLayout card = card("Phone link");
-    mPhoneLinkStatus = text("", 15, true, mColors.text);
-    card.addView(mPhoneLinkStatus);
-    mPhoneLinkDetail = text("", 13, false, mColors.textDim);
-    mPhoneLinkDetail.setMaxLines(4);
-    card.addView(mPhoneLinkDetail);
-    mPhoneLinkActions = new LinearLayout(this);
-    mPhoneLinkActions.setOrientation(LinearLayout.HORIZONTAL);
-    mPhoneLinkActions.setPadding(0, dp(10), 0, 0);
-    card.addView(mPhoneLinkActions);
+    mPhoneLinkBody = column();
+    card.addView(mPhoneLinkBody);
     return card;
   }
 
+  /// Rebuilds the card when the link state changes and refreshes its live lines every tick, following the
+  /// design: pairing steps, a "Ready to pair" box with the countdown, or the paired phone with its actions.
   private void renderPhoneLink()
   {
-    if (mPhoneLinkStatus == null)
+    if (mPhoneLinkBody == null)
       return;
     MotoLinkServer link = MotoLinkServer.get(this);
-    SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.ENGLISH);
-    String status;
-    int statusColor = mColors.text;
-    StringBuilder detail = new StringBuilder();
+    String key = link.isStarted() + "/" + link.isPairing() + "/" + link.isPaired() + "/" + link.isLinked() + "/"
+               + link.isVersionMismatch() + "/" + link.getPhoneName();
+    if (!key.equals(mPhoneLinkBody.getTag()))
+    {
+      mPhoneLinkBody.setTag(key);
+      mPhoneLinkBody.removeAllViews();
+      mPhoneLinkLive = null;
+      buildPhoneLink(link);
+    }
+    if (mPhoneLinkLive != null)
+      mPhoneLinkLive.setText(phoneLinkLiveText(link));
+  }
+
+  private void buildPhoneLink(@NonNull MotoLinkServer link)
+  {
+    LinearLayout body = mPhoneLinkBody;
     if (!link.isStarted())
     {
-      status = "Not available";
-      detail.append("Allow Nearby devices in Setup first.");
+      body.addView(text("Allow Nearby devices in Setup first.", 14, false, mColors.textDim));
+      return;
     }
-    else if (link.isPairing())
+    if (link.isPairing())
+    {
+      body.addView(pairSteps());
+      LinearLayout ready = column();
+      ready.setPadding(dp(16), dp(12), dp(16), dp(14));
+      ready.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(16)));
+      ready.addView(statusLabel("Ready to pair", mColors.accent));
+      TextView visible = text("Visible as", 13, false, mColors.textDim);
+      visible.setPadding(0, dp(6), 0, 0);
+      ready.addView(visible);
+      TextView name = text("RYDNEX", 26, true, mColors.text);
+      name.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+      ready.addView(name);
+      mPhoneLinkLive = text("", 13, false, mColors.textDim);
+      ready.addView(mPhoneLinkLive);
+      LinearLayout.LayoutParams readyLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                                       ViewGroup.LayoutParams.WRAP_CONTENT);
+      readyLp.topMargin = dp(10);
+      body.addView(ready, readyLp);
+      body.addView(actions(pill("Cancel", v -> link.closePairing())));
+      if (link.isPaired())
+        body.addView(note("Pairing a new phone replaces " + link.getPhoneName() + "."));
+      return;
+    }
+    if (!link.isPaired())
+    {
+      body.addView(pairSteps());
+      body.addView(actions(primaryPill("Pair phone", v -> link.openPairing())));
+      return;
+    }
+    boolean linked = link.isLinked();
+    boolean mismatch = link.isVersionMismatch();
+    body.addView(statusLabel(mismatch ? "Update needed" : linked ? "Connected" : "Not connected",
+                             mismatch ? mColors.bad : linked ? mColors.ok : mColors.textDim));
+    TextView phone = text(link.getPhoneName().isEmpty() ? "Phone" : link.getPhoneName(), 26, true, mColors.text);
+    phone.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+    phone.setPadding(0, dp(2), 0, 0);
+    body.addView(phone);
+    mPhoneLinkLive = text("", 14, false, mColors.textDim);
+    mPhoneLinkLive.setMaxLines(3);
+    body.addView(mPhoneLinkLive);
+    if (!link.getPhoneApp().isEmpty())
+      body.addView(text("RYDNEX LINK " + link.getPhoneApp(), 14, false, mColors.textDim));
+    View find = linked && !mismatch ? primaryPill("Find phone", v -> {
+      if (link.setFindPhone(true))
+        finish();
+    }) : null;
+    View forget = pill("Forget phone", v -> {
+      link.forgetPhone();
+      Toast.makeText(this, "Also remove the phone from Bluetooth settings", Toast.LENGTH_LONG).show();
+      startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
+    });
+    body.addView(find == null ? actions(forget) : actions(find, forget));
+
+    View div = new View(this);
+    div.setBackgroundColor(mColors.surfaceHigh);
+    LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                                   Math.max(1, dp(1)));
+    divLp.setMargins(0, dp(14), 0, dp(10));
+    body.addView(div, divLp);
+    body.addView(text("Another phone", 15, true, mColors.text));
+    body.addView(note("RYDNEX remembers one phone. Pairing a new phone replaces " + link.getPhoneName() + "."));
+    body.addView(actions(pill("Pair new phone", v -> link.openPairing())));
+  }
+
+  @NonNull
+  private String phoneLinkLiveText(@NonNull MotoLinkServer link)
+  {
+    if (link.isPairing())
     {
       long left = (link.pairingRemainingMs() + 999) / 1000;
-      status = String.format(Locale.ENGLISH, "Ready to pair · %d:%02d", left / 60, left % 60);
-      statusColor = mColors.accent;
-      detail.append("Open RYDNEX LINK on your phone and tap Pair. Confirm the same 6-digit code on both screens.");
-      if (link.isPaired())
-        detail.append(" Pairing a new phone replaces ").append(link.getPhoneName()).append('.');
+      return String.format(Locale.ENGLISH, "Waiting for your phone · %d:%02d", left / 60, left % 60);
     }
-    else if (!link.isPaired())
+    SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.ENGLISH);
+    if (link.isVersionMismatch())
+      return link.getPhoneName() + " speaks protocol v" + link.getPhoneVersion() + ", RYDNEX needs v"
+          + id.moto.link.protocol.Protocol.VERSION + ". Update the older app.";
+    if (link.isLinked())
     {
-      status = "No phone paired";
-      detail.append("Install RYDNEX LINK on your phone, then tap Pair phone.");
-    }
-    else if (link.isVersionMismatch())
-    {
-      status = "Update RYDNEX LINK";
-      statusColor = mColors.bad;
-      detail.append(link.getPhoneName()).append(" speaks protocol v").append(link.getPhoneVersion())
-          .append(", RYDNEX needs v").append(id.moto.link.protocol.Protocol.VERSION).append('.');
-    }
-    else if (link.isLinked())
-    {
-      status = "Connected · " + link.getPhoneName();
-      statusColor = mColors.ok;
+      StringBuilder sb = new StringBuilder();
       int battery = link.getPhoneBattery();
       if (battery >= 0)
-        detail.append("Battery ").append(battery).append('%').append(link.isPhoneCharging() ? " charging" : "")
-            .append(" · ");
-      detail.append("since ").append(hm.format(new Date(link.getLinkedSince())));
-      if (!link.getPhoneApp().isEmpty())
-        detail.append(" · RYDNEX LINK ").append(link.getPhoneApp());
+        sb.append("Battery ").append(battery).append('%').append(link.isPhoneCharging() ? " charging" : "").append(" · ");
+      return sb.append("since ").append(hm.format(new Date(link.getLinkedSince()))).toString();
     }
-    else
-    {
-      status = "Not connected · " + link.getPhoneName();
-      long seen = link.getLastSeen();
-      detail.append(seen > 0 ? "Last seen " + hm.format(new Date(seen)) + ", " + ago(seen) : "Not seen yet");
-      detail.append(link.isAdvertising() ? " · waiting for the phone" : "");
-    }
-    mPhoneLinkStatus.setText(status);
-    mPhoneLinkStatus.setTextColor(statusColor);
-    mPhoneLinkDetail.setText(detail);
+    long seen = link.getLastSeen();
+    String s = seen > 0 ? "Last seen " + hm.format(new Date(seen)) + ", " + ago(seen) : "Not seen yet";
+    return link.isAdvertising() ? s + " · waiting for the phone" : s;
+  }
 
-    boolean pairing = link.isPairing();
-    boolean paired = link.isPaired();
-    String key = link.isStarted() + "/" + pairing + "/" + paired;
-    if (key.equals(mPhoneLinkActions.getTag()))
-      return;
-    mPhoneLinkActions.setTag(key);
-    mPhoneLinkActions.removeAllViews();
-    if (!link.isStarted())
-      return;
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
-    lp.rightMargin = dp(8);
-    if (pairing)
-      mPhoneLinkActions.addView(pill("Cancel", v -> link.closePairing()), lp);
-    else
-      mPhoneLinkActions.addView(pill(paired ? "Pair new phone" : "Pair phone", v -> link.openPairing()), lp);
-    if (paired && !pairing)
-      mPhoneLinkActions.addView(pill("Forget phone", v -> {
-        link.forgetPhone();
-        Toast.makeText(this, "Also remove the phone from Bluetooth settings", Toast.LENGTH_LONG).show();
-        startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
-      }), lp);
+  /// The three pairing steps from the design, numbered.
+  @NonNull
+  private View pairSteps()
+  {
+    LinearLayout steps = column();
+    steps.addView(text("Pair a phone", 15, true, mColors.text));
+    String[][] items = {{"Install RYDNEX LINK on your phone", "From Releases, next to RYDNEX"},
+                        {"Open RYDNEX LINK and tap Pair", "Pick RYDNEX from the list"},
+                        {"Confirm the code", "Both screens show the same 6 digits"}};
+    for (int i = 0; i < items.length; ++i)
+    {
+      LinearLayout row = new LinearLayout(this);
+      row.setOrientation(LinearLayout.HORIZONTAL);
+      row.setGravity(Gravity.CENTER_VERTICAL);
+      row.setPadding(0, dp(8), 0, 0);
+      TextView num = text(String.valueOf(i + 1), 12, true, mColors.text);
+      num.setGravity(Gravity.CENTER);
+      num.setBackground(MotoColors.oval(mColors.surfaceHigh));
+      LinearLayout.LayoutParams numLp = new LinearLayout.LayoutParams(dp(24), dp(24));
+      numLp.rightMargin = dp(12);
+      row.addView(num, numLp);
+      LinearLayout texts = column();
+      texts.addView(text(items[i][0], 14, true, mColors.text));
+      texts.addView(text(items[i][1], 12, false, mColors.textDim));
+      row.addView(texts);
+      steps.addView(row);
+    }
+    return steps;
+  }
+
+  @NonNull
+  private View statusLabel(@NonNull String label, int color)
+  {
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    View dot = new View(this);
+    dot.setBackground(MotoColors.oval(color));
+    LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(8), dp(8));
+    dotLp.rightMargin = dp(8);
+    row.addView(dot, dotLp);
+    TextView t = text(label.toUpperCase(Locale.ENGLISH), 12, true, color);
+    t.setLetterSpacing(0.08f);
+    row.addView(t);
+    return row;
+  }
+
+  @NonNull
+  private TextView note(@NonNull String s)
+  {
+    TextView t = text(s, 13, false, mColors.textDim);
+    t.setMaxLines(3);
+    t.setPadding(0, dp(4), 0, 0);
+    return t;
+  }
+
+  @NonNull
+  private View actions(@NonNull View... buttons)
+  {
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setPadding(0, dp(12), 0, 0);
+    for (View b : buttons)
+    {
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44));
+      lp.rightMargin = dp(8);
+      row.addView(b, lp);
+    }
+    return row;
+  }
+
+  @NonNull
+  private TextView primaryPill(@NonNull String label, @NonNull View.OnClickListener onClick)
+  {
+    TextView t = pill(label, onClick);
+    t.setTextColor(0xFFFFFFFF);
+    t.setBackground(MotoColors.rounded(mColors.accent, dp(18)));
+    return t;
   }
 
   @NonNull

@@ -2501,6 +2501,7 @@ public final class MotoBar extends LinearLayout
     mRainWarnedKey = key;
     showBanner("Weather", String.format(Locale.ENGLISH, "Rain expected around %02d:00", next.hour),
                next.pop + "% · get your rain gear ready", false, 8000L);
+    bannerGlyph(R.drawable.ic_moto_rain, rainColor());
   }
 
   private void runBannerAction()
@@ -2531,6 +2532,9 @@ public final class MotoBar extends LinearLayout
     mBannerIconHash = icon;
     Bitmap bitmap = MotoLinkServer.get(mActivity).getIcon(icon);
     mBannerIcon.setImageBitmap(bitmap);
+    mBannerIcon.setBackground(null);
+    mBannerIcon.setPadding(0, 0, 0, 0);
+    mBannerIcon.clearColorFilter();
     mBannerIcon.setVisibility(bitmap == null ? GONE : VISIBLE);
     mBannerActionRun = onAction;
     mBannerAction.setText(action == null ? "" : action);
@@ -2551,6 +2555,17 @@ public final class MotoBar extends LinearLayout
     }
     mBanner.animate().alpha(1f).translationY(0f).setDuration(220L).start();
     mHandler.postDelayed(mHideBanner, durationMs);
+  }
+
+  /// A white glyph on a coloured tile in place of an app icon, as in the design (call, rain, place).
+  private void bannerGlyph(int drawable, int tile)
+  {
+    mBannerIconHash = "";
+    mBannerIcon.setImageResource(drawable);
+    mBannerIcon.setColorFilter(0xFFFFFFFF);
+    mBannerIcon.setBackground(MotoColors.rounded(tile, dp(12)));
+    mBannerIcon.setPadding(dp(9), dp(9), dp(9), dp(9));
+    mBannerIcon.setVisibility(VISIBLE);
   }
 
   private void styleBanner()
@@ -2609,7 +2624,8 @@ public final class MotoBar extends LinearLayout
   {
     addNotif(n.id, n.app, n.title, n.text, n.icon);
     if (!mBannerCall)
-      showBanner(n.app, n.title, n.text, false, 5000L, null, null, n.icon);
+      showBanner(n.app + " · " + new SimpleDateFormat("HH:mm", INDONESIA).format(new Date()), n.title, n.text, false,
+                 5000L, null, null, n.icon);
   }
 
   @Override
@@ -2633,7 +2649,9 @@ public final class MotoBar extends LinearLayout
     }
     String caller = call.name.isEmpty() ? "Unknown caller" : call.name;
     addNotif(null, "Call", caller, call.app.isEmpty() ? "Incoming call" : call.app + " call", "");
-    showBanner(call.app.isEmpty() ? "Incoming call" : call.app + " call", caller, "", true, 30000L);
+    showBanner(call.app.isEmpty() ? "Incoming call" : call.app + " call", caller,
+               call.app.isEmpty() ? "" : "Incoming call", true, 30000L);
+    bannerGlyph(R.drawable.ic_moto_call, 0x33FFFFFF);
   }
 
   @Override
@@ -2682,6 +2700,7 @@ public final class MotoBar extends LinearLayout
       return;
     }
     showBanner(label, p.name, msg.toString(), false, 30000L, "Go", () -> navigateToPlace(target));
+    bannerGlyph(R.drawable.ic_moto_pin, mColors.accent);
   }
 
   @Override
