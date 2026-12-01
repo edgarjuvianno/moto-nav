@@ -223,6 +223,7 @@ dependencies {
   implementation project(':libs:googleassistant')
   implementation project(':libs:routing')
   implementation project(':libs:utils')
+  implementation project(':motolink-protocol')
 
   implementation project(':sdk')
   implementation project(':sdk:car')

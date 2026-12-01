@@ -1,0 +1,971 @@
+package app.organicmaps.moto;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothGatt;
+import android.bluetooth.BluetoothGattCharacteristic;
+import android.bluetooth.BluetoothGattDescriptor;
+import android.bluetooth.BluetoothGattServer;
+import android.bluetooth.BluetoothGattServerCallback;
+import android.bluetooth.BluetoothGattService;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothProfile;
+import android.bluetooth.le.AdvertiseCallback;
+import android.bluetooth.le.AdvertiseData;
+import android.bluetooth.le.AdvertiseSettings;
+import android.bluetooth.le.BluetoothLeAdvertiser;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.BatteryManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ParcelUuid;
+import android.os.SystemClock;
+import android.util.Log;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
+import app.organicmaps.BuildConfig;
+import id.moto.link.protocol.Framer;
+import id.moto.link.protocol.Message;
+import id.moto.link.protocol.Messages;
+import id.moto.link.protocol.Protocol;
+import id.moto.link.protocol.ProtocolException;
+import id.moto.link.protocol.Reassembler;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/// Moto Link GATT server: the head unit side of the link to the Moto Link phone app.
+/// Runs next to {@link MotoChronos} until Moto Link reaches feature parity (milestone M6).
+/// All state lives on the main thread; binder callbacks are copied and posted there.
+@SuppressLint("MissingPermission")
+public final class MotoLinkServer
+{
+  public interface Listener
+  {
+    void onPhoneLinkChanged();
+  }
+
+  private static final String TAG = "MotoLink";
+  private static final String PREFS = "moto_link";
+  private static final String KEY_ADDRESS = "phone_address";
+  private static final String KEY_NAME = "phone_name";
+  private static final String KEY_APP = "phone_app";
+  private static final String KEY_LAST_SEEN = "phone_last_seen";
+
+  private static final long PAIRING_WINDOW_MS = 120_000L;
+  private static final long NOTIFY_TIMEOUT_MS = 30_000L;
+  private static final long NOTIFY_RETRY_MS = 100L;
+  private static final int NOTIFY_RETRIES = 5;
+  private static final long ADAPTER_SETTLE_MS = 1500L;
+  private static final String HEAD_UNIT_NAME = "Moto Nav";
+
+  private static MotoLinkServer sInstance;
+
+  /// One connected central. Only the paired phone (or, while pairing, a newly bonded one) gets past the checks.
+  private static final class Peer
+  {
+    final BluetoothDevice device;
+    int mtu = Protocol.DEFAULT_MTU;
+    boolean subscribed;
+    final Reassembler in = new Reassembler();
+    final Framer out = new Framer();
+
+    Peer(BluetoothDevice device)
+    {
+      this.device = device;
+    }
+  }
+
+  private static final class Packet
+  {
+    final Peer peer;
+    final byte[] value;
+    int retries;
+
+    Packet(Peer peer, byte[] value)
+    {
+      this.peer = peer;
+      this.value = value;
+    }
+  }
+
+  private final Context mContext;
+  private final SharedPreferences mPrefs;
+  private final Handler mHandler = new Handler(Looper.getMainLooper());
+  @Nullable
+  private Listener mListener;
+  private boolean mStarted;
+
+  @Nullable
+  private BluetoothGattServer mServer;
+  @Nullable
+  private BluetoothGattCharacteristic mToPhone;
+  private final ArrayDeque<BluetoothGattService> mPendingServices = new ArrayDeque<>();
+  private boolean mReady;
+
+  @Nullable
+  private BluetoothLeAdvertiser mAdvertiser;
+  private boolean mAdvertising;
+  private boolean mAdvertisingFast;
+  private boolean mAdvertiseName = true;
+
+  private final Map<String, Peer> mPeers = new HashMap<>();
+  /// The paired phone after its hello; null while it is not linked.
+  @Nullable
+  private Peer mPhone;
+  private long mLinkedSince;
+  private int mPhoneBattery = -1;
+  private boolean mPhoneCharging;
+  private boolean mVersionMismatch;
+  private int mPhoneVersion;
+
+  private long mPairingUntil;
+  private final Runnable mPairingTimeout = this::closePairing;
+
+  private final ArrayDeque<Packet> mQueue = new ArrayDeque<>();
+  @Nullable
+  private Packet mInFlight;
+  private final Runnable mNotifyTimeout = this::onNotifyTimeout;
+
+  private int mBatteryLevel = -1;
+  private boolean mBatteryCharging;
+  private int mSentBatteryLevel = -1;
+  private boolean mSentBatteryCharging;
+
+  private final AdvertiseCallback mAdvertiseCallback = new AdvertiseCallback() {
+    @Override
+    public void onStartSuccess(AdvertiseSettings settingsInEffect)
+    {
+      Log.i(TAG, "Advertising" + (mAdvertisingFast ? " (pairing)" : ""));
+    }
+
+    @Override
+    public void onStartFailure(int errorCode)
+    {
+      mHandler.post(() -> {
+        Log.w(TAG, "Advertising failed: " + errorCode);
+        mAdvertising = false;
+        // A long Bluetooth name doesn't fit the scan response; the service UUID alone is enough for the phone.
+        if (errorCode == ADVERTISE_FAILED_DATA_TOO_LARGE && mAdvertiseName)
+        {
+          mAdvertiseName = false;
+          updateAdvertising();
+        }
+      });
+    }
+  };
+
+  private final BroadcastReceiver mAdapterReceiver = new BroadcastReceiver() {
+    @Override
+    public void onReceive(Context context, Intent intent)
+    {
+      int state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR);
+      if (state == BluetoothAdapter.STATE_ON)
+        mHandler.postDelayed(MotoLinkServer.this::open, ADAPTER_SETTLE_MS);
+      else if (state == BluetoothAdapter.STATE_TURNING_OFF || state == BluetoothAdapter.STATE_OFF)
+        close();
+    }
+  };
+
+  private final BroadcastReceiver mBatteryReceiver = new BroadcastReceiver() {
+    @Override
+    public void onReceive(Context context, Intent intent)
+    {
+      int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+      int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+      int status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+      if (level < 0 || scale <= 0)
+        return;
+      mBatteryLevel = level * 100 / scale;
+      mBatteryCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL;
+      sendBatteryIfChanged();
+    }
+  };
+
+  private final BluetoothGattServerCallback mCallback = new BluetoothGattServerCallback() {
+    @Override
+    public void onServiceAdded(int status, BluetoothGattService service)
+    {
+      mHandler.post(() -> onServiceAddedMain(status, service));
+    }
+
+    @Override
+    public void onConnectionStateChange(BluetoothDevice device, int status, int newState)
+    {
+      mHandler.post(() -> {
+        if (newState == BluetoothProfile.STATE_CONNECTED)
+          onConnected(device);
+        else if (newState == BluetoothProfile.STATE_DISCONNECTED)
+          onDisconnected(device, status);
+      });
+    }
+
+    @Override
+    public void onMtuChanged(BluetoothDevice device, int mtu)
+    {
+      mHandler.post(() -> {
+        Peer peer = mPeers.get(key(device));
+        if (peer != null)
+          peer.mtu = mtu;
+        Log.i(TAG, "MTU " + mtu);
+      });
+    }
+
+    @Override
+    public void onCharacteristicWriteRequest(BluetoothDevice device, int requestId,
+                                             BluetoothGattCharacteristic characteristic, boolean preparedWrite,
+                                             boolean responseNeeded, int offset, byte[] value)
+    {
+      byte[] copy = value == null ? new byte[0] : Arrays.copyOf(value, value.length);
+      mHandler.post(() -> onWrite(device, requestId, characteristic, preparedWrite, responseNeeded, offset, copy));
+    }
+
+    @Override
+    public void onDescriptorWriteRequest(BluetoothDevice device, int requestId, BluetoothGattDescriptor descriptor,
+                                         boolean preparedWrite, boolean responseNeeded, int offset, byte[] value)
+    {
+      byte[] copy = value == null ? new byte[0] : Arrays.copyOf(value, value.length);
+      mHandler.post(() -> onDescriptorWrite(device, requestId, descriptor, preparedWrite, responseNeeded, offset, copy));
+    }
+
+    @Override
+    public void onDescriptorReadRequest(BluetoothDevice device, int requestId, int offset,
+                                        BluetoothGattDescriptor descriptor)
+    {
+      mHandler.post(() -> {
+        Peer peer = mPeers.get(key(device));
+        byte[] value = peer != null && peer.subscribed ? BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                                                       : BluetoothGattDescriptor.DISABLE_NOTIFICATION_VALUE;
+        if (offset > value.length)
+          respond(device, requestId, BluetoothGatt.GATT_INVALID_OFFSET, offset, null);
+        else
+          respond(device, requestId, BluetoothGatt.GATT_SUCCESS, offset,
+                  Arrays.copyOfRange(value, offset, value.length));
+      });
+    }
+
+    @Override
+    public void onCharacteristicReadRequest(BluetoothDevice device, int requestId, int offset,
+                                            BluetoothGattCharacteristic characteristic)
+    {
+      mHandler.post(() -> respond(device, requestId, BluetoothGatt.GATT_READ_NOT_PERMITTED, offset, null));
+    }
+
+    @Override
+    public void onExecuteWrite(BluetoothDevice device, int requestId, boolean execute)
+    {
+      mHandler.post(() -> respond(device, requestId, BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED, 0, null));
+    }
+
+    @Override
+    public void onNotificationSent(BluetoothDevice device, int status)
+    {
+      mHandler.post(() -> onSent(device, status));
+    }
+  };
+
+  private MotoLinkServer(@NonNull Context context)
+  {
+    mContext = context.getApplicationContext();
+    mPrefs = mContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+  }
+
+  @NonNull
+  public static synchronized MotoLinkServer get(@NonNull Context context)
+  {
+    if (sInstance == null)
+      sInstance = new MotoLinkServer(context);
+    return sInstance;
+  }
+
+  public void setListener(@Nullable Listener listener)
+  {
+    mListener = listener;
+  }
+
+  public void start()
+  {
+    if (mStarted)
+      return;
+    if (!hasPermissions())
+    {
+      Log.w(TAG, "Missing Bluetooth permissions");
+      return;
+    }
+    mStarted = true;
+    ContextCompat.registerReceiver(mContext, mAdapterReceiver,
+                                   new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+                                   ContextCompat.RECEIVER_NOT_EXPORTED);
+    Intent battery = ContextCompat.registerReceiver(mContext, mBatteryReceiver,
+                                                    new IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+                                                    ContextCompat.RECEIVER_NOT_EXPORTED);
+    if (battery != null)
+      mBatteryReceiver.onReceive(mContext, battery);
+    open();
+  }
+
+  public boolean isStarted()
+  {
+    return mStarted;
+  }
+
+  // ---- State for the Settings card ----
+
+  public boolean isPaired()
+  {
+    return pairedAddress() != null;
+  }
+
+  public boolean isLinked()
+  {
+    return mPhone != null;
+  }
+
+  @NonNull
+  public String getPhoneName()
+  {
+    String name = mPrefs.getString(KEY_NAME, "");
+    return name == null || name.isEmpty() ? "Phone" : name;
+  }
+
+  @NonNull
+  public String getPhoneApp()
+  {
+    String app = mPrefs.getString(KEY_APP, "");
+    return app == null ? "" : app;
+  }
+
+  public int getPhoneBattery()
+  {
+    return mPhone == null ? -1 : mPhoneBattery;
+  }
+
+  public boolean isPhoneCharging()
+  {
+    return mPhoneCharging;
+  }
+
+  /// Wall-clock time the current link came up, or 0.
+  public long getLinkedSince()
+  {
+    return mPhone == null ? 0 : mLinkedSince;
+  }
+
+  /// Wall-clock time of the last message from the paired phone, or 0.
+  public long getLastSeen()
+  {
+    return mPrefs.getLong(KEY_LAST_SEEN, 0);
+  }
+
+  public boolean isVersionMismatch()
+  {
+    return mPhone != null && mVersionMismatch;
+  }
+
+  public int getPhoneVersion()
+  {
+    return mPhoneVersion;
+  }
+
+  public boolean isPairing()
+  {
+    return pairingRemainingMs() > 0;
+  }
+
+  public long pairingRemainingMs()
+  {
+    return Math.max(0, mPairingUntil - SystemClock.elapsedRealtime());
+  }
+
+  public boolean isAdvertising()
+  {
+    return mAdvertising;
+  }
+
+  // ---- Pairing ----
+
+  /// Lets one new phone pair during the next two minutes. The first bonded phone that says hello replaces the
+  /// stored one.
+  public void openPairing()
+  {
+    start();
+    mPairingUntil = SystemClock.elapsedRealtime() + PAIRING_WINDOW_MS;
+    mHandler.removeCallbacks(mPairingTimeout);
+    mHandler.postDelayed(mPairingTimeout, PAIRING_WINDOW_MS);
+    Log.i(TAG, "Pairing window open");
+    restartAdvertising();
+    changed();
+  }
+
+  public void closePairing()
+  {
+    if (mPairingUntil == 0)
+      return;
+    mPairingUntil = 0;
+    mHandler.removeCallbacks(mPairingTimeout);
+    Log.i(TAG, "Pairing window closed");
+    restartAdvertising();
+    changed();
+  }
+
+  /// Drops the stored phone. Its bond stays in Android; the caller opens Bluetooth settings to remove it.
+  public void forgetPhone()
+  {
+    String address = pairedAddress();
+    mPrefs.edit().remove(KEY_ADDRESS).remove(KEY_NAME).remove(KEY_APP).remove(KEY_LAST_SEEN).apply();
+    if (address != null)
+    {
+      Peer peer = mPeers.get(address);
+      if (peer != null)
+        disconnect(peer);
+    }
+    mPhone = null;
+    mPhoneBattery = -1;
+    Log.i(TAG, "Phone forgotten");
+    updateAdvertising();
+    changed();
+  }
+
+  // ---- Server lifecycle ----
+
+  private boolean hasPermissions()
+  {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S)
+      return true;
+    return ContextCompat.checkSelfPermission(mContext, Manifest.permission.BLUETOOTH_CONNECT)
+            == PackageManager.PERMISSION_GRANTED
+        && ContextCompat.checkSelfPermission(mContext, Manifest.permission.BLUETOOTH_ADVERTISE)
+               == PackageManager.PERMISSION_GRANTED;
+  }
+
+  private void open()
+  {
+    if (mServer != null)
+      return;
+    BluetoothManager manager = (BluetoothManager) mContext.getSystemService(Context.BLUETOOTH_SERVICE);
+    BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
+    if (adapter == null || !adapter.isEnabled())
+      return;
+    try
+    {
+      mServer = manager.openGattServer(mContext, mCallback);
+      if (mServer == null)
+        return;
+      mAdvertiser = adapter.getBluetoothLeAdvertiser();
+      mPendingServices.clear();
+      mPendingServices.add(buildService());
+      addNextService();
+    }
+    catch (RuntimeException e)
+    {
+      Log.w(TAG, "Unable to open GATT server", e);
+      close();
+    }
+  }
+
+  @NonNull
+  private BluetoothGattService buildService()
+  {
+    BluetoothGattService service = new BluetoothGattService(Protocol.SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY);
+    // MITM-protected encryption: pairing uses numeric comparison, and nothing is readable before bonding.
+    mToPhone = new BluetoothGattCharacteristic(Protocol.TO_PHONE, BluetoothGattCharacteristic.PROPERTY_NOTIFY,
+                                               BluetoothGattCharacteristic.PERMISSION_READ_ENCRYPTED_MITM);
+    mToPhone.addDescriptor(new BluetoothGattDescriptor(Protocol.CCCD,
+                                                       BluetoothGattDescriptor.PERMISSION_READ_ENCRYPTED_MITM
+                                                           | BluetoothGattDescriptor.PERMISSION_WRITE_ENCRYPTED_MITM));
+    BluetoothGattCharacteristic toHead =
+        new BluetoothGattCharacteristic(Protocol.TO_HEAD, BluetoothGattCharacteristic.PROPERTY_WRITE,
+                                        BluetoothGattCharacteristic.PERMISSION_WRITE_ENCRYPTED_MITM);
+    service.addCharacteristic(mToPhone);
+    service.addCharacteristic(toHead);
+    return service;
+  }
+
+  // Services go in one at a time: addService fails while the previous one is still being added.
+  private void addNextService()
+  {
+    BluetoothGattServer server = mServer;
+    BluetoothGattService next = mPendingServices.peek();
+    if (server == null || next == null)
+      return;
+    if (!server.addService(next))
+    {
+      Log.w(TAG, "addService refused");
+      close();
+    }
+  }
+
+  private void onServiceAddedMain(int status, @NonNull BluetoothGattService service)
+  {
+    if (mServer == null)
+      return;
+    if (status != BluetoothGatt.GATT_SUCCESS)
+    {
+      Log.w(TAG, "Service " + service.getUuid() + " not added: " + status);
+      close();
+      return;
+    }
+    mPendingServices.poll();
+    if (!mPendingServices.isEmpty())
+    {
+      addNextService();
+      return;
+    }
+    mReady = true;
+    Log.i(TAG, "GATT server ready");
+    updateAdvertising();
+  }
+
+  private void close()
+  {
+    mHandler.removeCallbacksAndMessages(null);
+    if (mPairingUntil > 0)
+      mHandler.postDelayed(mPairingTimeout, pairingRemainingMs());
+    stopAdvertising();
+    BluetoothGattServer server = mServer;
+    if (server != null)
+    {
+      try
+      {
+        for (Peer peer : mPeers.values())
+          server.cancelConnection(peer.device);
+        server.clearServices();
+        server.close();
+      }
+      catch (RuntimeException e)
+      {
+        Log.w(TAG, "close failed", e);
+      }
+    }
+    mServer = null;
+    mToPhone = null;
+    mReady = false;
+    mPendingServices.clear();
+    mPeers.clear();
+    mQueue.clear();
+    mInFlight = null;
+    boolean wasLinked = mPhone != null;
+    mPhone = null;
+    if (wasLinked)
+      changed();
+  }
+
+  // ---- Advertising: only while a phone may connect ----
+
+  private boolean shouldAdvertise()
+  {
+    if (!mReady || mServer == null)
+      return false;
+    if (isPairing())
+      return true;
+    String address = pairedAddress();
+    return address != null && !mPeers.containsKey(address);
+  }
+
+  private void updateAdvertising()
+  {
+    if (shouldAdvertise())
+      startAdvertising();
+    else
+      stopAdvertising();
+  }
+
+  private void restartAdvertising()
+  {
+    if (mAdvertising && mAdvertisingFast != isPairing())
+      stopAdvertising();
+    updateAdvertising();
+  }
+
+  private void startAdvertising()
+  {
+    if (mAdvertising || mAdvertiser == null)
+      return;
+    mAdvertisingFast = isPairing();
+    AdvertiseSettings settings =
+        new AdvertiseSettings.Builder()
+            .setAdvertiseMode(mAdvertisingFast ? AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY
+                                               : AdvertiseSettings.ADVERTISE_MODE_BALANCED)
+            .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM)
+            .setConnectable(true)
+            .build();
+    // The 128-bit UUID goes into the advertisement itself so passive scans (CDM presence) see it.
+    AdvertiseData data = new AdvertiseData.Builder().addServiceUuid(new ParcelUuid(Protocol.SERVICE)).build();
+    AdvertiseData scan = new AdvertiseData.Builder().setIncludeDeviceName(mAdvertiseName).build();
+    try
+    {
+      mAdvertiser.startAdvertising(settings, data, scan, mAdvertiseCallback);
+      mAdvertising = true;
+    }
+    catch (RuntimeException e)
+    {
+      Log.w(TAG, "startAdvertising failed", e);
+    }
+  }
+
+  private void stopAdvertising()
+  {
+    if (!mAdvertising || mAdvertiser == null)
+      return;
+    try
+    {
+      mAdvertiser.stopAdvertising(mAdvertiseCallback);
+    }
+    catch (RuntimeException ignored)
+    {
+    }
+    mAdvertising = false;
+  }
+
+  // ---- Connections ----
+
+  @NonNull
+  private static String key(@NonNull BluetoothDevice device)
+  {
+    return device.getAddress().toUpperCase(Locale.ROOT);
+  }
+
+  @Nullable
+  private String pairedAddress()
+  {
+    return mPrefs.getString(KEY_ADDRESS, null);
+  }
+
+  private boolean isPairedPhone(@NonNull BluetoothDevice device)
+  {
+    return key(device).equals(pairedAddress());
+  }
+
+  /// Moto Link attributes are open to the paired phone, and to any bonded phone while pairing.
+  /// Foreign links are not dropped: until MotoChronos goes away (M6) they may belong to a Chronos client.
+  private boolean isAllowed(@NonNull BluetoothDevice device)
+  {
+    return isPairedPhone(device) || isPairing();
+  }
+
+  private void onConnected(@NonNull BluetoothDevice device)
+  {
+    String key = key(device);
+    if (!mPeers.containsKey(key))
+      mPeers.put(key, new Peer(device));
+    Log.i(TAG, "Connected " + (isPairedPhone(device) ? "paired phone" : "other device"));
+    updateAdvertising();
+  }
+
+  private void onDisconnected(@NonNull BluetoothDevice device, int status)
+  {
+    Peer peer = mPeers.remove(key(device));
+    if (peer == null)
+      return;
+    Log.i(TAG, "Disconnected, status " + status);
+    dropPackets(peer);
+    if (mPhone == peer)
+    {
+      mPhone = null;
+      mPhoneBattery = -1;
+      markSeen();
+      changed();
+    }
+    updateAdvertising();
+  }
+
+  private void disconnect(@NonNull Peer peer)
+  {
+    BluetoothGattServer server = mServer;
+    if (server == null)
+      return;
+    try
+    {
+      server.cancelConnection(peer.device);
+    }
+    catch (RuntimeException e)
+    {
+      Log.w(TAG, "cancelConnection failed", e);
+    }
+  }
+
+  private void respond(@NonNull BluetoothDevice device, int requestId, int status, int offset, @Nullable byte[] value)
+  {
+    BluetoothGattServer server = mServer;
+    if (server == null)
+      return;
+    try
+    {
+      server.sendResponse(device, requestId, status, offset, value);
+    }
+    catch (RuntimeException e)
+    {
+      Log.w(TAG, "sendResponse failed", e);
+    }
+  }
+
+  private void onWrite(@NonNull BluetoothDevice device, int requestId, @NonNull BluetoothGattCharacteristic c,
+                       boolean prepared, boolean responseNeeded, int offset, @NonNull byte[] value)
+  {
+    Peer peer = mPeers.get(key(device));
+    int status = BluetoothGatt.GATT_SUCCESS;
+    if (!Protocol.TO_HEAD.equals(c.getUuid()))
+      status = BluetoothGatt.GATT_WRITE_NOT_PERMITTED;
+    else if (prepared || offset != 0)
+      status = BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED;
+    else if (peer == null || !isAllowed(device))
+      status = BluetoothGatt.GATT_INSUFFICIENT_AUTHORIZATION;
+    if (responseNeeded)
+      respond(device, requestId, status, offset, null);
+    if (status != BluetoothGatt.GATT_SUCCESS)
+    {
+      Log.w(TAG, "Write rejected: " + status);
+      return;
+    }
+    Message m = peer.in.feed(value);
+    if (m != null)
+      onMessage(peer, m);
+  }
+
+  private void onDescriptorWrite(@NonNull BluetoothDevice device, int requestId, @NonNull BluetoothGattDescriptor d,
+                                 boolean prepared, boolean responseNeeded, int offset, @NonNull byte[] value)
+  {
+    Peer peer = mPeers.get(key(device));
+    int status = BluetoothGatt.GATT_SUCCESS;
+    if (!Protocol.CCCD.equals(d.getUuid()))
+      status = BluetoothGatt.GATT_WRITE_NOT_PERMITTED;
+    else if (prepared || offset != 0 || value.length != 2)
+      status = BluetoothGatt.GATT_REQUEST_NOT_SUPPORTED;
+    else if (peer == null || !isAllowed(device))
+      status = BluetoothGatt.GATT_INSUFFICIENT_AUTHORIZATION;
+    if (responseNeeded)
+      respond(device, requestId, status, offset, status == BluetoothGatt.GATT_SUCCESS ? value : null);
+    if (status != BluetoothGatt.GATT_SUCCESS)
+      return;
+    peer.subscribed = (value[0] & 0x01) != 0;
+    Log.i(TAG, "Notifications " + (peer.subscribed ? "on" : "off"));
+  }
+
+  // ---- Messages ----
+
+  private void onMessage(@NonNull Peer peer, @NonNull Message m)
+  {
+    try
+    {
+      if (m.type == Protocol.HELLO)
+      {
+        onHello(peer, Messages.parseHello(m));
+        return;
+      }
+      if (peer != mPhone || mVersionMismatch)
+        return;
+      markSeen();
+      switch (m.type)
+      {
+      case Protocol.PING: send(peer, Messages.pong(Messages.parseTime(m))); break;
+      case Protocol.PONG: break;
+      case Protocol.BATTERY:
+        Messages.Battery b = Messages.parseBattery(m);
+        mPhoneBattery = b.level;
+        mPhoneCharging = b.charging;
+        changed();
+        break;
+      default: Log.i(TAG, "Ignoring " + m);
+      }
+    }
+    catch (ProtocolException e)
+    {
+      Log.w(TAG, "Bad " + m + ": " + e.getMessage());
+    }
+  }
+
+  private void onHello(@NonNull Peer peer, @NonNull Messages.Hello hello)
+  {
+    BluetoothDevice device = peer.device;
+    if (!isPairedPhone(device))
+    {
+      // Writes need an encrypted (bonded) link and isAllowed() let this one through, so pairing is open.
+      if (!isPairing() || device.getBondState() != BluetoothDevice.BOND_BONDED)
+      {
+        disconnect(peer);
+        return;
+      }
+      String old = pairedAddress();
+      if (old != null)
+      {
+        Peer oldPeer = mPeers.get(old);
+        if (oldPeer != null)
+          disconnect(oldPeer);
+      }
+      mPrefs.edit().putString(KEY_ADDRESS, key(device)).apply();
+      Log.i(TAG, "Paired a new phone");
+      closePairing();
+    }
+    mPrefs.edit().putString(KEY_NAME, hello.name).putString(KEY_APP, hello.app).apply();
+    boolean fresh = mPhone != peer;
+    mPhone = peer;
+    mPhoneVersion = hello.version;
+    mVersionMismatch = !Protocol.isCompatible(hello.version);
+    if (fresh)
+      mLinkedSince = System.currentTimeMillis();
+    markSeen();
+    Log.i(TAG, "Hello from phone, protocol " + hello.version + ", app " + hello.app);
+    send(peer, Messages.hello(BuildConfig.MOTO_VERSION, HEAD_UNIT_NAME));
+    if (!mVersionMismatch)
+    {
+      mSentBatteryLevel = -1;
+      sendBatteryIfChanged();
+    }
+    updateAdvertising();
+    changed();
+  }
+
+  private void sendBatteryIfChanged()
+  {
+    Peer phone = mPhone;
+    if (phone == null || mVersionMismatch || mBatteryLevel < 0)
+      return;
+    if (mBatteryLevel == mSentBatteryLevel && mBatteryCharging == mSentBatteryCharging)
+      return;
+    mSentBatteryLevel = mBatteryLevel;
+    mSentBatteryCharging = mBatteryCharging;
+    send(phone, Messages.battery(mBatteryLevel, mBatteryCharging));
+  }
+
+  private void markSeen()
+  {
+    mPrefs.edit().putLong(KEY_LAST_SEEN, System.currentTimeMillis()).apply();
+  }
+
+  private void changed()
+  {
+    Listener l = mListener;
+    if (l != null)
+      l.onPhoneLinkChanged();
+  }
+
+  // ---- Notify queue: one notification in flight, gated on onNotificationSent ----
+
+  private void send(@NonNull Peer peer, @NonNull Message m)
+  {
+    if (!peer.subscribed)
+    {
+      Log.w(TAG, "Not subscribed, dropping " + m);
+      return;
+    }
+    for (byte[] p : peer.out.encode(m, Protocol.packetSize(peer.mtu)))
+      mQueue.add(new Packet(peer, p));
+    pump();
+  }
+
+  private void pump()
+  {
+    if (mInFlight != null)
+      return;
+    BluetoothGattServer server = mServer;
+    BluetoothGattCharacteristic toPhone = mToPhone;
+    if (server == null || toPhone == null)
+    {
+      mQueue.clear();
+      return;
+    }
+    Packet p = mQueue.poll();
+    if (p == null)
+      return;
+    if (mPeers.get(key(p.peer.device)) != p.peer)
+    {
+      pump();
+      return;
+    }
+    int result;
+    try
+    {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        result = server.notifyCharacteristicChanged(p.peer.device, toPhone, false, p.value);
+      else
+      {
+        toPhone.setValue(p.value);
+        result = server.notifyCharacteristicChanged(p.peer.device, toPhone, false) ? BluetoothGatt.GATT_SUCCESS
+                                                                                   : BluetoothGatt.GATT_FAILURE;
+      }
+    }
+    catch (RuntimeException e)
+    {
+      Log.w(TAG, "notify failed", e);
+      result = BluetoothGatt.GATT_FAILURE;
+    }
+    if (result == BluetoothGatt.GATT_SUCCESS)
+    {
+      mInFlight = p;
+      mHandler.postDelayed(mNotifyTimeout, NOTIFY_TIMEOUT_MS);
+      return;
+    }
+    if (++p.retries <= NOTIFY_RETRIES)
+    {
+      mQueue.addFirst(p);
+      mHandler.postDelayed(this::pump, NOTIFY_RETRY_MS);
+      return;
+    }
+    Log.w(TAG, "notify keeps failing (" + result + "), dropping the link");
+    dropPackets(p.peer);
+    disconnect(p.peer);
+    pump();
+  }
+
+  private void onSent(@NonNull BluetoothDevice device, int status)
+  {
+    Packet p = mInFlight;
+    if (p == null || !key(p.peer.device).equals(key(device)))
+      return;
+    if (status != BluetoothGatt.GATT_SUCCESS)
+      Log.w(TAG, "notification sent with status " + status);
+    mInFlight = null;
+    mHandler.removeCallbacks(mNotifyTimeout);
+    pump();
+  }
+
+  private void onNotifyTimeout()
+  {
+    Packet p = mInFlight;
+    if (p == null)
+      return;
+    Log.w(TAG, "No onNotificationSent in 30 s, dropping the link");
+    mInFlight = null;
+    dropPackets(p.peer);
+    disconnect(p.peer);
+    pump();
+  }
+
+  // onNotificationSent never arrives for a notification that was in flight when the link dropped.
+  private void dropPackets(@NonNull Peer peer)
+  {
+    for (Iterator<Packet> it = mQueue.iterator(); it.hasNext();)
+      if (it.next().peer == peer)
+        it.remove();
+    if (mInFlight != null && mInFlight.peer == peer)
+    {
+      mInFlight = null;
+      mHandler.removeCallbacks(mNotifyTimeout);
+      mHandler.post(this::pump);
+    }
+    peer.in.reset();
+  }
+
+  @NonNull
+  List<String> debugPeers()
+  {
+    List<String> out = new ArrayList<>();
+    for (Peer p : mPeers.values())
+      out.add((isPairedPhone(p.device) ? "phone" : "other") + " mtu " + p.mtu + (p.subscribed ? " subscribed" : ""));
+    return out;
+  }
+}
