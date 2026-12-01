@@ -1,0 +1,43 @@
+// Moto Link: companion app on the rider's phone that links it to Moto Nav over BLE.
+plugins {
+    id 'com.android.application'
+}
+
+apply from: "${rootProject.rootDir}/groovy/application-signing.gradle"
+
+android {
+    namespace 'id.moto.link'
+    compileSdk = propCompileSdkVersion.toInteger()
+    enableKotlin = false
+
+    defaultConfig {
+        applicationId 'id.moto.link'
+        // CompanionDeviceManager presence, CallStyle and the Nearby devices permission start at Android 12.
+        minSdk 31
+        targetSdk = propTargetSdkVersion.toInteger()
+        versionCode 1
+        versionName '0.1.0'
+    }
+
+    buildTypes {
+        debug {}
+        beta {
+            matchingFallbacks = ['release', 'debug']
+        }
+        release {}
+    }
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation project(':motolink-protocol')
+    compileOnly libs.androidx.annotation
+}

@@ -1,0 +1,443 @@
+package id.moto.link;
+
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.ActivityManager;
+import android.app.AlarmManager;
+import android.app.ApplicationExitInfo;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothManager;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
+import android.os.BatteryManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.provider.Settings;
+import android.util.Log;
+import id.moto.link.protocol.Message;
+import id.moto.link.protocol.Messages;
+import id.moto.link.protocol.Protocol;
+import id.moto.link.protocol.ProtocolException;
+import java.util.List;
+import java.util.Locale;
+
+/// Foreground service that owns the link to Moto Nav while it is around.
+///
+/// Reconnect policy: after a drop, retry on a wake-up alarm with backoff 2 → 64 s. If Moto Nav stays away for
+/// {@link #GIVE_UP_MS} the service stops and waits for a trigger: CompanionDeviceManager presence, ACL_CONNECTED,
+/// boot, an app update, or a slow {@link #IDLE_PROBE_MS} probe alarm.
+@SuppressLint("MissingPermission")
+public final class LinkService extends Service implements GattClient.Callback
+{
+  private static final String TAG = "MotoLink";
+  static final String ACTION_RECONNECT = "id.moto.link.RECONNECT";
+  private static final String EXTRA_REASON = "reason";
+  private static final String CHANNEL = "link";
+  private static final int NOTIFICATION_ID = 1;
+
+  private static final long BACKOFF_MIN_MS = 2_000L;
+  private static final long BACKOFF_MAX_MS = 64_000L;
+  private static final long AUTH_RETRY_MS = 2_000L;
+  private static final long GIVE_UP_MS = 10 * 60_000L;
+  private static final long IDLE_PROBE_MS = 15 * 60_000L;
+  private static final long PING_INTERVAL_MS = 2 * 60_000L;
+  private static final long PONG_TIMEOUT_MS = 30_000L;
+
+  private final Handler mHandler = new Handler(Looper.getMainLooper());
+  private LinkState mState;
+  private GattClient mClient;
+  private long mBackoffMs = BACKOFF_MIN_MS;
+  /// elapsedRealtime when the current disconnected spell started, or 0 while connected.
+  private long mDownSince;
+  private int mAuthFailures;
+  private boolean mHelloReceived;
+
+  private int mBatteryLevel = -1;
+  private boolean mBatteryCharging;
+  private int mSentBatteryLevel = -1;
+  private boolean mSentBatteryCharging;
+
+  private final Runnable mPing = new Runnable() {
+    @Override
+    public void run()
+    {
+      if (mClient.isReady() && mClient.send(Messages.ping(System.currentTimeMillis())))
+        mHandler.postDelayed(mPongTimeout, PONG_TIMEOUT_MS);
+      mHandler.postDelayed(this, PING_INTERVAL_MS);
+    }
+  };
+  private final Runnable mPongTimeout = () -> {
+    Log.w(TAG, "No pong, dropping the link");
+    mClient.close();
+    onDisconnected(GattClient.STATUS_TIMEOUT, false);
+  };
+
+  private final BroadcastReceiver mAdapterReceiver = new BroadcastReceiver() {
+    @Override
+    public void onReceive(Context context, Intent intent)
+    {
+      int state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR);
+      if (state == BluetoothAdapter.STATE_ON)
+        kick("bluetooth on");
+      else if (state == BluetoothAdapter.STATE_TURNING_OFF || state == BluetoothAdapter.STATE_OFF)
+      {
+        mClient.close();
+        mState.setStatus(LinkState.Status.BLUETOOTH_OFF);
+        goIdle();
+      }
+    }
+  };
+
+  private final BroadcastReceiver mBatteryReceiver = new BroadcastReceiver() {
+    @Override
+    public void onReceive(Context context, Intent intent)
+    {
+      int level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+      int scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+      int status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+      if (level < 0 || scale <= 0)
+        return;
+      mBatteryLevel = level * 100 / scale;
+      mBatteryCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL;
+      sendBatteryIfChanged();
+    }
+  };
+
+  /// Starts (or pokes) the service. Safe to call from the background: the CDM association exempts us from the
+  /// foreground-service start restrictions, but stay defensive.
+  static void start(Context context, String reason)
+  {
+    if (!LinkState.get(context).isPaired() || !hasPermission(context))
+      return;
+    Intent intent = new Intent(context, LinkService.class).putExtra(EXTRA_REASON, reason);
+    try
+    {
+      context.startForegroundService(intent);
+    }
+    catch (IllegalStateException | SecurityException e)
+    {
+      Log.w(TAG, "Unable to start the link service (" + reason + ")", e);
+    }
+  }
+
+  static void stop(Context context)
+  {
+    context.stopService(new Intent(context, LinkService.class));
+    cancelAlarm(context);
+  }
+
+  static boolean hasPermission(Context context)
+  {
+    return context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
+  }
+
+  @Override
+  public void onCreate()
+  {
+    super.onCreate();
+    mState = LinkState.get(this);
+    mClient = new GattClient(this, this);
+    logLastExit();
+    NotificationManager nm = getSystemService(NotificationManager.class);
+    nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Link to Moto Nav", NotificationManager.IMPORTANCE_LOW));
+    registerReceiver(mAdapterReceiver, new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+                     Context.RECEIVER_NOT_EXPORTED);
+    Intent battery = registerReceiver(mBatteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+                                      Context.RECEIVER_NOT_EXPORTED);
+    if (battery != null)
+      mBatteryReceiver.onReceive(this, battery);
+  }
+
+  @Override
+  public int onStartCommand(Intent intent, int flags, int startId)
+  {
+    // A connectedDevice service must hold a Bluetooth permission when it goes foreground (Android 14+).
+    if (!mState.isPaired() || !hasPermission(this))
+    {
+      stopSelf();
+      return START_NOT_STICKY;
+    }
+    try
+    {
+      startForeground(NOTIFICATION_ID, buildNotification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+    }
+    catch (RuntimeException e)
+    {
+      Log.w(TAG, "startForeground failed", e);
+      stopSelf();
+      return START_NOT_STICKY;
+    }
+    // A null intent means the system restarted us after killing the process.
+    String reason = intent == null ? "restart" : intent.getStringExtra(EXTRA_REASON);
+    if (mState.status() == LinkState.Status.REPAIR_NEEDED && !"pairing".equals(reason))
+    {
+      stopSelf();
+      return START_NOT_STICKY;
+    }
+    kick(reason == null ? "start" : reason);
+    return START_STICKY;
+  }
+
+  @Override
+  public void onDestroy()
+  {
+    mHandler.removeCallbacksAndMessages(null);
+    mClient.close();
+    unregisterReceiver(mAdapterReceiver);
+    unregisterReceiver(mBatteryReceiver);
+    LinkState.Status s = mState.status();
+    if (s == LinkState.Status.CONNECTED || s == LinkState.Status.CONNECTING)
+      mState.setStatus(mState.isPaired() ? LinkState.Status.WAITING : LinkState.Status.NOT_PAIRED);
+    super.onDestroy();
+  }
+
+  @Override
+  public IBinder onBind(Intent intent)
+  {
+    return null;
+  }
+
+  // ---- Connecting ----
+
+  /// Connect now unless a connection is already up or in progress.
+  private void kick(String reason)
+  {
+    if (mClient.isActive())
+      return;
+    BluetoothDevice device = headUnit();
+    if (device == null)
+    {
+      mState.setStatus(LinkState.Status.BLUETOOTH_OFF);
+      goIdle();
+      return;
+    }
+    if (device.getBondState() != BluetoothDevice.BOND_BONDED)
+    {
+      Log.w(TAG, "Head unit is not bonded any more");
+      mState.setStatus(LinkState.Status.REPAIR_NEEDED);
+      stopSelf();
+      return;
+    }
+    Log.i(TAG, "Connecting (" + reason + ")");
+    cancelAlarm(this);
+    if (mDownSince == 0)
+      mDownSince = SystemClock.elapsedRealtime();
+    mState.setStatus(LinkState.Status.CONNECTING);
+    updateNotification();
+    mClient.connect(device);
+  }
+
+  private BluetoothDevice headUnit()
+  {
+    BluetoothManager bm = getSystemService(BluetoothManager.class);
+    BluetoothAdapter adapter = bm == null ? null : bm.getAdapter();
+    String address = mState.address();
+    if (adapter == null || !adapter.isEnabled() || address == null)
+      return null;
+    // The bonded entry carries the right address type, so the stack can resolve the head unit's rotating address.
+    for (BluetoothDevice d : adapter.getBondedDevices())
+      if (d.getAddress().equalsIgnoreCase(address))
+        return d;
+    return adapter.getRemoteDevice(address);
+  }
+
+  @Override
+  public void onReady()
+  {
+    mHelloReceived = false;
+    mClient.send(Messages.hello(BuildConfig.VERSION_NAME, deviceName()));
+  }
+
+  @Override
+  public void onMessage(Message m)
+  {
+    try
+    {
+      if (m.type == Protocol.HELLO)
+      {
+        onHello(Messages.parseHello(m));
+        return;
+      }
+      if (!mHelloReceived || mState.status() != LinkState.Status.CONNECTED)
+        return;
+      mState.markSeen();
+      switch (m.type)
+      {
+      case Protocol.PONG: mHandler.removeCallbacks(mPongTimeout); break;
+      case Protocol.PING: mClient.send(Messages.pong(Messages.parseTime(m))); break;
+      case Protocol.BATTERY:
+        Messages.Battery b = Messages.parseBattery(m);
+        mState.onHeadBattery(b.level, b.charging);
+        updateNotification();
+        break;
+      default: Log.i(TAG, "Ignoring " + m);
+      }
+    }
+    catch (ProtocolException e)
+    {
+      Log.w(TAG, "Bad " + m + ": " + e.getMessage());
+    }
+  }
+
+  private void onHello(Messages.Hello hello)
+  {
+    mHelloReceived = true;
+    mAuthFailures = 0;
+    mDownSince = 0;
+    mBackoffMs = BACKOFF_MIN_MS;
+    mState.markSeen();
+    mState.onHello(hello.name, hello.app, hello.version);
+    Log.i(TAG, "Hello from head unit, protocol " + hello.version + ", Moto Nav " + hello.app);
+    if (!Protocol.isCompatible(hello.version))
+    {
+      mState.setStatus(LinkState.Status.UPDATE_NEEDED);
+      updateNotification();
+      return;
+    }
+    mState.setStatus(LinkState.Status.CONNECTED);
+    mSentBatteryLevel = -1;
+    sendBatteryIfChanged();
+    mHandler.removeCallbacks(mPing);
+    mHandler.postDelayed(mPing, PING_INTERVAL_MS);
+    updateNotification();
+  }
+
+  @Override
+  public void onDisconnected(int status, boolean authError)
+  {
+    mHandler.removeCallbacks(mPing);
+    mHandler.removeCallbacks(mPongTimeout);
+    if (mState.status() == LinkState.Status.CONNECTED)
+      mState.markSeen();
+    long now = SystemClock.elapsedRealtime();
+    if (mDownSince == 0)
+      mDownSince = now;
+    if (authError && ++mAuthFailures >= 2)
+    {
+      Log.w(TAG, "Head unit keeps refusing us, re-pair needed");
+      mState.setStatus(LinkState.Status.REPAIR_NEEDED);
+      stopSelf();
+      return;
+    }
+    if (now - mDownSince > GIVE_UP_MS)
+    {
+      mState.setStatus(LinkState.Status.WAITING);
+      goIdle();
+      return;
+    }
+    mState.setStatus(LinkState.Status.CONNECTING);
+    long delay = authError ? AUTH_RETRY_MS : mBackoffMs;
+    mBackoffMs = Math.min(BACKOFF_MAX_MS, mBackoffMs * 2);
+    Log.i(TAG, "Reconnecting in " + delay / 1000 + " s (status " + status + ")");
+    scheduleAlarm(this, delay);
+    updateNotification();
+  }
+
+  /// Stop the foreground service and leave reconnecting to CompanionDeviceManager and the slow probe.
+  private void goIdle()
+  {
+    mClient.close();
+    mDownSince = 0;
+    mBackoffMs = BACKOFF_MIN_MS;
+    if (mState.isPaired() && mState.status() != LinkState.Status.REPAIR_NEEDED)
+      scheduleAlarm(this, IDLE_PROBE_MS);
+    stopSelf();
+  }
+
+  private void sendBatteryIfChanged()
+  {
+    if (!mHelloReceived || mState.status() != LinkState.Status.CONNECTED || mBatteryLevel < 0)
+      return;
+    if (mBatteryLevel == mSentBatteryLevel && mBatteryCharging == mSentBatteryCharging)
+      return;
+    if (mClient.send(Messages.battery(mBatteryLevel, mBatteryCharging)))
+    {
+      mSentBatteryLevel = mBatteryLevel;
+      mSentBatteryCharging = mBatteryCharging;
+    }
+  }
+
+  private String deviceName()
+  {
+    String name = Settings.Global.getString(getContentResolver(), Settings.Global.DEVICE_NAME);
+    return name == null || name.isEmpty() ? Build.MODEL : name;
+  }
+
+  // ---- Alarm ----
+
+  private static PendingIntent alarmIntent(Context context)
+  {
+    Intent intent = new Intent(context, LinkReceiver.class).setAction(ACTION_RECONNECT);
+    return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+  }
+
+  // Inexact but allowed in Doze, so reconnects keep happening with the screen off.
+  private static void scheduleAlarm(Context context, long delayMs)
+  {
+    AlarmManager am = context.getSystemService(AlarmManager.class);
+    am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + delayMs,
+                            alarmIntent(context));
+  }
+
+  private static void cancelAlarm(Context context)
+  {
+    context.getSystemService(AlarmManager.class).cancel(alarmIntent(context));
+  }
+
+  // ---- Notification ----
+
+  private Notification buildNotification()
+  {
+    String text;
+    switch (mState.status())
+    {
+    case CONNECTED:
+      int battery = mState.headBattery();
+      text = "Connected to " + mState.headName() + (battery >= 0 ? " · " + battery + "%" : "");
+      break;
+    case UPDATE_NEEDED: text = "Update Moto Link or Moto Nav"; break;
+    default: text = "Looking for " + mState.headName();
+    }
+    PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
+                                                   PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    return new Notification.Builder(this, CHANNEL)
+        .setSmallIcon(R.drawable.ic_link)
+        .setContentTitle("Moto Link")
+        .setContentText(text)
+        .setContentIntent(open)
+        .setOngoing(true)
+        .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        .build();
+  }
+
+  private void updateNotification()
+  {
+    getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, buildNotification());
+  }
+
+  // The system kills services silently; this is the only record of why.
+  private void logLastExit()
+  {
+    ActivityManager am = getSystemService(ActivityManager.class);
+    List<ApplicationExitInfo> exits = am.getHistoricalProcessExitReasons(null, 0, 1);
+    if (!exits.isEmpty())
+    {
+      ApplicationExitInfo e = exits.get(0);
+      Log.i(TAG, String.format(Locale.ROOT, "Last exit: reason %d, importance %d, %s", e.getReason(),
+                               e.getImportance(), e.getDescription()));
+    }
+  }
+}
