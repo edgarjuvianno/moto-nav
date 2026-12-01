@@ -14,6 +14,7 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.graphics.Bitmap;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.location.GnssStatus;
@@ -62,14 +63,16 @@ import app.organicmaps.R;
 import java.text.SimpleDateFormat;
 import app.organicmaps.sdk.sound.TtsPlayer;
 import android.util.Log;
+import id.moto.link.protocol.Messages;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 
 @SuppressLint("ViewConstructor")
 public final class MotoBar extends LinearLayout
-    implements DefaultLifecycleObserver, MotoMedia.Listener, MotoChronos.Listener
+    implements DefaultLifecycleObserver, MotoMedia.Listener, MotoChronos.Listener, MotoLinkServer.PhoneListener
 {
   private static final String FUTO_PACKAGE = "org.futo.voiceinput";
   private static final Locale INDONESIA = Locale.ENGLISH;
@@ -185,6 +188,10 @@ public final class MotoBar extends LinearLayout
   };
   private final LinearLayout mBanner;
   private final TextView mBannerApp;
+  private final ImageView mBannerIcon;
+  /// Icon hash the banner waits for, so a late icon can still show up.
+  @NonNull
+  private String mBannerIconHash = "";
   private final TextView mBannerTitle;
   private final TextView mBannerText;
   private final TextView mBannerAction;
@@ -196,6 +203,7 @@ public final class MotoBar extends LinearLayout
   private void hideBanner()
   {
     mBannerCall = false;
+    mBannerIconHash = "";
     mBannerActionRun = null;
     mBanner.animate().alpha(0f).translationY(-dp(40)).setDuration(220L)
         .withEndAction(() -> mBanner.setVisibility(GONE)).start();
@@ -219,7 +227,31 @@ public final class MotoBar extends LinearLayout
   private final TextView mWeatherSub;
   private final LinearLayout mNotifList;
   private final android.widget.ScrollView mNotifScroll;
-  private final List<String[]> mNotifs = new ArrayList<>();
+  /// One row of the Notifications page; newest first.
+  private static final class Notif
+  {
+    /// Phone notification key from Moto Link, or null for Chronos rows.
+    @Nullable
+    final String id;
+    final String app;
+    final String title;
+    final String text;
+    final String time;
+    /// Icon hash, empty when there is none.
+    final String icon;
+
+    Notif(@Nullable String id, String app, String title, String text, String time, String icon)
+    {
+      this.id = id;
+      this.app = app;
+      this.title = title;
+      this.text = text;
+      this.time = time;
+      this.icon = icon;
+    }
+  }
+
+  private final List<Notif> mNotifs = new ArrayList<>();
   private Typeface mCondensed;
   private static final long PAGER_RETURN_MS = 15_000L;
   private final Runnable mPagerReturn = this::returnPager;
@@ -915,6 +947,11 @@ public final class MotoBar extends LinearLayout
     mBanner.setOrientation(HORIZONTAL);
     mBanner.setGravity(Gravity.CENTER_VERTICAL);
     mBanner.setPadding(dp(18), dp(12), dp(14), dp(14));
+    mBannerIcon = new ImageView(activity);
+    mBannerIcon.setVisibility(GONE);
+    LayoutParams bannerIconLp = new LayoutParams(dp(40), dp(40));
+    bannerIconLp.rightMargin = dp(14);
+    mBanner.addView(mBannerIcon, bannerIconLp);
     LinearLayout bannerText = new LinearLayout(activity);
     bannerText.setOrientation(VERTICAL);
     mBanner.addView(bannerText, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1520,9 +1557,12 @@ public final class MotoBar extends LinearLayout
   private void updatePhoneStatus()
   {
     MotoChronos chronos = MotoChronos.get(mActivity);
-    boolean connected = chronos.isConnected();
-    int level = chronos.getPhoneBattery();
-    boolean low = connected && level >= 0 && level <= 20 && !chronos.isPhoneCharging();
+    MotoLinkServer link = MotoLinkServer.get(mActivity);
+    boolean linked = link.isLinked();
+    boolean connected = linked || chronos.isConnected();
+    int level = linked ? link.getPhoneBattery() : chronos.getPhoneBattery();
+    boolean charging = linked ? link.isPhoneCharging() : chronos.isPhoneCharging();
+    boolean low = connected && level >= 0 && level <= 20 && !charging;
     int dim = (mColors.textDim & 0x00FFFFFF) | 0x55000000;
     mPhoneIcon.setColorFilter(!connected ? dim : chronos.isFinding() ? mColors.accent : low ? mColors.bad : mColors.ok);
     mPhoneText.setTextColor(low ? mColors.bad : mColors.textDim);
@@ -1596,6 +1636,14 @@ public final class MotoBar extends LinearLayout
   public void onChronosPhoneBattery(int level, boolean charging)
   {
     updatePhoneStatus();
+    if (!MotoLinkServer.get(mActivity).isLinked())
+      warnPhoneBattery(level, charging);
+  }
+
+  private void warnPhoneBattery(int level, boolean charging)
+  {
+    if (level < 0)
+      return;
     if (level > 25 || charging)
       mPhoneLowWarned = false;
     else if (level <= 20 && !mPhoneLowWarned)
@@ -1900,6 +1948,7 @@ public final class MotoBar extends LinearLayout
     MotoChronos chronos = MotoChronos.get(mActivity);
     chronos.start();
     MotoLinkServer.get(mActivity).start();
+    MotoLinkServer.get(mActivity).setPhoneListener(this);
     chronos.setListener(this);
     mLastSunCheck = 0;
     mHandler.post(mTicker);
@@ -2016,6 +2065,7 @@ public final class MotoBar extends LinearLayout
     cancelPendingTheme();
     mMedia.stop();
     MotoChronos.get(mActivity).setListener(null);
+    MotoLinkServer.get(mActivity).setPhoneListener(null);
   }
 
   private void buildDock()
@@ -2274,14 +2324,33 @@ public final class MotoBar extends LinearLayout
     }
   }
 
-  private void addNotif(@NonNull String app, @NonNull String title, @NonNull String message)
+  private void addNotif(@Nullable String id, @NonNull String app, @NonNull String title, @NonNull String message,
+                        @NonNull String icon)
   {
+    if (id != null)
+      removeNotif(id);
     String time = new SimpleDateFormat("HH:mm", INDONESIA).format(new Date());
-    mNotifs.add(0, new String[] {app, title, message, time});
+    mNotifs.add(0, new Notif(id, app, title, message, time, icon));
     while (mNotifs.size() > 30)
       mNotifs.remove(mNotifs.size() - 1);
     renderNotifs();
     mNotifScroll.scrollTo(0, 0);
+  }
+
+  private boolean removeNotif(@NonNull String id)
+  {
+    for (Iterator<Notif> it = mNotifs.iterator(); it.hasNext();)
+      if (id.equals(it.next().id))
+      {
+        it.remove();
+        return true;
+      }
+    return false;
+  }
+
+  private boolean isPhoneConnected()
+  {
+    return MotoLinkServer.get(mActivity).isLinked() || MotoChronos.get(mActivity).isConnected();
   }
 
   private void renderNotifs()
@@ -2291,7 +2360,7 @@ public final class MotoBar extends LinearLayout
     mNotifList.removeAllViews();
     if (mNotifs.isEmpty())
     {
-      boolean connected = MotoChronos.get(mActivity).isConnected();
+      boolean connected = isPhoneConnected();
       TextView title = text(24, true);
       title.setTypeface(mCondensed);
       title.setTextColor(mColors.text);
@@ -2300,35 +2369,50 @@ public final class MotoBar extends LinearLayout
       mNotifList.addView(title);
       TextView body = text(14, false);
       body.setTextColor(mColors.textDim);
-      body.setText(connected ? "New notifications from your phone appear here" : "Connect your phone with Chronos");
+      body.setText(connected ? "New notifications from your phone appear here"
+                             : "Pair your phone in Settings → Phone link");
       mNotifList.addView(body);
       return;
     }
+    MotoLinkServer link = MotoLinkServer.get(mActivity);
     for (int i = 0; i < mNotifs.size(); i++)
     {
-      String[] n = mNotifs.get(i);
+      Notif n = mNotifs.get(i);
       LinearLayout row = new LinearLayout(mActivity);
-      row.setOrientation(VERTICAL);
+      row.setOrientation(HORIZONTAL);
       row.setPadding(0, dp(i == 0 ? 2 : 8), 0, dp(8));
+      Bitmap iconBitmap = link.getIcon(n.icon);
+      if (iconBitmap != null)
+      {
+        ImageView icon = new ImageView(mActivity);
+        icon.setImageBitmap(iconBitmap);
+        LayoutParams iconLp = new LayoutParams(dp(26), dp(26));
+        iconLp.rightMargin = dp(10);
+        iconLp.topMargin = dp(2);
+        row.addView(icon, iconLp);
+      }
+      LinearLayout col = new LinearLayout(mActivity);
+      col.setOrientation(VERTICAL);
+      row.addView(col, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
       TextView app = text(11, true);
       app.setTextColor(mColors.accent);
-      app.setText(n[0].toUpperCase(Locale.ENGLISH) + " · " + n[3]);
-      row.addView(app);
+      app.setText(n.app.toUpperCase(Locale.ENGLISH) + " · " + n.time);
+      col.addView(app);
       TextView title = text(19, true);
       title.setTypeface(mCondensed);
       title.setTextColor(mColors.text);
       title.setSingleLine(true);
       title.setEllipsize(TextUtils.TruncateAt.END);
-      title.setText(n[1]);
-      row.addView(title);
-      if (!n[2].isEmpty())
+      title.setText(n.title);
+      col.addView(title);
+      if (!n.text.isEmpty())
       {
         TextView msg = text(14, false);
         msg.setTextColor(mColors.textDim);
         msg.setMaxLines(2);
         msg.setEllipsize(TextUtils.TruncateAt.END);
-        msg.setText(n[2]);
-        row.addView(msg);
+        msg.setText(n.text);
+        col.addView(msg);
       }
       mNotifList.addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
       if (i < mNotifs.size() - 1)
@@ -2435,6 +2519,16 @@ public final class MotoBar extends LinearLayout
   private void showBanner(@NonNull String app, @NonNull String title, @NonNull String message, boolean call,
                           long durationMs, @Nullable String action, @Nullable Runnable onAction)
   {
+    showBanner(app, title, message, call, durationMs, action, onAction, "");
+  }
+
+  private void showBanner(@NonNull String app, @NonNull String title, @NonNull String message, boolean call,
+                          long durationMs, @Nullable String action, @Nullable Runnable onAction, @NonNull String icon)
+  {
+    mBannerIconHash = icon;
+    Bitmap bitmap = MotoLinkServer.get(mActivity).getIcon(icon);
+    mBannerIcon.setImageBitmap(bitmap);
+    mBannerIcon.setVisibility(bitmap == null ? GONE : VISIBLE);
     mBannerActionRun = onAction;
     mBannerAction.setText(action == null ? "" : action);
     mBannerAction.setVisibility(action == null ? GONE : VISIBLE);
@@ -2472,8 +2566,11 @@ public final class MotoBar extends LinearLayout
   @Override
   public void onChronosNotification(@NonNull String app, @NonNull String title, @NonNull String message)
   {
+    // Both apps may run on the phone until Chronos is retired; Moto Link wins.
+    if (MotoLinkServer.get(mActivity).isLinked())
+      return;
     boolean sameAsApp = title.equalsIgnoreCase(app) || title.isEmpty();
-    addNotif(app, sameAsApp ? message : title, sameAsApp ? "" : message);
+    addNotif(null, app, sameAsApp ? message : title, sameAsApp ? "" : message, "");
     if (mBannerCall)
       return;
     if (sameAsApp)
@@ -2485,6 +2582,8 @@ public final class MotoBar extends LinearLayout
   @Override
   public void onChronosCall(@Nullable String caller)
   {
+    if (MotoLinkServer.get(mActivity).isLinked())
+      return;
     if (caller == null)
     {
       if (mBannerCall)
@@ -2494,8 +2593,79 @@ public final class MotoBar extends LinearLayout
       }
       return;
     }
-    addNotif("Call", caller, "Incoming call");
+    addNotif(null, "Call", caller, "Incoming call", "");
     showBanner("Incoming call", caller, "", true, 30000L);
+  }
+
+  // ---- Moto Link ----
+
+  @Override
+  public void onPhoneLinkChanged()
+  {
+    updatePhoneStatus();
+    MotoLinkServer link = MotoLinkServer.get(mActivity);
+    if (link.isLinked())
+      warnPhoneBattery(link.getPhoneBattery(), link.isPhoneCharging());
+    else
+    {
+      for (Iterator<Notif> it = mNotifs.iterator(); it.hasNext();)
+        if (it.next().id != null)
+          it.remove();
+      if (mBannerCall)
+      {
+        mHandler.removeCallbacks(mHideBanner);
+        mHideBanner.run();
+      }
+    }
+    renderNotifs();
+  }
+
+  @Override
+  public void onPhoneNotification(@NonNull Messages.Notif n)
+  {
+    addNotif(n.id, n.app, n.title, n.text, n.icon);
+    if (!mBannerCall)
+      showBanner(n.app, n.title, n.text, false, 5000L, null, null, n.icon);
+  }
+
+  @Override
+  public void onPhoneNotificationRemoved(@NonNull String id)
+  {
+    if (removeNotif(id))
+      renderNotifs();
+  }
+
+  @Override
+  public void onPhoneCall(@NonNull Messages.Call call)
+  {
+    if (!call.isRinging())
+    {
+      if (mBannerCall)
+      {
+        mHandler.removeCallbacks(mHideBanner);
+        mHideBanner.run();
+      }
+      return;
+    }
+    String caller = call.name.isEmpty() ? "Unknown caller" : call.name;
+    addNotif(null, "Call", caller, call.app.isEmpty() ? "Incoming call" : call.app + " call", "");
+    showBanner(call.app.isEmpty() ? "Incoming call" : call.app + " call", caller, "", true, 30000L);
+  }
+
+  @Override
+  public void onPhoneIcon(@NonNull String hash)
+  {
+    if (hash.equals(mBannerIconHash) && mBanner.getVisibility() == VISIBLE)
+    {
+      mBannerIcon.setImageBitmap(MotoLinkServer.get(mActivity).getIcon(hash));
+      mBannerIcon.setVisibility(VISIBLE);
+    }
+    for (Notif n : mNotifs)
+      if (hash.equals(n.icon))
+      {
+        renderNotifs();
+        break;
+      }
   }
 
   @Override
@@ -2506,7 +2676,9 @@ public final class MotoBar extends LinearLayout
     mWasChronosConnected = connected;
     updatePhoneStatus();
     if (!connected)
-      mNotifs.clear();
+      for (Iterator<Notif> it = mNotifs.iterator(); it.hasNext();)
+        if (it.next().id == null)
+          it.remove();
     renderNotifs();
   }
 
