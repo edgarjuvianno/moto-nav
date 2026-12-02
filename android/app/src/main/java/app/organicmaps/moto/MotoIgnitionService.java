@@ -6,6 +6,10 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothDevice;
+import android.bluetooth.BluetoothManager;
+import android.bluetooth.BluetoothProfile;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -32,6 +36,8 @@ public final class MotoIgnitionService extends Service
   private static final String CHANNEL = "moto_ignition";
   private static final int NOTIFICATION_ID = 7301;
   private static final long OFF_DELAY_MS = 15_000L;
+  // Bluetooth goes off this long after the ignition is off, or after the last device left while it is on.
+  private static final long BLUETOOTH_OFF_DELAY_MS = 10L * 60 * 1000;
   private static final long SHUTDOWN_DELAY_MS = 48L * 60 * 60 * 1000;
   private static final String PREFS = "moto";
   private static final String KEY_ENABLED = "ignition";
@@ -54,6 +60,22 @@ public final class MotoIgnitionService extends Service
     }
   };
 
+  private final BroadcastReceiver mBluetoothReceiver = new BroadcastReceiver() {
+    @Override
+    public void onReceive(Context context, Intent intent)
+    {
+      // While parked the ignition-off timer stands whatever connects.
+      if (!isPlugged(context))
+        return;
+      String action = intent.getAction();
+      if (BluetoothDevice.ACTION_ACL_CONNECTED.equals(action))
+        cancelBluetoothOff(context);
+      else if (BluetoothDevice.ACTION_ACL_DISCONNECTED.equals(action)
+               || intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, -1) == BluetoothAdapter.STATE_ON)
+        watchBluetoothIdle(context);
+    }
+  };
+
   public static boolean isEnabled(@NonNull Context context)
   {
     return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, true);
@@ -69,6 +91,7 @@ public final class MotoIgnitionService extends Service
     else
     {
       cancelShutdown(context);
+      cancelBluetoothOff(context);
       context.stopService(new Intent(context, MotoIgnitionService.class));
     }
   }
@@ -132,6 +155,13 @@ public final class MotoIgnitionService extends Service
     filter.addAction(Intent.ACTION_POWER_CONNECTED);
     filter.addAction(Intent.ACTION_POWER_DISCONNECTED);
     ContextCompat.registerReceiver(this, mPowerReceiver, filter, ContextCompat.RECEIVER_EXPORTED);
+    IntentFilter bt = new IntentFilter();
+    bt.addAction(BluetoothDevice.ACTION_ACL_CONNECTED);
+    bt.addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED);
+    bt.addAction(BluetoothAdapter.ACTION_STATE_CHANGED);
+    ContextCompat.registerReceiver(this, mBluetoothReceiver, bt, ContextCompat.RECEIVER_EXPORTED);
+    if (isPlugged(this))
+      watchBluetoothIdle(this);
     Log.i(TAG, "Ignition service started");
     MotoRoot.run("id -u");
   }
@@ -155,6 +185,26 @@ public final class MotoIgnitionService extends Service
     }
   }
 
+  public static final class BluetoothOffReceiver extends BroadcastReceiver
+  {
+    @Override
+    public void onReceive(Context context, Intent intent)
+    {
+      if (!isEnabled(context))
+        return;
+      boolean plugged = isPlugged(context);
+      if (plugged && hasConnectedDevice(context))
+        return;
+      Log.i(TAG, plugged ? "No Bluetooth device for a while, Bluetooth off" : "Parked for a while, Bluetooth off");
+      // The process may sleep again right after onReceive, so keep the broadcast open until su is done.
+      PendingResult result = goAsync();
+      new Thread(() -> {
+        MotoRoot.runSync("cmd bluetooth_manager disable");
+        result.finish();
+      }).start();
+    }
+  }
+
   @Override
   public void onDestroy()
   {
@@ -162,6 +212,7 @@ public final class MotoIgnitionService extends Service
     try
     {
       unregisterReceiver(mPowerReceiver);
+      unregisterReceiver(mBluetoothReceiver);
     }
     catch (IllegalArgumentException ignored)
     {
@@ -183,6 +234,7 @@ public final class MotoIgnitionService extends Service
     mHandler.removeCallbacks(mParkRunnable);
     releaseWakeLock();
     cancelShutdown(this);
+    watchBluetoothIdle(this);
     // Without a SIM the modem only hunts for emergency service, which costs power and heat, so stay in airplane mode.
     String airplane = hasSim(this) ? "cmd connectivity airplane-mode disable" : "true";
     MotoRoot.run("cmd location set-location-enabled true", airplane, "cmd bluetooth_manager enable", "sleep 1",
@@ -212,18 +264,91 @@ public final class MotoIgnitionService extends Service
     mHandler.postDelayed(mParkRunnable, OFF_DELAY_MS);
     if (isAutoOffEnabled(this))
       scheduleShutdown(this);
+    scheduleBluetoothOff(this);
   }
 
   private void park()
   {
-    releaseWakeLock();
     if (isPlugged(this))
+    {
+      releaseWakeLock();
       return;
-    Log.i(TAG, "Parked: location off, airplane on, Bluetooth off");
+    }
+    Log.i(TAG, "Parked: location off, airplane on, Bluetooth off in " + BLUETOOTH_OFF_DELAY_MS / 60000 + " min");
     MotoTrips.get(this).finish();
-    // Airplane mode leaves Bluetooth on once it was turned on in airplane mode, so turn it off explicitly.
+    // Airplane mode may take Bluetooth down with it; keep it on until its own timer so a connected device stays.
+    BluetoothAdapter adapter = adapter(this);
+    boolean bluetoothOn = adapter != null && adapter.isEnabled();
     MotoRoot.run("cmd location set-location-enabled false", "cmd connectivity airplane-mode enable",
-                 "cmd bluetooth_manager disable");
+                 bluetoothOn ? "sleep 2; cmd bluetooth_manager enable" : "true");
+    // Releasing now could let the CPU sleep before su runs the commands above.
+    if (mWakeLock != null)
+      mWakeLock.acquire(10_000L);
+  }
+
+  @Nullable
+  private static BluetoothAdapter adapter(@NonNull Context context)
+  {
+    BluetoothManager bm = context.getSystemService(BluetoothManager.class);
+    return bm != null ? bm.getAdapter() : null;
+  }
+
+  private static boolean hasConnectedDevice(@NonNull Context context)
+  {
+    BluetoothManager bm = context.getSystemService(BluetoothManager.class);
+    BluetoothAdapter adapter = bm != null ? bm.getAdapter() : null;
+    if (adapter == null || !adapter.isEnabled())
+      return false;
+    try
+    {
+      // The RYDNEX LINK phone is a GATT client of ours; helmet intercoms are headset or A2DP.
+      if (!bm.getConnectedDevices(BluetoothProfile.GATT_SERVER).isEmpty())
+        return true;
+      return adapter.getProfileConnectionState(BluetoothProfile.HEADSET) == BluetoothProfile.STATE_CONNECTED
+          || adapter.getProfileConnectionState(BluetoothProfile.A2DP) == BluetoothProfile.STATE_CONNECTED;
+    }
+    catch (SecurityException e)
+    {
+      Log.w(TAG, "No Bluetooth permission, treating as connected", e);
+      return true;
+    }
+  }
+
+  /// With the ignition on, Bluetooth goes off once no device has been connected for a while.
+  private static void watchBluetoothIdle(@NonNull Context context)
+  {
+    if (hasConnectedDevice(context))
+      cancelBluetoothOff(context);
+    else
+      scheduleBluetoothOff(context);
+  }
+
+  @NonNull
+  private static PendingIntent bluetoothOffIntent(@NonNull Context context)
+  {
+    Context app = context.getApplicationContext();
+    Intent i = new Intent(app, BluetoothOffReceiver.class);
+    return PendingIntent.getBroadcast(app, 2, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+  }
+
+  private static void scheduleBluetoothOff(@NonNull Context context)
+  {
+    AlarmManager am = context.getSystemService(AlarmManager.class);
+    if (am == null)
+      return;
+    long at = SystemClock.elapsedRealtime() + BLUETOOTH_OFF_DELAY_MS;
+    // An inexact alarm may come many minutes late on Android 12+.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms())
+      am.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, bluetoothOffIntent(context));
+    else
+      am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, bluetoothOffIntent(context));
+  }
+
+  private static void cancelBluetoothOff(@NonNull Context context)
+  {
+    AlarmManager am = context.getSystemService(AlarmManager.class);
+    if (am != null)
+      am.cancel(bluetoothOffIntent(context));
   }
 
   private static boolean isPlugged(@NonNull Context context)

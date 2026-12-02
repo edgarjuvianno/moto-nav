@@ -180,7 +180,8 @@ Buka dari menu aplikasi → **Settings**.
 
 Kalau HP head unit sudah di-root dengan Magisk, Moto Nav bisa mengikuti kunci kontak, dengan daya USB dari motor sebagai penandanya:
 - **Kontak ON (charger tersambung):** layar menyala, lokasi aktif, dan mode pesawat mati.
-- **Kontak OFF (charger dicabut):** layar langsung mati. Setelah 15 detik, lokasi dimatikan dan mode pesawat dinyalakan supaya hemat baterai.
+- **Kontak OFF (charger dicabut):** layar langsung mati. Setelah 15 detik, lokasi dimatikan dan mode pesawat dinyalakan supaya hemat baterai. Bluetooth dimatikan 10 menit kemudian, jadi HP atau intercom yang tersambung masih tetap terhubung sebentar.
+- **Tidak ada perangkat Bluetooth:** saat kontak ON, Bluetooth dimatikan kalau 10 menit tidak ada HP atau intercom yang tersambung. Bluetooth menyala lagi di kontak ON berikutnya.
 - **Parkir 48 jam:** HP mati otomatis.
 
 Untuk memakainya, nyalakan **Settings → Ignition automation → Follow the ignition** dan beri izin superuser untuk Moto Nav di Magisk. Supaya toast "granted superuser" dari Magisk tidak muncul terus, buka Magisk → Superuser → Moto Nav dan matikan notifikasinya.
