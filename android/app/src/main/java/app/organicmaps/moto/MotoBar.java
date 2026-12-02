@@ -73,7 +73,7 @@ import java.util.Locale;
 
 @SuppressLint("ViewConstructor")
 public final class MotoBar extends LinearLayout
-    implements DefaultLifecycleObserver, MotoMedia.Listener, MotoLinkServer.PhoneListener
+    implements DefaultLifecycleObserver, MotoMedia.Listener, MotoLinkServer.PhoneListener, MotoMediaListener.Listener
 {
   private static final String FUTO_PACKAGE = "org.futo.voiceinput";
   private static final Locale INDONESIA = Locale.ENGLISH;
@@ -240,7 +240,7 @@ public final class MotoBar extends LinearLayout
     final String title;
     final String text;
     final String time;
-    /// Icon hash, empty when there is none.
+    /// Icon hash, {@link #LOCAL_ICON} + package for the head unit's own notifications, empty when there is none.
     final String icon;
 
     Notif(@Nullable String id, String app, String title, String text, String time, String icon)
@@ -255,6 +255,7 @@ public final class MotoBar extends LinearLayout
   }
 
   private final List<Notif> mNotifs = new ArrayList<>();
+  private static final String LOCAL_ICON = "pkg:";
   private Typeface mCondensed;
   private static final long PAGER_RETURN_MS = 15_000L;
   private final Runnable mPagerReturn = this::returnPager;
@@ -339,6 +340,7 @@ public final class MotoBar extends LinearLayout
       checkHeat();
       applyKeepScreenOn();
       updateSunTheme();
+      MotoWeather.maybeUpdate(mActivity, mWeather, mLocation, MotoLinkServer.get(mActivity)::putWeather);
       // Framework::OnSize resets the visible rect to the whole surface; a no-op while it is unchanged.
       applyVisibleRect();
       mHandler.postDelayed(this, 1000L - System.currentTimeMillis() % 1000L);
@@ -1914,6 +1916,7 @@ public final class MotoBar extends LinearLayout
     MotoAsr.warmUp(mActivity);
     MotoLinkServer.get(mActivity).start();
     MotoLinkServer.get(mActivity).setPhoneListener(this);
+    MotoMediaListener.setListener(this);
     mLastSunCheck = 0;
     mHandler.post(mTicker);
     mHandler.post(mLoaderPoll);
@@ -2029,6 +2032,7 @@ public final class MotoBar extends LinearLayout
     cancelPendingTheme();
     mMedia.stop();
     MotoLinkServer.get(mActivity).setPhoneListener(null);
+    MotoMediaListener.setListener(null);
   }
 
   private void buildDock()
@@ -2341,28 +2345,27 @@ public final class MotoBar extends LinearLayout
       TextView title = text(24, true);
       title.setTypeface(mCondensed);
       title.setTextColor(mColors.text);
-      title.setText(connected ? "All caught up" : "No phone");
+      title.setText("All caught up");
       title.setPadding(0, dp(18), 0, 0);
       mNotifList.addView(title);
       TextView body = text(14, false);
       body.setTextColor(mColors.textDim);
-      body.setText(connected ? "New notifications from your phone appear here"
-                             : "Pair your phone in Settings → Phone link");
+      body.setText(connected ? "New notifications from both phones appear here"
+                             : "Pair your phone in Settings → Phone link to see its notifications too");
       mNotifList.addView(body);
       return;
     }
-    MotoLinkServer link = MotoLinkServer.get(mActivity);
     for (int i = 0; i < mNotifs.size(); i++)
     {
       Notif n = mNotifs.get(i);
       LinearLayout row = new LinearLayout(mActivity);
       row.setOrientation(HORIZONTAL);
       row.setPadding(0, dp(i == 0 ? 2 : 8), 0, dp(8));
-      Bitmap iconBitmap = link.getIcon(n.icon);
-      if (iconBitmap != null)
+      Drawable iconDrawable = notifIcon(n.icon);
+      if (iconDrawable != null)
       {
         ImageView icon = new ImageView(mActivity);
-        icon.setImageBitmap(iconBitmap);
+        icon.setImageDrawable(iconDrawable);
         LayoutParams iconLp = new LayoutParams(dp(26), dp(26));
         iconLp.rightMargin = dp(10);
         iconLp.topMargin = dp(2);
@@ -2493,12 +2496,12 @@ public final class MotoBar extends LinearLayout
                           long durationMs, @Nullable String action, @Nullable Runnable onAction, @NonNull String icon)
   {
     mBannerIconHash = icon;
-    Bitmap bitmap = MotoLinkServer.get(mActivity).getIcon(icon);
-    mBannerIcon.setImageBitmap(bitmap);
+    Drawable drawable = notifIcon(icon);
+    mBannerIcon.setImageDrawable(drawable);
     mBannerIcon.setBackground(null);
     mBannerIcon.setPadding(0, 0, 0, 0);
     mBannerIcon.clearColorFilter();
-    mBannerIcon.setVisibility(bitmap == null ? GONE : VISIBLE);
+    mBannerIcon.setVisibility(drawable == null ? GONE : VISIBLE);
     mBannerActionRun = onAction;
     mBannerAction.setText(action == null ? "" : action);
     mBannerAction.setVisibility(action == null ? GONE : VISIBLE);
@@ -2572,7 +2575,8 @@ public final class MotoBar extends LinearLayout
       warnPhoneBattery(link.getPhoneBattery(), link.isPhoneCharging());
     else
     {
-      mNotifs.clear();
+      // The head unit's own notifications stay.
+      mNotifs.removeIf(n -> !n.icon.startsWith(LOCAL_ICON));
       if (mBannerCall)
       {
         mHandler.removeCallbacks(mHideBanner);
@@ -2589,6 +2593,52 @@ public final class MotoBar extends LinearLayout
     if (!mBannerCall)
       showBanner(n.app + " · " + new SimpleDateFormat("HH:mm", INDONESIA).format(new Date()), n.title, n.text, false,
                  5000L, null, null, n.icon);
+  }
+
+  @Override
+  public void onLocalNotification(@NonNull String key, @NonNull String pkg, @NonNull String title,
+                                  @NonNull String text, boolean alert)
+  {
+    String app = MotoApps.label(mActivity, pkg);
+    if (title.isEmpty())
+      title = app;
+    // Silent updates of a row already shown keep their place instead of jumping to the top.
+    for (int i = 0; i < mNotifs.size(); i++)
+    {
+      Notif old = mNotifs.get(i);
+      if (key.equals(old.id))
+      {
+        if (old.title.equals(title) && old.text.equals(text))
+          return;
+        if (!alert)
+        {
+          mNotifs.set(i, new Notif(key, app, title, text, old.time, LOCAL_ICON + pkg));
+          renderNotifs();
+          return;
+        }
+        break;
+      }
+    }
+    addNotif(key, app, title, text, LOCAL_ICON + pkg);
+    if (alert && !mBannerCall)
+      showBanner(app + " · " + new SimpleDateFormat("HH:mm", INDONESIA).format(new Date()), title, text, false, 5000L,
+                 null, null, LOCAL_ICON + pkg);
+  }
+
+  @Override
+  public void onLocalNotificationRemoved(@NonNull String key)
+  {
+    if (removeNotif(key))
+      renderNotifs();
+  }
+
+  @Nullable
+  private Drawable notifIcon(@NonNull String icon)
+  {
+    if (icon.startsWith(LOCAL_ICON))
+      return MotoApps.icon(mActivity, icon.substring(LOCAL_ICON.length()));
+    Bitmap b = MotoLinkServer.get(mActivity).getIcon(icon);
+    return b != null ? new android.graphics.drawable.BitmapDrawable(getResources(), b) : null;
   }
 
   @Override

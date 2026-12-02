@@ -56,8 +56,8 @@ Moto Nav berjalan sepenuhnya offline. Internet hanya dibutuhkan untuk download p
 | Kotak pencarian | Cari tempat dan alamat. Saat riding, mengetuknya langsung membuka input suara. |
 | ⛽ Tombol bensin | Mencari SPBU terdekat. |
 | ⭐ Tombol bintang | Daftar tempat tersimpan, dan menyimpan lokasi saat ini. |
-| Kartu cuaca / kecepatan | Saat tidak navigasi: cuaca dari HP utama, dengan grafik peluang hujan 12 jam. Kalau belum ada prakiraan terbaru, kartu menampilkan kecepatan dan status GPS. Ketuk untuk membuka Trips. |
-| Panel samping | Geser atau ketuk titik untuk pindah antara **Music** dan **Notifications**. Kembali ke Music setelah 15 detik. |
+| Kartu cuaca / kecepatan | Saat tidak navigasi: cuaca dari HP utama, atau diambil sendiri oleh head unit kalau ada internet (SIM atau hotspot), dengan grafik peluang hujan 12 jam. Kalau belum ada prakiraan terbaru, kartu menampilkan kecepatan dan status GPS. Ketuk untuk membuka Trips. |
+| Panel samping | Geser atau ketuk titik untuk pindah antara **Music** dan **Notifications**. Notifications menampilkan notifikasi HP head unit sendiri dari semua aplikasi, ditambah yang dikirim RYDNEX LINK dari HP utama. Kembali ke Music setelah 15 detik. |
 | Tombol kotak-kotak (kiri bawah) | Menu aplikasi, Trips, Find phone, dan Settings. Terkunci saat riding. |
 | Ikon dock | Aplikasi favorit. Tekan lama ikon untuk mengatur dock. |
 | Jam, tanggal, baterai | Baterai HP head unit, dan baterai HP utama setelah RYDNEX LINK tersambung. |
@@ -170,6 +170,7 @@ Buka dari menu aplikasi → **Settings**.
 - **Theme:** **Auto** mengikuti sensor cahaya; bisa juga dipaksa **Light** atau **Dark**.
 - **Splash:** ketuk **Light** atau **Dark** untuk memilih foto sendiri, misalnya foto motormu. Tekan **Preview** untuk mencoba dan **Use default** untuk kembali ke bawaan. **Falling petals** menambahkan efek kelopak bunga.
 - **Ignition automation:** hanya muncul kalau HP sudah root (lihat di bawah).
+- **System notifications:** hanya muncul kalau HP sudah root. **Hide system pop-ups** menyembunyikan pop-up notifikasi Android di atas peta; RYDNEX tetap menampilkannya lewat banner sendiri. Default-nya mati. Suara dan panel notifikasi tidak berubah.
 - **Maps:** kelola dan update peta offline. Peta juga update otomatis lewat Wi-Fi saat tidak riding.
 - **Device status:** baterai, suhu, memori, dan penyimpanan.
 - **About:** versi app dan **Check for updates**.
