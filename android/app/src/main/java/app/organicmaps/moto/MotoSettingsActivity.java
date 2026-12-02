@@ -4,6 +4,7 @@ import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.os.BatteryManager;
 import android.os.Build;
@@ -176,6 +177,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     right.addView(themeCard());
     right.addView(splashCard());
     right.addView(ignitionCard());
+    right.addView(popupsCard());
     right.addView(mapsCard());
     right.addView(statusCard());
     right.addView(updateCard());
@@ -538,6 +540,26 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
                                + "when the bike starts, so leave this off unless yours boots on charger.",
                            MotoIgnitionService.isAutoOffEnabled(this),
                            on -> MotoIgnitionService.setAutoOffEnabled(this, on)));
+    return card;
+  }
+
+  /// System pop-ups cover the map; RYDNEX shows the same notifications in its own banner. Needs root to change.
+  private View popupsCard()
+  {
+    LinearLayout card = card("System notifications");
+    card.setVisibility(View.GONE);
+    MotoRoot.check(granted -> {
+      if (!isFinishing())
+        card.setVisibility(granted ? View.VISIBLE : View.GONE);
+    });
+    SharedPreferences prefs = getSharedPreferences("moto", MODE_PRIVATE);
+    card.addView(switchRow("Hide system pop-ups",
+                           "Stops Android's notification pop-ups over the map. Notifications still show in RYDNEX "
+                               + "and in the notification shade, with their sounds. Needs root.",
+                           prefs.getBoolean("hide_popups", false), on -> {
+                             prefs.edit().putBoolean("hide_popups", on).apply();
+                             MotoRoot.run("settings put global heads_up_notifications_enabled " + (on ? 0 : 1));
+                           }));
     return card;
   }
 

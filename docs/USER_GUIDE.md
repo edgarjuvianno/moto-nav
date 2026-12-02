@@ -54,8 +54,8 @@ Moto Nav works fully offline. You only need internet to download maps, voices an
 | Search box | Search places and addresses. While you're riding it starts voice input instead. |
 | ⛽ Fuel button | Finds the nearest gas stations. |
 | ⭐ Star button | Shows your saved places and lets you save your current location. |
-| Weather / speed card | While not navigating: the weather from your main phone, with a rain chart for the next 12 hours. Without a recent forecast it shows your speed and GPS status. Tap it to open Trips. |
-| Side panel | Swipe or tap the dots to switch between **Music** and **Notifications**. It returns to Music after 15 seconds. |
+| Weather / speed card | While not navigating: the weather from your main phone, or fetched by the head unit itself when it has internet (SIM or hotspot), with a rain chart for the next 12 hours. Without a recent forecast it shows your speed and GPS status. Tap it to open Trips. |
+| Side panel | Swipe or tap the dots to switch between **Music** and **Notifications**. Notifications shows the head unit phone's own notifications from every app, plus the ones RYDNEX LINK sends from your main phone. It returns to Music after 15 seconds. |
 | Grid button (bottom left) | App drawer, Trips, Find phone and Settings. Locked while riding. |
 | Dock icons | Your favourite apps. Long-press an icon to change the dock. |
 | Clock, date and batteries | The head unit's battery, and your main phone's battery once RYDNEX LINK is connected. |
@@ -168,6 +168,7 @@ Open it from the drawer → **Settings**.
 - **Theme:** **Auto** follows the light sensor; you can also force **Light** or **Dark**. Until the light sensor has seen daylight once, for example when it's broken or covered, Auto follows sunrise and sunset at your location instead, and the screen is kept at full brightness during the day.
 - **Splash:** tap **Light** or **Dark** to pick your own photo, such as your bike. Tap **Preview** to check it and **Use default** to go back. **Falling petals** adds drifting petals.
 - **Ignition automation:** only shown when the phone has root (see below).
+- **System notifications:** only shown when the phone has root. **Hide system pop-ups** stops Android's notification pop-ups over the map; RYDNEX shows them in its own banner instead. Off by default. Sounds and the notification shade are unchanged.
 - **Maps:** manage and update offline maps. Maps also update automatically over Wi-Fi when you're not riding.
 - **Device status:** battery, temperature, memory and storage.
 - **About:** the app version and **Check for updates**.

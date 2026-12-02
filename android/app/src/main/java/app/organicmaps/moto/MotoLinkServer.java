@@ -358,7 +358,19 @@ public final class MotoLinkServer
     return true;
   }
 
-  /// The last forecast from the phone, kept across restarts; null when there is none. Callers judge its age.
+  /// Keeps the newer of this and the stored forecast; the phone and the head unit itself both fetch one.
+  public void putWeather(@NonNull Messages.Weather weather)
+  {
+    Messages.Weather stored = getWeather();
+    if (stored != null && stored.time > weather.time)
+      return;
+    mPrefs.edit().putString(KEY_WEATHER, Messages.weather(weather).text()).apply();
+    if (mPhoneListener != null)
+      mPhoneListener.onPhoneWeather(weather);
+  }
+
+  /// The newest forecast, from the phone or the head unit, kept across restarts; null when there is none. Callers
+  /// judge its age.
   @Nullable
   public Messages.Weather getWeather()
   {
@@ -914,10 +926,7 @@ public final class MotoLinkServer
         }
         break;
       case Protocol.WEATHER:
-        Messages.Weather weather = Messages.parseWeather(m);
-        mPrefs.edit().putString(KEY_WEATHER, m.text()).apply();
-        if (mPhoneListener != null)
-          mPhoneListener.onPhoneWeather(weather);
+        putWeather(Messages.parseWeather(m));
         break;
       case Protocol.PLACE:
         Messages.Place place = Messages.parsePlace(m);
