@@ -108,6 +108,28 @@ final class MotoPanels implements SearchListener
   // Trip planner screen: the trip picked in the list, its route previewed on the map.
   @Nullable
   private String mSelectedTrip;
+  // Trip planner edit and new trip screens: a draft of the ride, pushed to the router on every change.
+  private static final int EDIT_NONE = 0;
+  private static final int EDIT_TRIP = 1;
+  private static final int EDIT_NEW = 2;
+  private int mTripEdit = EDIT_NONE;
+  // What the editor's search box is picking, if it is open.
+  private static final int PICK_NONE = 0;
+  private static final int PICK_END = 1;
+  private static final int PICK_STOP = 2;
+  private static final int PICK_START = 3;
+  private int mTripPick = PICK_NONE;
+  @Nullable
+  private String mDraftOriginal;
+  // Null starts from the rider's position.
+  @Nullable
+  private MotoTripPlans.Waypoint mDraftStart;
+  // Stops in riding order, the destination last.
+  private final List<MotoTripPlans.Waypoint> mDraft = new java.util.ArrayList<>();
+  @Nullable
+  private EditText mTripName;
+  @Nullable
+  private MapObject mTripCandidate;
   private static final String PIN_CATEGORY = "RYDNEX bookmarks";
   private long mPinCategory = -1;
   private boolean mPinsShown = true;
@@ -205,7 +227,13 @@ final class MotoPanels implements SearchListener
     mSelectedPlace = null;
     mSaveCandidate = null;
     if (mMode != Mode.SAVED)
+    {
       mSelectedTrip = null;
+      mTripEdit = EDIT_NONE;
+      mTripPick = PICK_NONE;
+      mTripCandidate = null;
+      mDraft.clear();
+    }
     mExplicit = Mode.SAVED;
     boolean was = mMode == Mode.SAVED;
     sync();
@@ -236,7 +264,12 @@ final class MotoPanels implements SearchListener
     // The trip planner list stays beside the map; a tapped spot opens nothing there.
     if (isTrips())
     {
-      if (place != null)
+      if (mTripEdit != EDIT_NONE)
+      {
+        mTripCandidate = place;
+        renderPopup();
+      }
+      else if (place != null)
         mActivity.closePlacePage();
       return;
     }
@@ -272,7 +305,12 @@ final class MotoPanels implements SearchListener
     }
     case SAVED ->
     {
-      backFromSaved();
+      if (mTripPick != PICK_NONE && !mDraft.isEmpty())
+        closeTripPick();
+      else if (mTripEdit != EDIT_NONE)
+        cancelTripEdit();
+      else
+        backFromSaved();
       return true;
     }
     case SEARCH ->
@@ -371,7 +409,7 @@ final class MotoPanels implements SearchListener
     View content = switch (mMode)
     {
       case SEARCH -> buildSearch();
-      case SAVED -> mSavedTrips ? buildSaved() : buildBookmarks();
+      case SAVED -> !mSavedTrips ? buildBookmarks() : mTripEdit != EDIT_NONE ? buildTripEditor() : buildSaved();
       case PLACE -> buildPlace();
       case ROUTE -> buildRoute();
       default -> new View(mActivity);
@@ -440,44 +478,7 @@ final class MotoPanels implements SearchListener
     LinearLayout head = new LinearLayout(mActivity);
     head.setOrientation(LinearLayout.HORIZONTAL);
     head.setGravity(Gravity.CENTER_VERTICAL);
-    if (mQuery == null)
-    {
-      mQuery = new EditText(mActivity);
-      mQuery.setSingleLine(true);
-      mQuery.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-      mQuery.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI
-                           | EditorInfo.IME_FLAG_NO_FULLSCREEN);
-      mQuery.setTextSize(TypedValue.COMPLEX_UNIT_SP, BODY_SP);
-      mQuery.setPadding(dp(16), 0, dp(16), 0);
-      mQuery.addTextChangedListener(new TextWatcher() {
-        @Override
-        public void beforeTextChanged(CharSequence s, int start, int count, int after)
-        {}
-
-        @Override
-        public void onTextChanged(CharSequence s, int start, int before, int count)
-        {}
-
-        @Override
-        public void afterTextChanged(Editable s)
-        {
-          if (mListening)
-          {
-            mCategory = false;
-            scheduleSearch();
-          }
-        }
-      });
-      mQuery.setOnEditorActionListener((v, actionId, event) -> {
-        if (actionId == EditorInfo.IME_ACTION_SEARCH
-            || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER))
-        {
-          hideKeyboard();
-          return true;
-        }
-        return false;
-      });
-    }
+    ensureQuery();
     mQuery.setHint(mPickStart  ? "Where to start from"
                    : mPickStop ? "Add a stop on the way"
                                : "Search places or addresses");
@@ -547,6 +548,47 @@ final class MotoPanels implements SearchListener
     return col;
   }
 
+  private void ensureQuery()
+  {
+    if (mQuery != null)
+      return;
+    mQuery = new EditText(mActivity);
+    mQuery.setSingleLine(true);
+    mQuery.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+    mQuery.setImeOptions(EditorInfo.IME_ACTION_SEARCH | EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                         | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+    mQuery.setTextSize(TypedValue.COMPLEX_UNIT_SP, BODY_SP);
+    mQuery.setPadding(dp(16), 0, dp(16), 0);
+    mQuery.addTextChangedListener(new TextWatcher() {
+      @Override
+      public void beforeTextChanged(CharSequence s, int start, int count, int after)
+      {}
+
+      @Override
+      public void onTextChanged(CharSequence s, int start, int before, int count)
+      {}
+
+      @Override
+      public void afterTextChanged(Editable s)
+      {
+        if (mListening)
+        {
+          mCategory = false;
+          scheduleSearch();
+        }
+      }
+    });
+    mQuery.setOnEditorActionListener((v, actionId, event) -> {
+      if (actionId == EditorInfo.IME_ACTION_SEARCH
+          || (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER))
+      {
+        hideKeyboard();
+        return true;
+      }
+      return false;
+    });
+  }
+
   private void setQuery(@NonNull String query, boolean category)
   {
     if (mQuery == null)
@@ -582,7 +624,7 @@ final class MotoPanels implements SearchListener
 
   private void runSearch()
   {
-    if (mQuery == null || mMode != Mode.SEARCH)
+    if (mQuery == null || (mMode != Mode.SEARCH && !isTripPicking()))
       return;
     String text = mQuery.getText().toString();
     if (text.trim().isEmpty())
@@ -648,6 +690,11 @@ final class MotoPanels implements SearchListener
       return;
     mResults.removeAllViews();
     String text = mQuery == null ? "" : mQuery.getText().toString().trim();
+    if (isTripPicking())
+    {
+      renderTripResults(text);
+      return;
+    }
     if (text.isEmpty())
     {
       setStatus(mPickStop ? "Search a place to stop at on the way" : "");
@@ -690,6 +737,12 @@ final class MotoPanels implements SearchListener
     hideKeyboard();
     String type = r.description == null ? "" : r.description.localizedFeatureType;
     MapObject obj = MapObject.createMapObject(MapObject.SEARCH, r.name == null ? "" : r.name, type, r.lat, r.lon);
+    if (isTripPicking())
+    {
+      String title = r.name == null || r.name.isEmpty() ? type : r.name;
+      applyTripPick(new MotoTripPlans.Waypoint(title, r.lat, r.lon));
+      return;
+    }
     if (mPickStart)
     {
       closeExplicit();
@@ -809,7 +862,7 @@ final class MotoPanels implements SearchListener
       edit.setGravity(Gravity.CENTER);
       edit.setPadding(dp(16), 0, dp(16), 0);
       edit.setBackground(MotoColors.rounded(c.card, dp(10)));
-      edit.setOnClickListener(v -> closeExplicit());
+      edit.setOnClickListener(v -> openTripEdit(plan));
       LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
       elp.leftMargin = dp(8);
       actions.addView(edit, elp);
@@ -881,6 +934,442 @@ final class MotoPanels implements SearchListener
     return null;
   }
 
+  private boolean isTripPicking()
+  {
+    return isTrips() && mTripEdit != EDIT_NONE && mTripPick != PICK_NONE;
+  }
+
+  private void openTripEdit(@NonNull MotoTripPlans.Plan plan)
+  {
+    openEditor(EDIT_TRIP, plan.name, plan.start, plan.waypoints);
+  }
+
+  // A new trip starts from searching its destination.
+  private void openNewTrip()
+  {
+    cancelTripPreview();
+    openEditor(EDIT_NEW, "", null, List.of());
+    mTripPick = PICK_END;
+    render();
+    setQuery("", false);
+  }
+
+  private void openEditor(int kind, @NonNull String name, @Nullable MotoTripPlans.Waypoint start,
+                          @NonNull List<MotoTripPlans.Waypoint> points)
+  {
+    mTripEdit = kind;
+    mTripPick = PICK_NONE;
+    mTripCandidate = null;
+    mDraftOriginal = kind == EDIT_TRIP ? name : null;
+    mDraftStart = start;
+    mDraft.clear();
+    mDraft.addAll(points);
+    mTripName = new EditText(mActivity);
+    mTripName.setSingleLine(true);
+    mTripName.setText(name);
+    mTripName.setHint("Trip name (optional)");
+    mTripName.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+    mTripName.setTextSize(TypedValue.COMPLEX_UNIT_SP, BODY_SP);
+    mTripName.setPadding(dp(12), 0, dp(12), 0);
+    render();
+  }
+
+  private void leaveEditor()
+  {
+    mTripEdit = EDIT_NONE;
+    mTripCandidate = null;
+    mDraftOriginal = null;
+    mDraft.clear();
+    mTripName = null;
+    closeTripPick();
+    mActivity.closePlacePage();
+  }
+
+  private void cancelTripEdit()
+  {
+    String original = mDraftOriginal;
+    hideKeyboard();
+    leaveEditor();
+    cancelTripPreview();
+    MotoTripPlans.Plan plan = null;
+    for (MotoTripPlans.Plan p : MotoTripPlans.load(mActivity))
+      if (p.name.equals(original))
+        plan = p;
+    if (plan != null)
+      selectTrip(plan);
+    else
+      render();
+  }
+
+  private void saveTripEdit()
+  {
+    String name = mTripName == null ? "" : mTripName.getText().toString().trim();
+    if (name.isEmpty())
+      name = mDraft.get(mDraft.size() - 1).title;
+    MotoTripPlans.Waypoint start = mDraftStart;
+    RoutingController rc = RoutingController.get();
+    RouteMarkData[] points = rc.isPlanning() ? Framework.nativeGetRoutePoints() : null;
+    if (start == null && points != null)
+      start = MotoTripPlans.startFrom(points, startTitle(points));
+    MotoTripPlans.Plan plan = new MotoTripPlans.Plan(name, start, mDraft, currentRoute());
+    if (mDraftOriginal != null && !mDraftOriginal.equalsIgnoreCase(name))
+      MotoTripPlans.delete(mActivity, mDraftOriginal);
+    MotoTripPlans.add(mActivity, plan);
+    hideKeyboard();
+    leaveEditor();
+    mSelectedTrip = name;
+    mPreview = plan.start != null && plan.route != null ? plan : null;
+    render();
+  }
+
+  // The router follows the draft: the whole ride is planned again after each change.
+  private void pushDraft()
+  {
+    mPreview = null;
+    if (mDraft.isEmpty())
+    {
+      RoutingController rc = RoutingController.get();
+      if (rc.isPlanning())
+        rc.cancel();
+      render();
+      return;
+    }
+    List<MapObject> stops = new java.util.ArrayList<>();
+    for (int i = 0; i < mDraft.size() - 1; i++)
+      stops.add(toMapObject(mDraft.get(i)));
+    mActivity.startMotoPlan(mDraftStart == null ? null : toMapObject(mDraftStart), stops,
+                            toMapObject(mDraft.get(mDraft.size() - 1)), null);
+    render();
+  }
+
+  private void openTripPick(int pick)
+  {
+    mTripPick = pick;
+    render();
+    setQuery("", false);
+  }
+
+  private void closeTripPick()
+  {
+    if (mTripPick == PICK_NONE)
+      return;
+    mTripPick = PICK_NONE;
+    hideKeyboard();
+    stopSearch();
+    render();
+  }
+
+  private void applyTripPick(@NonNull MotoTripPlans.Waypoint w)
+  {
+    hideKeyboard();
+    switch (mTripPick)
+    {
+    case PICK_START -> mDraftStart = w;
+    case PICK_STOP -> mDraft.add(Math.max(0, mDraft.size() - 1), w);
+    default ->
+    {
+      if (mDraft.isEmpty())
+        mDraft.add(w);
+      else
+        mDraft.set(mDraft.size() - 1, w);
+    }
+    }
+    mTripPick = PICK_NONE;
+    stopSearch();
+    pushDraft();
+  }
+
+  // Bookmarks that match come first, then the map search.
+  private void renderTripResults(@NonNull String text)
+  {
+    if (mResults == null)
+      return;
+    if (mTripPick == PICK_START)
+      mResults.addView(iconRow(app.organicmaps.R.drawable.ic_search_my_position, 0xFF1F6FE0, "My location",
+                               "Start from where you are", () -> {
+                                 hideKeyboard();
+                                 mDraftStart = null;
+                                 mTripPick = PICK_NONE;
+                                 stopSearch();
+                                 pushDraft();
+                               }),
+                       rowParams());
+    if (text.isEmpty())
+    {
+      setStatus("");
+      return;
+    }
+    Location loc = MwmApplication.from(mActivity).getLocationHelper().getSavedLocation();
+    String needle = text.toLowerCase(Locale.ROOT);
+    for (MotoPlaces.Place p : MotoPlaces.load(mActivity))
+    {
+      if (!p.nickname.toLowerCase(Locale.ROOT).contains(needle)
+          && !MotoPlaces.where(p).toLowerCase(Locale.ROOT).contains(needle))
+        continue;
+      String dist = distanceTo(loc, p.lat, p.lon);
+      mResults.addView(iconRow(app.organicmaps.R.drawable.ic_moto_star, 0xFFE8A400, p.nickname,
+                               dist.isEmpty() ? "Bookmark" : "Bookmark · " + dist,
+                               () -> applyTripPick(new MotoTripPlans.Waypoint(p.nickname, p.lat, p.lon))),
+                       rowParams());
+    }
+    if (mLastResults == null)
+      return;
+    setStatus("");
+    int n = 0;
+    for (int i = 0; i < mLastResults.length && n < MAX_RESULTS; i++)
+    {
+      SearchResult r = mLastResults[i];
+      if (r.type != SearchResult.TYPE_RESULT)
+        continue;
+      n++;
+      final int index = i;
+      String type = r.description == null ? "" : r.description.localizedFeatureType;
+      String region = r.description == null ? "" : r.description.region;
+      String dist = r.description == null || r.description.distance == null || !r.description.distance.isValid()
+                      ? ""
+                      : r.description.distance.toString(mActivity);
+      String title = r.name == null || r.name.isEmpty() ? type : r.name;
+      mResults.addView(iconRow(app.organicmaps.R.drawable.ic_moto_pin, c().accent, title,
+                               join(region, dist), () -> onResult(r, index)),
+                       rowParams());
+    }
+  }
+
+  @NonNull
+  private MotoColors c()
+  {
+    return mHost.colors();
+  }
+
+  @NonNull
+  private View iconRow(int icon, int tint, @NonNull String title, @NonNull String sub, @NonNull Runnable action)
+  {
+    MotoColors c = mHost.colors();
+    LinearLayout row = new LinearLayout(mActivity);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setPadding(dp(12), dp(8), dp(12), dp(8));
+    row.setBackground(MotoColors.rounded(c.surfaceHigh, dp(12)));
+    android.widget.ImageView iv = new android.widget.ImageView(mActivity);
+    iv.setImageDrawable(tinted(icon, tint));
+    row.addView(iv, new LinearLayout.LayoutParams(dp(20), dp(20)));
+    LinearLayout texts = new LinearLayout(mActivity);
+    texts.setOrientation(LinearLayout.VERTICAL);
+    TextView t = text(BODY_SP, false, c.text);
+    t.setText(title);
+    t.setSingleLine(true);
+    t.setEllipsize(TextUtils.TruncateAt.END);
+    texts.addView(t);
+    if (!sub.isEmpty())
+    {
+      TextView st = text(SMALL_SP, false, c.textDim);
+      st.setText(sub);
+      st.setSingleLine(true);
+      st.setEllipsize(TextUtils.TruncateAt.END);
+      texts.addView(st);
+    }
+    LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    tlp.leftMargin = dp(10);
+    row.addView(texts, tlp);
+    row.setOnClickListener(v -> action.run());
+    return row;
+  }
+
+  @NonNull
+  private View buildTripEditor()
+  {
+    MotoColors c = mHost.colors();
+    LinearLayout col = column();
+    boolean picking = mTripPick != PICK_NONE;
+    // While picking a stop or a new start only the search shows; a new trip keeps its name and start above it.
+    boolean showDraft = !picking || mDraft.isEmpty();
+    LinearLayout top = new LinearLayout(mActivity);
+    top.setOrientation(LinearLayout.VERTICAL);
+    if (showDraft && mTripName != null)
+    {
+      if (mTripName.getParent() instanceof ViewGroup parent)
+        parent.removeView(mTripName);
+      mTripName.setTextColor(c.text);
+      mTripName.setHintTextColor(c.textDim);
+      android.graphics.drawable.GradientDrawable nbg = MotoColors.rounded(c.card, dp(10));
+      nbg.setStroke(Math.max(1, dp(1)), (c.textDim & 0x00FFFFFF) | 0x66000000);
+      mTripName.setBackground(nbg);
+      top.addView(mTripName, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ROW_DP)));
+      LinearLayout points = new LinearLayout(mActivity);
+      points.setOrientation(LinearLayout.VERTICAL);
+      points.setClipChildren(false);
+      int last = mDraft.size();
+      points.addView(draftRow("S", 0xFF1F6FE0, mDraftStart == null ? "My location" : mDraftStart.title, null, null,
+                              () -> openTripPick(PICK_START)),
+                     draftParams());
+      for (int i = 0; i < mDraft.size(); i++)
+      {
+        final int idx = i;
+        boolean end = i == mDraft.size() - 1;
+        View.OnTouchListener drag = last > 1 ? dragHandle(points, i + 1, last, (from, to) -> {
+          MotoTripPlans.Waypoint w = mDraft.remove(from - 1);
+          mDraft.add(to - 1, w);
+          pushDraft();
+        }) : null;
+        points.addView(draftRow(end ? "⚑" : String.valueOf(i + 1), c.accent, mDraft.get(i).title, drag, () -> {
+          mDraft.remove(idx);
+          if (mDraft.isEmpty())
+            mTripPick = PICK_END;
+          pushDraft();
+          if (mTripPick == PICK_END)
+            setQuery("", false);
+        }, null), draftParams());
+      }
+      LinearLayout.LayoutParams plp =
+          new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      plp.topMargin = dp(6);
+      top.addView(points, plp);
+    }
+    if (!picking)
+    {
+      if (!mDraft.isEmpty() && !Framework.nativeIsRoutePointsLimitReached())
+      {
+        TextView add = text(BODY_SP, true, c.accent);
+        add.setText("+ Add stop");
+        add.setGravity(Gravity.CENTER);
+        android.graphics.drawable.GradientDrawable abg = MotoColors.rounded(c.card, dp(10));
+        abg.setStroke(Math.max(1, dp(1)), c.accent);
+        add.setBackground(abg);
+        add.setOnClickListener(v -> openTripPick(PICK_STOP));
+        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ROW_DP));
+        alp.topMargin = dp(6);
+        top.addView(add, alp);
+      }
+      ScrollView scroll = new ScrollView(mActivity);
+      scroll.addView(top, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                     ViewGroup.LayoutParams.WRAP_CONTENT));
+      col.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+      return col;
+    }
+    col.addView(top);
+    col.addView(tripSearchBox(), searchBoxParams(showDraft));
+    mStatus = text(SMALL_SP + 1, false, c.textDim);
+    mStatus.setVisibility(View.GONE);
+    LinearLayout.LayoutParams slp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    slp.topMargin = dp(6);
+    col.addView(mStatus, slp);
+    ScrollView scroll = new ScrollView(mActivity);
+    mResults = new LinearLayout(mActivity);
+    mResults.setOrientation(LinearLayout.VERTICAL);
+    scroll.addView(mResults, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                        ViewGroup.LayoutParams.WRAP_CONTENT));
+    LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+    rlp.topMargin = dp(4);
+    col.addView(scroll, rlp);
+    renderResults();
+    return col;
+  }
+
+  @NonNull
+  private LinearLayout.LayoutParams searchBoxParams(boolean belowDraft)
+  {
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ROW_DP));
+    lp.topMargin = belowDraft ? dp(6) : 0;
+    return lp;
+  }
+
+  @NonNull
+  private View tripSearchBox()
+  {
+    MotoColors c = mHost.colors();
+    LinearLayout box = new LinearLayout(mActivity);
+    box.setOrientation(LinearLayout.HORIZONTAL);
+    box.setGravity(Gravity.CENTER_VERTICAL);
+    android.graphics.drawable.GradientDrawable bg = MotoColors.rounded(c.card, dp(10));
+    bg.setStroke(dp(2), c.accent);
+    box.setBackground(bg);
+    box.setPadding(dp(10), 0, dp(2), 0);
+    android.widget.ImageView icon = new android.widget.ImageView(mActivity);
+    icon.setImageDrawable(tinted(app.organicmaps.R.drawable.ic_search, c.text));
+    box.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
+    ensureQuery();
+    if (mQuery.getParent() instanceof ViewGroup parent)
+      parent.removeView(mQuery);
+    mQuery.setHint(mTripPick == PICK_START  ? "Where to start from"
+                   : mTripPick == PICK_STOP ? "Add a stop on the way"
+                                            : "Search a destination");
+    mQuery.setBackground(null);
+    mQuery.setPadding(dp(8), 0, dp(8), 0);
+    box.addView(mQuery, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+    // A new trip has nothing to fall back to until it has a destination.
+    if (!mDraft.isEmpty())
+    {
+      TextView x = text(BODY_SP, false, c.textDim);
+      x.setText("✕");
+      x.setGravity(Gravity.CENTER);
+      x.setOnClickListener(v -> closeTripPick());
+      box.addView(x, new LinearLayout.LayoutParams(dp(40), dp(40)));
+    }
+    return box;
+  }
+
+  @NonNull
+  private LinearLayout.LayoutParams draftParams()
+  {
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ROW_DP));
+    lp.topMargin = dp(6);
+    return lp;
+  }
+
+  @NonNull
+  private View draftRow(@NonNull String badge, int badgeColor, @NonNull String name,
+                        @Nullable View.OnTouchListener drag, @Nullable Runnable remove, @Nullable Runnable change)
+  {
+    MotoColors c = mHost.colors();
+    LinearLayout row = new LinearLayout(mActivity);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setPadding(dp(10), 0, dp(4), 0);
+    row.setBackground(MotoColors.rounded(c.surfaceHigh, dp(10)));
+    TextView b = text(SMALL_SP - 1, true, 0xFFFFFFFF);
+    b.setText(badge);
+    b.setGravity(Gravity.CENTER);
+    b.setBackground(MotoColors.rounded(badgeColor, dp(11)));
+    row.addView(b, new LinearLayout.LayoutParams(dp(22), dp(22)));
+    TextView n = text(BODY_SP, false, c.text);
+    n.setText(name);
+    n.setSingleLine(true);
+    n.setEllipsize(TextUtils.TruncateAt.END);
+    LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    nlp.leftMargin = dp(10);
+    row.addView(n, nlp);
+    if (change != null)
+    {
+      TextView ch = text(SMALL_SP, false, c.textDim);
+      ch.setText("Change");
+      ch.setGravity(Gravity.CENTER);
+      ch.setPadding(dp(10), 0, dp(10), 0);
+      row.addView(ch, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                                                    ViewGroup.LayoutParams.MATCH_PARENT));
+      row.setOnClickListener(v -> change.run());
+    }
+    if (drag != null)
+    {
+      TextView handle = text(BODY_SP + 4, false, c.textDim);
+      handle.setText("≡");
+      handle.setGravity(Gravity.CENTER);
+      handle.setOnTouchListener(drag);
+      row.addView(handle, new LinearLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+    if (remove != null)
+    {
+      android.widget.ImageView x = new android.widget.ImageView(mActivity);
+      x.setImageDrawable(tinted(app.organicmaps.R.drawable.ic_close, c.accent));
+      x.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+      x.setPadding(dp(7), dp(7), dp(7), dp(7));
+      x.setBackground(MotoColors.rounded(c.card, dp(8)));
+      x.setOnClickListener(v -> remove.run());
+      row.addView(x, new LinearLayout.LayoutParams(dp(32), dp(32)));
+    }
+    return row;
+  }
+
   private boolean isTrips()
   {
     return mMode == Mode.SAVED && mSavedTrips;
@@ -906,26 +1395,42 @@ final class MotoPanels implements SearchListener
       return;
     }
     MotoColors c = mHost.colors();
+    boolean editing = mSavedTrips && mTripEdit != EDIT_NONE;
     TextView back = text(14, true, c.text);
-    back.setText("Back");
+    back.setText(editing ? "Cancel" : "Back");
     back.setGravity(Gravity.CENTER);
     back.setPadding(dp(16), dp(10), dp(16), dp(10));
     back.setBackground(MotoColors.rounded(c.pill, dp(18)));
-    back.setOnClickListener(v -> backFromSaved());
+    back.setOnClickListener(v -> {
+      if (editing)
+        cancelTripEdit();
+      else
+        backFromSaved();
+    });
     mHeader.addView(back);
     TextView t = text(20, true, c.text);
-    t.setText(mSavedTrips ? "Trip planner" : "Bookmarks");
+    t.setText(!mSavedTrips ? "Bookmarks" : mTripEdit == EDIT_TRIP ? "Edit trip"
+              : mTripEdit == EDIT_NEW                            ? "New trip"
+                                                                 : "Trip planner");
     t.setPadding(dp(16), 0, 0, 0);
     mHeader.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    if (mSavedTrips)
+    if (editing)
+    {
+      TextView save = pill("✓  Save", true);
+      save.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+      boolean ready = !mDraft.isEmpty();
+      save.setAlpha(ready ? 1f : 0.45f);
+      save.setOnClickListener(v -> {
+        if (!mDraft.isEmpty())
+          saveTripEdit();
+      });
+      mHeader.addView(save, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)));
+    }
+    else if (mSavedTrips)
     {
       TextView add = pill("+  New trip", true);
       add.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-      add.setOnClickListener(v -> {
-        cancelTripPreview();
-        mFromMenu = false;
-        openSearch(null);
-      });
+      add.setOnClickListener(v -> openNewTrip());
       mHeader.addView(add, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)));
     }
     else
@@ -1092,6 +1597,8 @@ final class MotoPanels implements SearchListener
     if (isTrips())
     {
       renderTripChip();
+      renderTripCandidate();
+      mPopup.setVisibility(mPopup.getChildCount() > 0 ? View.VISIBLE : View.GONE);
       return;
     }
     MapObject p = mSaveCandidate;
@@ -1180,8 +1687,10 @@ final class MotoPanels implements SearchListener
         new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     blp.topMargin = dp(10);
     card.addView(buttons, blp);
-    mPopup.addView(card, new FrameLayout.LayoutParams(dp(280), ViewGroup.LayoutParams.WRAP_CONTENT,
-                                                      Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+    FrameLayout.LayoutParams clp =
+        new FrameLayout.LayoutParams(dp(280), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+    clp.topMargin = dp(14);
+    mPopup.addView(card, clp);
     mPopup.setVisibility(View.VISIBLE);
   }
 
@@ -1190,12 +1699,23 @@ final class MotoPanels implements SearchListener
   {
     MotoTripPlans.Plan plan = selectedTrip();
     RoutingController rc = RoutingController.get();
-    if (plan == null || !rc.isPlanning())
+    boolean editing = mTripEdit != EDIT_NONE;
+    MotoColors c = mHost.colors();
+    if (editing && mDraft.isEmpty())
     {
-      mPopup.setVisibility(View.GONE);
+      TextView hint = text(BODY_SP - 1, false, c.textDim);
+      hint.setText("Search a destination or tap the map");
+      hint.setPadding(dp(14), dp(8), dp(14), dp(8));
+      hint.setBackground(MotoColors.rounded(c.card, dp(14)));
+      hint.setElevation(dp(4));
+      FrameLayout.LayoutParams hlp = new FrameLayout.LayoutParams(
+          ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+      hlp.topMargin = dp(12);
+      mPopup.addView(hint, hlp);
       return;
     }
-    MotoColors c = mHost.colors();
+    if ((!editing && plan == null) || !rc.isPlanning())
+      return;
     LinearLayout chip = new LinearLayout(mActivity);
     chip.setOrientation(LinearLayout.HORIZONTAL);
     chip.setGravity(Gravity.CENTER_VERTICAL);
@@ -1206,7 +1726,7 @@ final class MotoPanels implements SearchListener
     MotoTripPlans.SavedRoute saved = previewRoute();
     TextView big = text(BODY_SP, true, c.text);
     TextView rest = text(BODY_SP, false, c.text);
-    int stops = plan.stopCount();
+    int stops = editing ? 0 : plan.stopCount();
     String stopText = stops == 0 ? "" : " · " + stops + (stops == 1 ? " stop" : " stops");
     if (saved != null || info != null)
     {
@@ -1226,11 +1746,86 @@ final class MotoPanels implements SearchListener
       rest.setText("No route");
     chip.addView(big);
     chip.addView(rest);
+    // The editor keeps the top of the map for the tapped spot's popup.
     FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
-    lp.setMargins(dp(10), dp(10), dp(10), 0);
+        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+        (editing ? Gravity.BOTTOM : Gravity.TOP) | Gravity.START);
+    lp.setMargins(dp(10), dp(10), dp(10), dp(10));
     mPopup.addView(chip, lp);
-    mPopup.setVisibility(View.VISIBLE);
+  }
+
+  // A spot tapped on the map while editing a trip: add it as a stop or make it the destination.
+  private void renderTripCandidate()
+  {
+    MapObject p = mTripCandidate;
+    if (p == null || mTripEdit == EDIT_NONE)
+      return;
+    MotoColors c = mHost.colors();
+    String name = spotTitle(p);
+    LinearLayout card = new LinearLayout(mActivity);
+    card.setOrientation(LinearLayout.VERTICAL);
+    card.setPadding(dp(14), dp(12), dp(14), dp(12));
+    card.setBackground(MotoColors.rounded(c.card, dp(16)));
+    card.setElevation(dp(8));
+    card.setClickable(true);
+    TextView t = text(BODY_SP, true, c.text);
+    t.setText(name);
+    t.setSingleLine(true);
+    t.setEllipsize(TextUtils.TruncateAt.END);
+    card.addView(t);
+    LinearLayout buttons = new LinearLayout(mActivity);
+    buttons.setOrientation(LinearLayout.HORIZONTAL);
+    MotoTripPlans.Waypoint w = new MotoTripPlans.Waypoint(name, p.getLat(), p.getLon());
+    if (!mDraft.isEmpty() && !Framework.nativeIsRoutePointsLimitReached())
+    {
+      TextView stop = pill("Add as stop", true);
+      stop.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+      stop.setOnClickListener(v -> {
+        mDraft.add(mDraft.size() - 1, w);
+        dropTripCandidate();
+        pushDraft();
+      });
+      LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
+      slp.rightMargin = dp(8);
+      buttons.addView(stop, slp);
+    }
+    TextView end = pill("Set as end", mDraft.isEmpty());
+    end.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+    end.setOnClickListener(v -> {
+      if (mDraft.isEmpty())
+        mDraft.add(w);
+      else
+        mDraft.set(mDraft.size() - 1, w);
+      dropTripCandidate();
+      closeTripPick();
+      pushDraft();
+    });
+    buttons.addView(end, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)));
+    LinearLayout.LayoutParams blp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    blp.topMargin = dp(10);
+    card.addView(buttons, blp);
+    FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+    lp.topMargin = dp(12);
+    mPopup.addView(card, lp);
+  }
+
+  private void dropTripCandidate()
+  {
+    mTripCandidate = null;
+    mActivity.closePlacePage();
+  }
+
+  // A POI's own name, else the street: a type like "Building" is no name to say later.
+  @NonNull
+  private static String spotTitle(@NonNull MapObject p)
+  {
+    String name = p.getTitle();
+    String sub = p.getSubtitle();
+    if (name == null || name.isEmpty() || sub == null || sub.isEmpty())
+      name = MotoPlaces.spotName(p.getLat(), p.getLon());
+    return name.isEmpty() ? "Selected spot" : name;
   }
 
   // Bookmarks live in MotoPlaces; while their screen is open they are mirrored as pins in a hidden core category.
@@ -1503,9 +2098,23 @@ final class MotoPanels implements SearchListener
   @NonNull
   private View.OnTouchListener dragHandle(@NonNull LinearLayout card, int from, int last)
   {
+    return dragHandle(card, from, last, this::movePoint);
+  }
+
+  private interface Mover
+  {
+    void move(int from, int to);
+  }
+
+  @SuppressLint("ClickableViewAccessibility")
+  @NonNull
+  private View.OnTouchListener dragHandle(@NonNull LinearLayout card, int from, int last, @NonNull Mover mover)
+  {
     return new View.OnTouchListener() {
       private float mDownY;
       private int mTarget;
+      @Nullable
+      private android.graphics.drawable.Drawable mBackground;
 
       @Override
       public boolean onTouch(View v, MotionEvent e)
@@ -1518,6 +2127,7 @@ final class MotoPanels implements SearchListener
         {
           mDownY = e.getRawY();
           mTarget = from;
+          mBackground = row.getBackground();
           v.getParent().requestDisallowInterceptTouchEvent(true);
           row.setBackground(MotoColors.rounded(mHost.colors().card, dp(12)));
           row.setElevation(dp(6));
@@ -1554,9 +2164,9 @@ final class MotoPanels implements SearchListener
             other.setTranslationY(0);
           }
           row.setElevation(0);
-          row.setBackground(null);
+          row.setBackground(mBackground);
           if (e.getActionMasked() == MotionEvent.ACTION_UP && mTarget != from)
-            movePoint(from, mTarget);
+            mover.move(from, mTarget);
           return true;
         }
         default ->

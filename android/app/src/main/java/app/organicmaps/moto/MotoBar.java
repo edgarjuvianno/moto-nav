@@ -433,8 +433,7 @@ public final class MotoBar extends LinearLayout
     mapCard.addView(bar.mMapMask, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                                                               ViewGroup.LayoutParams.MATCH_PARENT));
     android.widget.FrameLayout.LayoutParams popupLp = new android.widget.FrameLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP);
-    popupLp.topMargin = bar.dp(14);
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
     mapCard.addView(bar.mPanels.mPopup, popupLp);
     android.widget.FrameLayout.LayoutParams endLp = new android.widget.FrameLayout.LayoutParams(
         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
