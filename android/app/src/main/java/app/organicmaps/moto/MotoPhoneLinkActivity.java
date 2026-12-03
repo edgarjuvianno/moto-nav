@@ -30,6 +30,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 /// Settings → Phone link: the phone list on the left, the selected phone or the pairing steps on the right.
@@ -47,6 +48,9 @@ public final class MotoPhoneLinkActivity extends AppCompatActivity
   private TextView mLiveTime;
   @Nullable
   private String mBuiltFor;
+  /// The phone shown on the right; defaults to the one in use.
+  @Nullable
+  private String mSelected;
 
   private final Runnable mTick = new Runnable() {
     @Override
@@ -127,23 +131,29 @@ public final class MotoPhoneLinkActivity extends AppCompatActivity
   private void render()
   {
     MotoLinkServer link = MotoLinkServer.get(this);
-    String key = link.isStarted() + "/" + link.isPairing() + "/" + link.isPaired() + "/" + link.isLinked() + "/"
-               + link.isVersionMismatch() + "/" + link.getPhoneName();
-    if (!key.equals(mBuiltFor))
+    List<MotoLinkServer.Phone> phones = link.getPhones();
+    if (mSelected == null || link.getPhone(mSelected) == null)
+      mSelected = phones.isEmpty() ? null : phones.get(0).address;
+    StringBuilder key = new StringBuilder();
+    key.append(link.isStarted()).append(link.isPairing()).append(link.getPhoneInUse()).append(link.isLinked())
+        .append(link.isVersionMismatch()).append(mSelected);
+    for (MotoLinkServer.Phone p : phones)
+      key.append('/').append(p.name).append(p.app).append(seenShort(p.lastSeen));
+    if (!key.toString().equals(mBuiltFor))
     {
-      mBuiltFor = key;
+      mBuiltFor = key.toString();
       mLeft.removeAllViews();
       mRight.removeAllViews();
       mLive = null;
       mLiveTime = null;
-      build(link);
+      build(link, phones);
     }
     renderLive(link);
   }
 
-  private void build(@NonNull MotoLinkServer link)
+  private void build(@NonNull MotoLinkServer link, @NonNull List<MotoLinkServer.Phone> phones)
   {
-    mPairNew.setVisibility(link.isStarted() && link.isPaired() && !link.isPairing() ? View.VISIBLE : View.GONE);
+    mPairNew.setVisibility(link.isStarted() && !link.isPairing() ? View.VISIBLE : View.GONE);
     if (!link.isStarted())
     {
       mLeft.addView(label("Phone link", mColors.accent));
@@ -152,22 +162,50 @@ public final class MotoPhoneLinkActivity extends AppCompatActivity
       return;
     }
     mRight.setVisibility(View.VISIBLE);
+    String inUse = link.getPhoneInUse();
     boolean linked = link.isLinked();
     boolean mismatch = link.isVersionMismatch();
 
-    // Left: the phone list. RYDNEX still remembers one phone.
-    if (link.isPaired())
-    {
-      mLeft.addView(phoneRow(link.getPhoneName(), mismatch ? "Update needed" : linked ? "Connected" : "Not connected",
-                             mismatch ? mColors.bad : linked ? mColors.ok : mColors.textDim, !link.isPairing()));
-      mLeft.addView(new View(this), grow());
-      mLeft.addView(sub("RYDNEX remembers one phone. Pairing a new phone replaces this one."));
-    }
-    else
+    // Left: every paired phone.
+    if (phones.isEmpty())
       mLeft.addView(sub("No phone paired yet."));
+    for (MotoLinkServer.Phone p : phones)
+    {
+      boolean used = p.address.equals(inUse);
+      String status;
+      int color = mColors.textDim;
+      if (used && mismatch)
+      {
+        status = "Update needed";
+        color = mColors.bad;
+      }
+      else if (used && linked)
+      {
+        status = "Connected";
+        color = mColors.ok;
+      }
+      else
+        status = p.lastSeen > 0 ? "Seen " + seenShort(p.lastSeen) : "Not seen yet";
+      View row = phoneRow(p.name, status, color, used, !link.isPairing() && p.address.equals(mSelected));
+      row.setOnClickListener(v -> {
+        mSelected = p.address;
+        render();
+      });
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                                   ViewGroup.LayoutParams.WRAP_CONTENT);
+      if (mLeft.getChildCount() > 0)
+        lp.topMargin = dp(8);
+      mLeft.addView(row, lp);
+    }
+    if (!phones.isEmpty())
+    {
+      mLeft.addView(new View(this), grow());
+      mLeft.addView(sub("Only the phone in use connects."));
+    }
 
-    // Right: pairing steps, or the phone in use.
-    if (link.isPairing() || !link.isPaired())
+    // Right: pairing steps, the phone in use, or another phone to switch to.
+    MotoLinkServer.Phone selected = mSelected == null ? null : link.getPhone(mSelected);
+    if (link.isPairing() || selected == null)
     {
       LinearLayout top = column();
       if (link.isPairing())
@@ -187,28 +225,43 @@ public final class MotoPhoneLinkActivity extends AppCompatActivity
       return;
     }
 
+    if (!selected.address.equals(inUse))
+    {
+      LinearLayout top = column();
+      top.addView(label("Not in use", mColors.textDim));
+      top.addView(big(selected.name));
+      String seen = selected.lastSeen > 0 ? "Last seen " + seenLong(selected.lastSeen) : "Not seen yet";
+      top.addView(sub(selected.app.isEmpty() ? seen : seen + " · LINK " + selected.app));
+      String from = "Notifications, calls, and weather will come from " + selected.name + ".";
+      TextView why = sub(inUse == null ? from : "Switching disconnects " + link.getPhoneName() + ". " + from);
+      why.setPadding(0, dp(14), 0, 0);
+      top.addView(why);
+      mRight.addView(top, grow());
+      mRight.addView(buttons(pill("Use this phone", true, v -> link.usePhone(selected.address)), link, selected),
+                     fill());
+      return;
+    }
+
     LinearLayout top = column();
     top.addView(dotLabel(mismatch ? "Update needed" : linked ? "Connected" : "Not connected",
                          mismatch ? mColors.bad : linked ? mColors.ok : mColors.textDim));
-    top.addView(big(link.getPhoneName()));
+    top.addView(big(selected.name));
     LinearLayout chips = new LinearLayout(this);
     chips.setOrientation(LinearLayout.HORIZONTAL);
     chips.setPadding(0, dp(10), 0, 0);
     mLive = chip(chips, "Battery");
     mLiveTime = chip(chips, linked ? "Connected since" : "Last seen");
-    chip(chips, "App").setText(link.getPhoneApp().isEmpty() ? "–" : "LINK " + link.getPhoneApp());
+    chip(chips, "App").setText(selected.app.isEmpty() ? "–" : "LINK " + selected.app);
     top.addView(chips);
     if (mismatch)
     {
-      TextView why = sub(link.getPhoneName() + " speaks protocol v" + link.getPhoneVersion() + ", RYDNEX needs v"
+      TextView why = sub(selected.name + " speaks protocol v" + link.getPhoneVersion() + ", RYDNEX needs v"
                          + id.moto.link.protocol.Protocol.VERSION + ". Update the older app.");
       why.setPadding(0, dp(10), 0, 0);
       top.addView(why);
     }
     mRight.addView(top, grow());
 
-    LinearLayout buttons = new LinearLayout(this);
-    buttons.setOrientation(LinearLayout.HORIZONTAL);
     TextView find = pill("Find phone", true, v -> {
       if (link.setFindPhone(true))
         startActivity(new Intent(this, app.organicmaps.MwmActivity.class)
@@ -217,20 +270,56 @@ public final class MotoPhoneLinkActivity extends AppCompatActivity
         Toast.makeText(this, "Connect your phone first", Toast.LENGTH_SHORT).show();
     });
     find.setAlpha(linked && !mismatch ? 1f : 0.4f);
+    mRight.addView(buttons(find, link, selected), fill());
+  }
+
+  /// The main action (twice as wide), then Rename and Forget.
+  @NonNull
+  private LinearLayout buttons(@NonNull TextView main, @NonNull MotoLinkServer link,
+                               @NonNull MotoLinkServer.Phone phone)
+  {
+    LinearLayout buttons = new LinearLayout(this);
+    buttons.setOrientation(LinearLayout.HORIZONTAL);
     LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(0, dp(48), 2f);
     wide.rightMargin = dp(8);
-    buttons.addView(find, wide);
+    buttons.addView(main, wide);
     LinearLayout.LayoutParams one = new LinearLayout.LayoutParams(0, dp(48), 1f);
     one.rightMargin = dp(8);
-    buttons.addView(pill("Rename", false, v -> rename(link)), one);
-    TextView forget = pill("Forget", false, v -> confirmForget(link));
+    buttons.addView(pill("Rename", false, v -> rename(link, phone)), one);
+    TextView forget = pill("Forget", false, v -> confirmForget(link, phone));
     forget.setTextColor(mColors.accent);
     buttons.addView(forget, new LinearLayout.LayoutParams(0, dp(48), 1f));
-    mRight.addView(buttons, fill());
+    return buttons;
+  }
+
+  /// "today", "yesterday" or "12 Nov".
+  @NonNull
+  private static String seenShort(long time)
+  {
+    if (time <= 0)
+      return "";
+    long days = dayIndex(System.currentTimeMillis()) - dayIndex(time);
+    if (days == 0)
+      return "today";
+    if (days == 1)
+      return "yesterday";
+    return new SimpleDateFormat("d MMM", Locale.ENGLISH).format(new Date(time));
   }
 
   @NonNull
-  private View phoneRow(@NonNull String name, @NonNull String status, int statusColor, boolean selected)
+  private static String seenLong(long time)
+  {
+    return seenShort(time) + " " + new SimpleDateFormat("HH:mm", Locale.ENGLISH).format(new Date(time));
+  }
+
+  private static long dayIndex(long time)
+  {
+    return (time + java.util.TimeZone.getDefault().getOffset(time)) / 86_400_000L;
+  }
+
+  @NonNull
+  private View phoneRow(@NonNull String name, @NonNull String status, int statusColor, boolean inUse,
+                        boolean selected)
   {
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
@@ -259,6 +348,8 @@ public final class MotoPhoneLinkActivity extends AppCompatActivity
     st.setText(line);
     texts.addView(st);
     row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    if (!inUse)
+      return row;
     TextView badge = text("In use", 11, true, mColors.onAccent);
     badge.setPadding(dp(7), dp(2), dp(7), dp(2));
     badge.setBackground(MotoColors.rounded(mColors.accent, dp(6)));
@@ -284,27 +375,27 @@ public final class MotoPhoneLinkActivity extends AppCompatActivity
     return value;
   }
 
-  private void rename(@NonNull MotoLinkServer link)
+  private void rename(@NonNull MotoLinkServer link, @NonNull MotoLinkServer.Phone phone)
   {
     EditText input = new EditText(this);
     input.setSingleLine(true);
-    input.setText(link.getPhoneName());
+    input.setText(phone.name);
     input.setSelectAllOnFocus(true);
     new AlertDialog.Builder(this)
         .setTitle("Rename phone")
         .setView(input)
-        .setPositiveButton("Save", (d, w) -> link.setPhoneAlias(input.getText().toString()))
+        .setPositiveButton("Save", (d, w) -> link.setPhoneAlias(phone.address, input.getText().toString()))
         .setNegativeButton("Cancel", null)
         .show();
   }
 
-  private void confirmForget(@NonNull MotoLinkServer link)
+  private void confirmForget(@NonNull MotoLinkServer link, @NonNull MotoLinkServer.Phone phone)
   {
     new AlertDialog.Builder(this)
-        .setTitle("Forget " + link.getPhoneName() + "?")
+        .setTitle("Forget " + phone.name + "?")
         .setMessage("RYDNEX stops connecting to it. Pair it again to use it.")
         .setPositiveButton("Forget", (d, w) -> {
-          link.forgetPhone();
+          link.forgetPhone(phone.address);
           Toast.makeText(this, "Also remove the phone from Bluetooth settings", Toast.LENGTH_LONG).show();
           startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
         })
@@ -328,7 +419,8 @@ public final class MotoPhoneLinkActivity extends AppCompatActivity
     if (mLiveTime != null)
     {
       long time = link.isLinked() ? link.getLinkedSince() : link.getLastSeen();
-      mLiveTime.setText(time > 0 ? hm.format(new Date(time)) : "Not seen yet");
+      String day = seenShort(time);
+      mLiveTime.setText(time <= 0 ? "Not seen yet" : day.equals("today") ? hm.format(new Date(time)) : day);
     }
   }
 

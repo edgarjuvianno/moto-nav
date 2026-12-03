@@ -639,7 +639,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       dot = mColors.accent;
     }
     else if (!link.isPaired())
-      status = "No phone paired";
+      status = link.getPhones().isEmpty() ? "No phone paired" : "No phone in use";
     else if (link.isLinked())
     {
       status = link.getPhoneName() + " in use · connected";
@@ -650,6 +650,9 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       long seen = link.getLastSeen();
       status = link.getPhoneName() + " in use · " + (seen > 0 ? "seen " + ago(seen) : "not seen yet");
     }
+    int count = link.getPhones().size();
+    if (count > 1 && !link.isPairing())
+      status += " · " + count + " phones";
     SpannableString line = new SpannableString("● " + status);
     line.setSpan(new ForegroundColorSpan(dot), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     mPhoneLinkStatus.setText(line);

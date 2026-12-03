@@ -40,6 +40,8 @@ import id.moto.link.protocol.Messages;
 import id.moto.link.protocol.Protocol;
 import id.moto.link.protocol.ProtocolException;
 import id.moto.link.protocol.Reassembler;
+import org.json.JSONException;
+import org.json.JSONObject;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -86,9 +88,12 @@ public final class MotoLinkServer
 
   private static final String TAG = "MotoLink";
   private static final String PREFS = "moto_link";
+  // The phone in use: the only one that may connect outside pairing.
   private static final String KEY_ADDRESS = "phone_address";
+  // Every paired phone, as {address: {name, alias, app, seen}}.
+  private static final String KEY_PHONES = "phones";
+  // One-phone keys from before M7, moved into KEY_PHONES once.
   private static final String KEY_NAME = "phone_name";
-  // A name the rider gave the phone on RYDNEX, shown instead of the phone's own name.
   private static final String KEY_ALIAS = "phone_alias";
   private static final String KEY_APP = "phone_app";
   private static final String KEY_LAST_SEEN = "phone_last_seen";
@@ -134,6 +139,7 @@ public final class MotoLinkServer
 
   private final Context mContext;
   private final SharedPreferences mPrefs;
+  private long mSeenSaved;
   private final Handler mHandler = new Handler(Looper.getMainLooper());
   @Nullable
   private Listener mListener;
@@ -325,6 +331,168 @@ public final class MotoLinkServer
     mContext = context.getApplicationContext();
     mPrefs = mContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     mIcons = new MotoLinkIcons(mContext);
+    migratePhone();
+  }
+
+  /// A phone RYDNEX was paired with.
+  public static final class Phone
+  {
+    @NonNull
+    public final String address;
+    @NonNull
+    public final String name;
+    @NonNull
+    public final String app;
+    public final long lastSeen;
+
+    Phone(@NonNull String address, @NonNull JSONObject o)
+    {
+      this.address = address;
+      String n = o.optString("alias", "");
+      if (n.isEmpty())
+        n = o.optString("name", "");
+      name = n.isEmpty() ? "Phone" : n;
+      app = o.optString("app", "");
+      lastSeen = o.optLong("seen", 0);
+    }
+  }
+
+  @NonNull
+  private JSONObject phones()
+  {
+    try
+    {
+      return new JSONObject(mPrefs.getString(KEY_PHONES, "{}"));
+    }
+    catch (JSONException e)
+    {
+      return new JSONObject();
+    }
+  }
+
+  @NonNull
+  private JSONObject phone(@NonNull JSONObject all, @NonNull String address)
+  {
+    JSONObject o = all.optJSONObject(address);
+    if (o == null)
+    {
+      o = new JSONObject();
+      try
+      {
+        all.put(address, o);
+      }
+      catch (JSONException ignored)
+      {
+      }
+    }
+    return o;
+  }
+
+  /// Sets one field of a stored phone; an empty string removes it.
+  private void putPhone(@NonNull String address, @NonNull String field, @Nullable Object value)
+  {
+    JSONObject all = phones();
+    try
+    {
+      JSONObject o = phone(all, address);
+      if (value == null || "".equals(value))
+        o.remove(field);
+      else
+        o.put(field, value);
+    }
+    catch (JSONException ignored)
+    {
+    }
+    mPrefs.edit().putString(KEY_PHONES, all.toString()).apply();
+  }
+
+  private void migratePhone()
+  {
+    String address = pairedAddress();
+    if (address == null || mPrefs.contains(KEY_PHONES))
+      return;
+    JSONObject all = new JSONObject();
+    try
+    {
+      all.put(address, new JSONObject()
+                           .put("name", mPrefs.getString(KEY_NAME, ""))
+                           .put("alias", mPrefs.getString(KEY_ALIAS, ""))
+                           .put("app", mPrefs.getString(KEY_APP, ""))
+                           .put("seen", mPrefs.getLong(KEY_LAST_SEEN, 0)));
+    }
+    catch (JSONException ignored)
+    {
+    }
+    mPrefs.edit()
+        .putString(KEY_PHONES, all.toString())
+        .remove(KEY_NAME)
+        .remove(KEY_ALIAS)
+        .remove(KEY_APP)
+        .remove(KEY_LAST_SEEN)
+        .apply();
+  }
+
+  /// Paired phones, the one in use first, then the most recently seen.
+  @NonNull
+  public List<Phone> getPhones()
+  {
+    JSONObject all = phones();
+    List<Phone> list = new ArrayList<>();
+    for (Iterator<String> it = all.keys(); it.hasNext();)
+    {
+      String address = it.next();
+      JSONObject o = all.optJSONObject(address);
+      if (o != null)
+        list.add(new Phone(address, o));
+    }
+    String inUse = pairedAddress();
+    list.sort((a, b) -> {
+      boolean ua = a.address.equals(inUse);
+      boolean ub = b.address.equals(inUse);
+      if (ua != ub)
+        return ua ? -1 : 1;
+      return Long.compare(b.lastSeen, a.lastSeen);
+    });
+    return list;
+  }
+
+  @Nullable
+  public Phone getPhone(@NonNull String address)
+  {
+    JSONObject o = phones().optJSONObject(address);
+    return o == null ? null : new Phone(address, o);
+  }
+
+  @Nullable
+  public String getPhoneInUse()
+  {
+    return pairedAddress();
+  }
+
+  /// Switches to another paired phone: drops the current link and waits for that phone only.
+  public void usePhone(@NonNull String address)
+  {
+    if (address.equals(pairedAddress()) || getPhone(address) == null)
+      return;
+    dropPhoneInUse();
+    mPrefs.edit().putString(KEY_ADDRESS, address).apply();
+    Log.i(TAG, "Switched phone");
+    updateAdvertising();
+    changed();
+  }
+
+  private void dropPhoneInUse()
+  {
+    String address = pairedAddress();
+    if (address != null)
+    {
+      Peer peer = mPeers.get(address);
+      if (peer != null)
+        disconnect(peer);
+    }
+    mPhone = null;
+    mPhoneBattery = -1;
+    mSeenSaved = 0;
   }
 
   @NonNull
@@ -452,27 +620,34 @@ public final class MotoLinkServer
     return mPhone != null;
   }
 
+  @Nullable
+  private Phone phoneInUse()
+  {
+    String address = pairedAddress();
+    return address == null ? null : getPhone(address);
+  }
+
   @NonNull
   public String getPhoneName()
   {
-    String name = mPrefs.getString(KEY_ALIAS, "");
-    if (name == null || name.isEmpty())
-      name = mPrefs.getString(KEY_NAME, "");
-    return name == null || name.isEmpty() ? "Phone" : name;
+    Phone p = phoneInUse();
+    return p == null ? "Phone" : p.name;
   }
 
-  /// An empty alias goes back to the phone's own name.
-  public void setPhoneAlias(@NonNull String alias)
+  /// A name the rider gives a phone on RYDNEX only; an empty alias goes back to the phone's own name.
+  public void setPhoneAlias(@NonNull String address, @NonNull String alias)
   {
-    mPrefs.edit().putString(KEY_ALIAS, alias.trim()).apply();
+    if (getPhone(address) == null)
+      return;
+    putPhone(address, "alias", alias.trim());
     changed();
   }
 
   @NonNull
   public String getPhoneApp()
   {
-    String app = mPrefs.getString(KEY_APP, "");
-    return app == null ? "" : app;
+    Phone p = phoneInUse();
+    return p == null ? "" : p.app;
   }
 
   public int getPhoneBattery()
@@ -491,10 +666,11 @@ public final class MotoLinkServer
     return mPhone == null ? 0 : mLinkedSince;
   }
 
-  /// Wall-clock time of the last message from the paired phone, or 0.
+  /// Wall-clock time of the last message from the phone in use, or 0.
   public long getLastSeen()
   {
-    return mPrefs.getLong(KEY_LAST_SEEN, 0);
+    Phone p = phoneInUse();
+    return p == null ? 0 : p.lastSeen;
   }
 
   public boolean isVersionMismatch()
@@ -524,8 +700,8 @@ public final class MotoLinkServer
 
   // ---- Pairing ----
 
-  /// Lets one new phone pair during the next two minutes. The first bonded phone that says hello replaces the
-  /// stored one.
+  /// Lets one new phone pair during the next two minutes. The first bonded phone that says hello joins the list
+  /// and becomes the phone in use.
   public void openPairing()
   {
     start();
@@ -548,19 +724,19 @@ public final class MotoLinkServer
     changed();
   }
 
-  /// Drops the stored phone. Its bond stays in Android; the caller opens Bluetooth settings to remove it.
-  public void forgetPhone()
+  /// Drops a stored phone. Its bond stays in Android; the caller opens Bluetooth settings to remove it.
+  /// Forgetting the phone in use leaves none in use until the rider picks one.
+  public void forgetPhone(@NonNull String address)
   {
-    String address = pairedAddress();
-    mPrefs.edit().remove(KEY_ADDRESS).remove(KEY_NAME).remove(KEY_ALIAS).remove(KEY_APP).remove(KEY_LAST_SEEN).apply();
-    if (address != null)
+    JSONObject all = phones();
+    all.remove(address);
+    SharedPreferences.Editor e = mPrefs.edit().putString(KEY_PHONES, all.toString());
+    if (address.equals(pairedAddress()))
     {
-      Peer peer = mPeers.get(address);
-      if (peer != null)
-        disconnect(peer);
+      dropPhoneInUse();
+      e.remove(KEY_ADDRESS);
     }
-    mPhone = null;
-    mPhoneBattery = -1;
+    e.apply();
     Log.i(TAG, "Phone forgotten");
     updateAdvertising();
     changed();
@@ -810,6 +986,7 @@ public final class MotoLinkServer
         if (mPhoneListener != null)
           mPhoneListener.onPhoneFindStopped();
       }
+      mSeenSaved = 0;
       markSeen();
       changed();
     }
@@ -977,18 +1154,13 @@ public final class MotoLinkServer
         disconnect(peer);
         return;
       }
-      String old = pairedAddress();
-      if (old != null)
-      {
-        Peer oldPeer = mPeers.get(old);
-        if (oldPeer != null)
-          disconnect(oldPeer);
-      }
-      mPrefs.edit().putString(KEY_ADDRESS, key(device)).remove(KEY_ALIAS).apply();
+      dropPhoneInUse();
+      mPrefs.edit().putString(KEY_ADDRESS, key(device)).apply();
       Log.i(TAG, "Paired a new phone");
       closePairing();
     }
-    mPrefs.edit().putString(KEY_NAME, hello.name).putString(KEY_APP, hello.app).apply();
+    putPhone(key(device), "name", hello.name);
+    putPhone(key(device), "app", hello.app);
     boolean fresh = mPhone != peer;
     mPhone = peer;
     mPhoneVersion = hello.version;
@@ -1024,7 +1196,13 @@ public final class MotoLinkServer
 
   private void markSeen()
   {
-    mPrefs.edit().putLong(KEY_LAST_SEEN, System.currentTimeMillis()).apply();
+    // Every message marks the phone seen; a minute's precision is enough for "Last seen".
+    long now = System.currentTimeMillis();
+    String address = pairedAddress();
+    if (address == null || now - mSeenSaved < 60_000L)
+      return;
+    mSeenSaved = now;
+    putPhone(address, "seen", now);
   }
 
   private void changed()
