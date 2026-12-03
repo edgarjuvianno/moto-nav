@@ -28,6 +28,24 @@ public final class MotoPlaces
     }
   }
 
+  // The line under a place's name: its saved title, else the street it is on.
+  @NonNull
+  public static String where(@NonNull Place p)
+  {
+    if (!p.title.isEmpty() && !p.title.equalsIgnoreCase(p.nickname))
+      return p.title;
+    return spotName(p.lat, p.lon);
+  }
+
+  // The building address at a spot, else the nearest street.
+  @NonNull
+  public static String spotName(double lat, double lon)
+  {
+    String address = app.organicmaps.sdk.Framework.nativeGetAddress(lat, lon);
+    return address == null || address.isEmpty() ? app.organicmaps.sdk.Framework.nativeGetNearestStreet(lat, lon)
+                                                 : address;
+  }
+
   private static final String PREFS = "moto_places";
   private static final String KEY = "places";
   private static final double MIN_SCORE = 0.62;

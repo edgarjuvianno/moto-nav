@@ -316,6 +316,14 @@ public enum BookmarkManager {
     nativeShowBookmarkOnMap(bmkId);
   }
 
+  /// Replaces every bookmark in a category with the given pins, the selected one red and the rest pink,
+  /// and shows the category.
+  public void replaceCategoryPins(long catId, @NonNull String[] names, @NonNull double[] lats, @NonNull double[] lons,
+                                  int selected)
+  {
+    nativeReplaceCategoryPins(catId, names, lats, lons, selected);
+  }
+
   public void showBookmarkCategoryOnMap(long catId)
   {
     nativeShowBookmarkCategoryOnMap(catId);
@@ -631,6 +639,9 @@ public enum BookmarkManager {
   private static native boolean nativeHasTrack(long trackId);
 
   private static native void nativeDeleteBookmarksAndTracks(@NonNull long[] bookmarkIds, @NonNull long[] trackIds);
+
+  private static native void nativeReplaceCategoryPins(long catId, @NonNull String[] names, @NonNull double[] lats,
+                                                       @NonNull double[] lons, int selected);
 
   private static native void nativeMoveBookmarksAndTracks(@NonNull long[] bookmarkIds, @NonNull long[] trackIds,
                                                           long newCatId);

@@ -432,6 +432,10 @@ public final class MotoBar extends LinearLayout
                                           bar.dp(300), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START));
     mapCard.addView(bar.mMapMask, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                                                               ViewGroup.LayoutParams.MATCH_PARENT));
+    android.widget.FrameLayout.LayoutParams popupLp = new android.widget.FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP);
+    popupLp.topMargin = bar.dp(14);
+    mapCard.addView(bar.mPanels.mPopup, popupLp);
     android.widget.FrameLayout.LayoutParams endLp = new android.widget.FrameLayout.LayoutParams(
         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
     endLp.leftMargin = bar.dp(14);
@@ -487,6 +491,9 @@ public final class MotoBar extends LinearLayout
                                                                      ViewGroup.LayoutParams.MATCH_PARENT));
     row.addView(bar.mSide, new android.widget.FrameLayout.LayoutParams(bar.dp(300), ViewGroup.LayoutParams.MATCH_PARENT,
                                                                        Gravity.END));
+    bar.mPanels.mHeader.setPadding(bar.dp(12), bar.dp(10), bar.dp(12), bar.dp(10));
+    column.addView(bar.mPanels.mHeader,
+                   new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     column.addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
     column.addView(bar, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     content.addView(column, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1182,6 +1189,11 @@ public final class MotoBar extends LinearLayout
       @Override
       public void onPanelModeChanged()
       {
+        boolean screen = mPanels.isScreen();
+        setVisibility(screen ? GONE : VISIBLE);
+        mPanels.mHeader.setVisibility(screen ? VISIBLE : GONE);
+        if (mRoot != null)
+          mRoot.setPadding(0, 0, 0, screen ? dp(12) : 0);
         updateFocus();
       }
 
@@ -1192,9 +1204,9 @@ public final class MotoBar extends LinearLayout
       }
 
       @Override
-      public void saveCurrentLocation()
+      public void openMenu()
       {
-        MotoBar.this.saveCurrentLocation();
+        openDrawer();
       }
 
       @Override
@@ -1254,6 +1266,7 @@ public final class MotoBar extends LinearLayout
       setMargins(v, 0, hidden);
     // Centred over the part of the map that is actually visible, beside an open side panel.
     setMargins(mLoader, mFocus ? w + dp(12) : 0, mFocus ? 0 : hidden);
+    setMargins(mPanels.mPopup, w + dp(12), mFocus ? 0 : hidden);
     setMargins(mActivity.findViewById(R.id.navigation_frame), mFocus ? w + dp(12) : 0, mFocus ? 0 : hidden);
     // The map download popup is centred in a RelativeLayout, where margins don't move it: shift it instead.
     View downloader = mActivity.findViewById(R.id.onmap_downloader);
@@ -2215,18 +2228,6 @@ public final class MotoBar extends LinearLayout
   public static boolean handleBack()
   {
     return sBar != null && sBar.mPanels.back();
-  }
-
-  private void saveCurrentLocation()
-  {
-    android.location.Location loc = mLocation != null ? mLocation
-        : app.organicmaps.MwmApplication.from(mActivity).getLocationHelper().getSavedLocation();
-    if (loc == null)
-    {
-      toast("Waiting for GPS");
-      return;
-    }
-    askNickname("Save this location", "", loc.getLatitude(), loc.getLongitude());
   }
 
   private void askNickname(@NonNull String dialogTitle, @NonNull String placeTitle, double lat, double lon)

@@ -11,6 +11,8 @@ public final class MotoColors
   public final int card;
   public final int background;
   public final int surfaceHigh;
+  // A Back-style pill sitting directly on the screen colour, where surfaceHigh would vanish in light mode.
+  public final int pill;
   public final int text;
   public final int textDim;
   public final int accent;
@@ -25,6 +27,7 @@ public final class MotoColors
     card = dark ? 0xFF151A21 : 0xFFFFFFFF;
     background = dark ? 0xFF12161B : 0xFFEFF2F5;
     surfaceHigh = dark ? 0xFF1F252D : 0xFFDDE2E8;
+    pill = dark ? 0xFF1F252D : 0xFFC9D0DA;
     text = dark ? 0xFFFFFFFF : 0xFF000000;
     textDim = dark ? 0xFFB4BCC8 : 0xFF353B44;
     accent = dark ? 0xFFF01826 : 0xFFD8101C;
