@@ -31,6 +31,7 @@ import id.moto.link.protocol.Message;
 import id.moto.link.protocol.Messages;
 import id.moto.link.protocol.Protocol;
 import id.moto.link.protocol.ProtocolException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
@@ -45,6 +46,7 @@ public final class LinkService extends Service implements GattClient.Callback
   private static final String TAG = "MotoLink";
   static final String ACTION_RECONNECT = "id.moto.link.RECONNECT";
   private static final String EXTRA_REASON = "reason";
+  private static final String EXTRA_ADDRESS = "address";
   private static final String CHANNEL = "link";
   private static final int NOTIFICATION_ID = 1;
 
@@ -66,6 +68,10 @@ public final class LinkService extends Service implements GattClient.Callback
   /// elapsedRealtime when the current disconnected spell started, or 0 while connected.
   private long mDownSince;
   private int mAuthFailures;
+  /// A head unit that just showed up, tried before the others.
+  private String mWanted;
+  /// Turns through the head units that have not refused us, the most recently seen first.
+  private int mTurn;
   private boolean mHelloReceived;
 
   private int mBatteryLevel = -1;
@@ -133,9 +139,17 @@ public final class LinkService extends Service implements GattClient.Callback
   /// foreground-service start restrictions, but stay defensive.
   static void start(Context context, String reason)
   {
+    start(context, reason, null);
+  }
+
+  /// @param address a head unit known to be around, tried first even if it refused us before.
+  static void start(Context context, String reason, String address)
+  {
     if (!LinkState.get(context).isPaired() || !hasPermission(context))
       return;
     Intent intent = new Intent(context, LinkService.class).putExtra(EXTRA_REASON, reason);
+    if (address != null)
+      intent.putExtra(EXTRA_ADDRESS, address);
     try
     {
       context.startForegroundService(intent);
@@ -216,7 +230,22 @@ public final class LinkService extends Service implements GattClient.Callback
     }
     // A null intent means the system restarted us after killing the process.
     String reason = intent == null ? "restart" : intent.getStringExtra(EXTRA_REASON);
-    if (mState.status() == LinkState.Status.REPAIR_NEEDED && !"pairing".equals(reason))
+    String wanted = intent == null ? null : mState.find(intent.getStringExtra(EXTRA_ADDRESS));
+    if (wanted == null && ("presence".equals(reason) || "acl".equals(reason)))
+    {
+      // A head unit showed up but we can't tell which (associations made before the list have no id):
+      // with one head unit it's that one, otherwise give every head unit another go.
+      List<LinkState.HeadUnit> units = mState.units();
+      if (units.size() == 1)
+        wanted = units.get(0).address;
+      else
+        mState.clearRefused();
+    }
+    if (wanted != null)
+      mWanted = wanted;
+    if ("manual".equals(reason))
+      mState.clearRefused();
+    if (mState.status() == LinkState.Status.REPAIR_NEEDED && mWanted == null)
     {
       stopSelf();
       return START_NOT_STICKY;
@@ -252,6 +281,16 @@ public final class LinkService extends Service implements GattClient.Callback
   {
     if (mClient.isActive())
       return;
+    String target = pickTarget();
+    if (target == null)
+    {
+      mState.setStatus(LinkState.Status.REPAIR_NEEDED);
+      stopSelf();
+      return;
+    }
+    if (!target.equals(mState.address()))
+      mAuthFailures = 0;
+    mState.setCurrent(target);
     BluetoothDevice device = headUnit();
     if (device == null)
     {
@@ -262,8 +301,7 @@ public final class LinkService extends Service implements GattClient.Callback
     if (device.getBondState() != BluetoothDevice.BOND_BONDED)
     {
       Log.w(TAG, "Head unit is not bonded any more");
-      mState.setStatus(LinkState.Status.REPAIR_NEEDED);
-      stopSelf();
+      refused();
       return;
     }
     Log.i(TAG, "Connecting (" + reason + ")");
@@ -273,6 +311,36 @@ public final class LinkService extends Service implements GattClient.Callback
     mState.setStatus(LinkState.Status.CONNECTING);
     updateNotification();
     mClient.connect(device);
+  }
+
+  private String pickTarget()
+  {
+    String wanted = mWanted;
+    mWanted = null;
+    if (mState.unit(wanted) != null)
+      return wanted;
+    List<String> open = new ArrayList<>();
+    for (LinkState.HeadUnit u : mState.units())
+      if (!u.refused)
+        open.add(u.address);
+    return open.isEmpty() ? null : open.get(mTurn % open.size());
+  }
+
+  /// The current head unit refused us: skip it from now on and go on with the others, if any.
+  private void refused()
+  {
+    mAuthFailures = 0;
+    mState.setRefused(mState.address(), true);
+    ++mTurn;
+    if (mState.restingStatus() == LinkState.Status.REPAIR_NEEDED)
+    {
+      Log.w(TAG, "Every head unit refuses us, re-pair needed");
+      mState.setStatus(LinkState.Status.REPAIR_NEEDED);
+      stopSelf();
+      return;
+    }
+    mState.setStatus(LinkState.Status.CONNECTING);
+    scheduleAlarm(this, AUTH_RETRY_MS);
   }
 
   private BluetoothDevice headUnit()
@@ -382,6 +450,8 @@ public final class LinkService extends Service implements GattClient.Callback
     sLinked = null;
     mHandler.removeCallbacks(mPing);
     mHandler.removeCallbacks(mPongTimeout);
+    boolean wasLinked = mHelloReceived;
+    mHelloReceived = false;
     if (mState.status() == LinkState.Status.CONNECTED)
       mState.markSeen();
     long now = SystemClock.elapsedRealtime();
@@ -389,11 +459,13 @@ public final class LinkService extends Service implements GattClient.Callback
       mDownSince = now;
     if (authError && ++mAuthFailures >= 2)
     {
-      Log.w(TAG, "Head unit keeps refusing us, re-pair needed");
-      mState.setStatus(LinkState.Status.REPAIR_NEEDED);
-      stopSelf();
+      Log.w(TAG, "Head unit keeps refusing us");
+      refused();
       return;
     }
+    // Never reached this one: the next attempt goes to the next head unit.
+    if (!wasLinked && !authError)
+      ++mTurn;
     if (now - mDownSince > GIVE_UP_MS)
     {
       mState.setStatus(LinkState.Status.WAITING);

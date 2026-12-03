@@ -15,6 +15,8 @@
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
   <!-- Opening short map links someone shared. -->
   <uses-permission android:name="android.permission.INTERNET"/>
+  <!-- Installs its own updates from the GitHub releases. -->
+  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
   <!-- Approximate position for the weather forecast. -->
   <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
   <!-- Find phone: the "Found it" screen over the lock screen. -->
@@ -61,6 +63,10 @@
       android:exported="false"/>
 
     <activity
+      android:name=".HeadUnitsActivity"
+      android:exported="false"/>
+
+    <activity
       android:name=".FindActivity"
       android:exported="false"
       android:excludeFromRecents="true"
@@ -103,5 +109,8 @@
         <action android:name="android.bluetooth.device.action.ACL_CONNECTED"/>
       </intent-filter>
     </receiver>
+    <receiver
+      android:name=".LinkUpdater$StatusReceiver"
+      android:exported="false"/>
   </application>
 </manifest>

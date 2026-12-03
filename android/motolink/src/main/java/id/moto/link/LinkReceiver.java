@@ -24,9 +24,9 @@ public final class LinkReceiver extends BroadcastReceiver
     case FindPhone.ACTION_FOUND: FindPhone.stop(true); break;
     case BluetoothDevice.ACTION_ACL_CONNECTED:
       BluetoothDevice device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
-      String address = LinkState.get(context).address();
-      if (device != null && device.getAddress().equalsIgnoreCase(address))
-        LinkService.start(context, "acl");
+      String address = device == null ? null : LinkState.get(context).find(device.getAddress());
+      if (address != null)
+        LinkService.start(context, "acl", address);
       break;
     default: break;
     }

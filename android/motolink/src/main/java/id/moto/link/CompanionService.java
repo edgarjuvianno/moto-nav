@@ -13,17 +13,29 @@ public final class CompanionService extends CompanionDeviceService
 {
   private static final String TAG = "MotoLink";
 
-  private void appeared(String how)
+  private void appeared(String how, String address)
   {
     Log.i(TAG, "RYDNEX appeared (" + how + ")");
-    LinkService.start(this, "presence");
+    LinkService.start(this, "presence", address);
+  }
+
+  private String byAssociation(int id)
+  {
+    LinkState state = LinkState.get(this);
+    String address = state.findByAssociation(id);
+    if (address != null || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU)
+      return address;
+    for (AssociationInfo a : getSystemService(android.companion.CompanionDeviceManager.class).getMyAssociations())
+      if (a.getId() == id && a.getDeviceMacAddress() != null)
+        return state.find(a.getDeviceMacAddress().toString());
+    return null;
   }
 
   @Override
   @SuppressWarnings("deprecation")
   public void onDeviceAppeared(String address)
   {
-    appeared("legacy");
+    appeared("legacy", address);
   }
 
   @Override
@@ -34,7 +46,7 @@ public final class CompanionService extends CompanionDeviceService
   @SuppressWarnings("deprecation")
   public void onDeviceAppeared(AssociationInfo info)
   {
-    appeared("association");
+    appeared("association", byAssociation(info.getId()));
   }
 
   @Override
@@ -47,6 +59,6 @@ public final class CompanionService extends CompanionDeviceService
   {
     int e = event.getEvent();
     if (e == DevicePresenceEvent.EVENT_BLE_APPEARED || e == DevicePresenceEvent.EVENT_BT_CONNECTED)
-      appeared("event " + e);
+      appeared("event " + e, byAssociation(event.getAssociationId()));
   }
 }
