@@ -90,6 +90,7 @@ final class MotoPanels implements SearchListener
   private MapObject mPlace;
   private boolean mPickStop;
   private boolean mPickStart;
+  private boolean mSavedTrips;
   // A saved ride shown from its stored line; it stops being a preview once anything builds a route.
   @Nullable
   private MotoTripPlans.Plan mPreview;
@@ -152,10 +153,22 @@ final class MotoPanels implements SearchListener
     setQuery("", false);
   }
 
-  void openSaved()
+  // The menu opens trips and bookmarks separately, so the saved panel shows one kind at a time.
+  void openSaved(boolean trips)
   {
+    mSavedTrips = trips;
     mExplicit = Mode.SAVED;
     sync();
+  }
+
+  void startPlanNamed(@NonNull String name)
+  {
+    for (MotoTripPlans.Plan plan : MotoTripPlans.load(mActivity))
+      if (plan.name.equals(name))
+      {
+        startPlan(plan);
+        return;
+      }
   }
 
   void setPlace(@Nullable MapObject place)
@@ -616,40 +629,36 @@ final class MotoPanels implements SearchListener
   private View buildSaved()
   {
     LinearLayout col = column();
-    List<MotoPlaces.Place> places = MotoPlaces.load(mActivity);
-    List<MotoTripPlans.Plan> plans = MotoTripPlans.load(mActivity);
-    boolean empty = places.isEmpty() && plans.isEmpty();
-    col.addView(header(empty ? "Nothing saved yet" : "Saved", null, this::closeExplicit));
+    List<MotoPlaces.Place> places = mSavedTrips ? java.util.Collections.emptyList() : MotoPlaces.load(mActivity);
+    List<MotoTripPlans.Plan> plans = mSavedTrips ? MotoTripPlans.load(mActivity) : java.util.Collections.emptyList();
+    String title = mSavedTrips ? (plans.isEmpty() ? "No saved trips yet" : "Trip planner")
+                               : (places.isEmpty() ? "No bookmarks yet" : "Bookmarks");
+    col.addView(header(title, null, this::closeExplicit));
     ScrollView scroll = new ScrollView(mActivity);
     LinearLayout list = new LinearLayout(mActivity);
     list.setOrientation(LinearLayout.VERTICAL);
     Location loc = MwmApplication.from(mActivity).getLocationHelper().getSavedLocation();
-    if (!plans.isEmpty())
+    for (MotoTripPlans.Plan plan : plans)
     {
-      list.addView(sectionLabel("Trips"));
-      for (MotoTripPlans.Plan plan : plans)
-      {
-        MotoTripPlans.Waypoint dest = plan.destination();
-        int stops = plan.stopCount();
-        String sub = (stops == 0 ? "" : stops + (stops == 1 ? " stop · " : " stops · ")) + "to " + dest.title;
-        View r = row(plan.name, sub, distanceTo(loc, dest.lat, dest.lon), () -> {
-          closeExplicit();
-          startPlan(plan);
-        });
-        r.setOnLongClickListener(v -> {
-          new android.app.AlertDialog.Builder(mActivity)
-              .setMessage("Delete trip \"" + plan.name + "\"?")
-              .setPositiveButton("Delete", (d, w) -> {
-                MotoTripPlans.delete(mActivity, plan.name);
-                render();
-              })
-              .setNegativeButton("Cancel", null)
-              .show();
-          return true;
-        });
-        list.addView(r, rowParams());
-      }
-      list.addView(sectionLabel("Places"));
+      MotoTripPlans.Waypoint dest = plan.destination();
+      int stops = plan.stopCount();
+      String sub = (stops == 0 ? "" : stops + (stops == 1 ? " stop · " : " stops · ")) + "to " + dest.title;
+      View r = row(plan.name, sub, distanceTo(loc, dest.lat, dest.lon), () -> {
+        closeExplicit();
+        startPlan(plan);
+      });
+      r.setOnLongClickListener(v -> {
+        new android.app.AlertDialog.Builder(mActivity)
+            .setMessage("Delete trip \"" + plan.name + "\"?")
+            .setPositiveButton("Delete", (d, w) -> {
+              MotoTripPlans.delete(mActivity, plan.name);
+              render();
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
+        return true;
+      });
+      list.addView(r, rowParams());
     }
     for (MotoPlaces.Place p : places)
     {
@@ -659,10 +668,11 @@ final class MotoPanels implements SearchListener
         mHost.navigateToSaved(p);
       }), rowParams());
     }
-    list.addView(row("+  Save my current location", "", "", () -> {
-      closeExplicit();
-      mHost.saveCurrentLocation();
-    }), rowParams());
+    if (!mSavedTrips)
+      list.addView(row("+  Save my current location", "", "", () -> {
+        closeExplicit();
+        mHost.saveCurrentLocation();
+      }), rowParams());
     scroll.addView(list, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                                     ViewGroup.LayoutParams.WRAP_CONTENT));
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);

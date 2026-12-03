@@ -1,39 +1,66 @@
 package app.organicmaps.moto;
 
 import android.content.Intent;
+import android.graphics.Typeface;
+import android.location.Location;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.GridLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
-import androidx.recyclerview.widget.GridLayoutManager;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.PagerSnapHelper;
 import androidx.recyclerview.widget.RecyclerView;
+import app.organicmaps.MwmApplication;
+import app.organicmaps.R;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.Executors;
 
+// The menu: RYDNEX widgets and app icons share one 8 x 3 grid, extra apps go to the next pages.
 public final class MotoAppsActivity extends AppCompatActivity
 {
   public static final String EXTRA_PICK_SLOT = "moto_pick_slot";
+  private static final int COLUMNS = 8;
+  private static final int ROWS = 3;
+  private static final int PAGE_SLOTS = COLUMNS * ROWS;
+  // Trip planner and Bookmarks take 2 x 2 each, Trips and Settings 2 x 1: 12 slots in all.
+  private static final int WIDGET_SLOTS = 12;
+
   private int mPickSlot = -1;
   private final List<MotoApps.Entry> mApps = new ArrayList<>();
   private MotoColors mColors;
-  private RecyclerView.Adapter<Holder> mAdapter;
+  private RecyclerView.Adapter<RecyclerView.ViewHolder> mAdapter;
+  private LinearLayout mDots;
+  private int mPage;
+  @Nullable
+  private String mWeekKm;
+  @Nullable
+  private String mWeekSub;
 
   private int dp(int value)
   {
     return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
+  }
+
+  private boolean picking()
+  {
+    return mPickSlot >= 0;
   }
 
   @Override
@@ -46,79 +73,67 @@ public final class MotoAppsActivity extends AppCompatActivity
 
     LinearLayout root = new LinearLayout(this);
     root.setOrientation(LinearLayout.VERTICAL);
-    root.setBackgroundColor(mColors.background);
+    root.setBackgroundColor(mColors.screen);
 
     LinearLayout header = new LinearLayout(this);
     header.setOrientation(LinearLayout.HORIZONTAL);
     header.setGravity(Gravity.CENTER_VERTICAL);
-    header.setPadding(dp(12), dp(10), dp(12), dp(10));
+    header.setPadding(dp(12), dp(10), dp(12), dp(8));
     header.addView(button("Back", v -> finish()));
-    if (mPickSlot >= 0)
-    {
-      header.addView(title("Choose a shortcut"));
+    header.addView(title(picking() ? "Choose a shortcut" : "Menu"));
+    if (picking())
       header.addView(button("Bluetooth", v -> pick(MotoApps.BLUETOOTH)));
-    }
-    else
-    {
-      header.addView(button("Trips", v -> startActivity(new Intent(this, MotoTripsActivity.class))));
-      header.addView(button("Find phone", v -> {
-        if (!MotoLinkServer.get(this).setFindPhone(true))
-          android.widget.Toast.makeText(this, "Connect your phone with RYDNEX LINK first", android.widget.Toast.LENGTH_SHORT)
-              .show();
-        else
-          finish();
-      }));
-      header.addView(button("Settings", v -> startActivity(new Intent(this, MotoSettingsActivity.class))));
-    }
-    android.widget.HorizontalScrollView headerScroll = new android.widget.HorizontalScrollView(this);
-    headerScroll.setHorizontalScrollBarEnabled(false);
-    headerScroll.addView(header);
-    root.addView(headerScroll);
+    root.addView(header);
 
-    RecyclerView list = new RecyclerView(this);
-    int span = Math.max(3, Math.round(getResources().getDisplayMetrics().widthPixels / (float) dp(116)));
-    list.setLayoutManager(new GridLayoutManager(this, span));
-    list.setPadding(dp(8), 0, dp(8), dp(8));
-    list.setClipToPadding(false);
+    RecyclerView pages = new RecyclerView(this);
+    pages.setLayoutManager(new LinearLayoutManager(this, LinearLayoutManager.HORIZONTAL, false));
+    new PagerSnapHelper().attachToRecyclerView(pages);
     mAdapter = new RecyclerView.Adapter<>() {
       @NonNull
       @Override
-      public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType)
+      public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType)
       {
-        return new Holder(cell());
+        GridLayout grid = new GridLayout(MotoAppsActivity.this);
+        grid.setColumnCount(COLUMNS);
+        grid.setRowCount(ROWS);
+        grid.setPadding(dp(6), 0, dp(6), 0);
+        grid.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                           ViewGroup.LayoutParams.MATCH_PARENT));
+        return new RecyclerView.ViewHolder(grid) {};
       }
 
       @Override
-      public void onBindViewHolder(@NonNull Holder holder, int position)
+      public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position)
       {
-        MotoApps.Entry e = mApps.get(position);
-        holder.icon.setImageDrawable(e.icon);
-        holder.label.setText(e.label);
-        holder.itemView.setOnClickListener(v -> {
-          if (mPickSlot >= 0)
-          {
-            pick(e.packageName);
-            return;
-          }
-          MotoApps.launch(MotoAppsActivity.this, e.component);
-          finish();
-        });
-        holder.itemView.setOnLongClickListener(v -> {
-          if (mPickSlot >= 0)
-            return false;
-          showAppMenu(v, e);
-          return true;
-        });
+        fillPage((GridLayout) holder.itemView, position);
       }
 
       @Override
       public int getItemCount()
       {
-        return mApps.size();
+        return pageCount();
       }
     };
-    list.setAdapter(mAdapter);
-    root.addView(list, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+    pages.setAdapter(mAdapter);
+    pages.addOnScrollListener(new RecyclerView.OnScrollListener() {
+      @Override
+      public void onScrollStateChanged(@NonNull RecyclerView rv, int state)
+      {
+        if (state != RecyclerView.SCROLL_STATE_IDLE)
+          return;
+        int page = ((LinearLayoutManager) rv.getLayoutManager()).findFirstCompletelyVisibleItemPosition();
+        if (page >= 0 && page != mPage)
+        {
+          mPage = page;
+          renderDots();
+        }
+      }
+    });
+    root.addView(pages, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+    mDots = new LinearLayout(this);
+    mDots.setGravity(Gravity.CENTER);
+    root.addView(mDots, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(22)));
 
     ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
       Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -129,12 +144,328 @@ public final class MotoAppsActivity extends AppCompatActivity
 
     Executors.newSingleThreadExecutor().execute(() -> {
       List<MotoApps.Entry> loaded = MotoApps.load(getApplicationContext());
+      String[] week = picking() ? null : weekSummary();
       runOnUiThread(() -> {
         mApps.clear();
         mApps.addAll(loaded);
+        if (week != null)
+        {
+          mWeekKm = week[0];
+          mWeekSub = week[1];
+        }
         mAdapter.notifyDataSetChanged();
+        renderDots();
       });
     });
+  }
+
+  private int firstPageApps()
+  {
+    return picking() ? PAGE_SLOTS : PAGE_SLOTS - WIDGET_SLOTS;
+  }
+
+  private int pageCount()
+  {
+    int rest = Math.max(0, mApps.size() - firstPageApps());
+    return 1 + (rest + PAGE_SLOTS - 1) / PAGE_SLOTS;
+  }
+
+  private void fillPage(@NonNull GridLayout grid, int page)
+  {
+    grid.removeAllViews();
+    int from = page == 0 ? 0 : firstPageApps() + (page - 1) * PAGE_SLOTS;
+    int count = page == 0 ? firstPageApps() : PAGE_SLOTS;
+    if (page == 0 && !picking())
+    {
+      grid.addView(tripPlannerWidget(), cellParams(0, 0, 2, 2));
+      grid.addView(bookmarksWidget(), cellParams(0, 2, 2, 2));
+      grid.addView(tripsWidget(), cellParams(0, 4, 1, 2));
+      grid.addView(settingsWidget(), cellParams(1, 4, 1, 2));
+    }
+    // App slots in reading order, skipping the cells the widgets cover.
+    int slot = 0;
+    for (int i = 0; i < count; ++i)
+    {
+      int row;
+      int col;
+      do
+      {
+        row = slot / COLUMNS;
+        col = slot % COLUMNS;
+        ++slot;
+      }
+      while (page == 0 && !picking() && row < 2 && col < 6);
+      int index = from + i;
+      View cell = index < mApps.size() ? appCell(mApps.get(index)) : new View(this);
+      grid.addView(cell, cellParams(row, col, 1, 1));
+    }
+  }
+
+  @NonNull
+  private GridLayout.LayoutParams cellParams(int row, int col, int rowSpan, int colSpan)
+  {
+    GridLayout.LayoutParams lp =
+        new GridLayout.LayoutParams(GridLayout.spec(row, rowSpan, 1f), GridLayout.spec(col, colSpan, 1f));
+    lp.width = 0;
+    lp.height = 0;
+    lp.setMargins(dp(5), dp(5), dp(5), dp(5));
+    return lp;
+  }
+
+  @NonNull
+  private View appCell(@NonNull MotoApps.Entry e)
+  {
+    LinearLayout cell = new LinearLayout(this);
+    cell.setOrientation(LinearLayout.VERTICAL);
+    cell.setGravity(Gravity.CENTER);
+    ImageView icon = new ImageView(this);
+    icon.setImageDrawable(e.icon);
+    cell.addView(icon, new LinearLayout.LayoutParams(dp(56), dp(56)));
+    TextView label = text(e.label, 13, mColors.text, false);
+    label.setGravity(Gravity.CENTER);
+    label.setSingleLine(true);
+    label.setPadding(0, dp(5), 0, 0);
+    cell.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                      ViewGroup.LayoutParams.WRAP_CONTENT));
+    cell.setOnClickListener(v -> {
+      if (picking())
+      {
+        pick(e.packageName);
+        return;
+      }
+      MotoApps.launch(this, e.component);
+      finish();
+    });
+    cell.setOnLongClickListener(v -> {
+      if (picking())
+        return false;
+      showAppMenu(v, e);
+      return true;
+    });
+    return cell;
+  }
+
+  @NonNull
+  private LinearLayout widget(@DrawableRes int icon, @NonNull String title, @NonNull Runnable open)
+  {
+    LinearLayout w = new LinearLayout(this);
+    w.setOrientation(LinearLayout.VERTICAL);
+    w.setPadding(dp(14), dp(12), dp(14), dp(12));
+    w.setBackground(MotoColors.rounded(mColors.card, dp(18)));
+    w.setOnClickListener(v -> open.run());
+
+    LinearLayout head = new LinearLayout(this);
+    head.setGravity(Gravity.CENTER_VERTICAL);
+    ImageView ic = new ImageView(this);
+    ic.setImageResource(icon);
+    ic.setColorFilter(mColors.onAccent);
+    ic.setPadding(dp(6), dp(6), dp(6), dp(6));
+    ic.setBackground(MotoColors.rounded(mColors.accent, dp(9)));
+    head.addView(ic, new LinearLayout.LayoutParams(dp(32), dp(32)));
+    TextView t = text(title, 17, mColors.text, true);
+    t.setPadding(dp(10), 0, 0, 0);
+    head.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    head.addView(text("›", 24, mColors.textDim, false));
+    w.addView(head);
+    return w;
+  }
+
+  @NonNull
+  private View spacer()
+  {
+    View v = new View(this);
+    v.setLayoutParams(new LinearLayout.LayoutParams(1, 0, 1f));
+    return v;
+  }
+
+  // The highlighted item at the bottom of the 2 x 2 widgets, with one red action button.
+  @NonNull
+  private View feature(@NonNull String name, @NonNull String sub, @Nullable String action, @Nullable Runnable run)
+  {
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setPadding(dp(12), dp(10), dp(12), dp(10));
+    box.setBackground(MotoColors.rounded(mColors.background, dp(14)));
+    box.addView(text(name, 19, mColors.text, true));
+    box.addView(text(sub, 14, mColors.textDim, false));
+    if (action != null && run != null)
+    {
+      TextView b = text(action, 15, mColors.onAccent, true);
+      b.setGravity(Gravity.CENTER);
+      b.setBackground(MotoColors.rounded(mColors.accent, dp(12)));
+      b.setOnClickListener(v -> run.run());
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+      lp.topMargin = dp(8);
+      box.addView(b, lp);
+    }
+    return box;
+  }
+
+  private void backToMap(@NonNull String action, @Nullable String arg)
+  {
+    MotoBar.postMenuAction(action, arg);
+    finish();
+  }
+
+  @NonNull
+  private View tripPlannerWidget()
+  {
+    LinearLayout w = widget(R.drawable.ic_moto_route, "Trip planner", () -> backToMap(MotoBar.MENU_TRIPS, null));
+    List<MotoTripPlans.Plan> plans = MotoTripPlans.load(this);
+    w.addView(text(plans.isEmpty() ? "No saved trips" : count(plans.size(), "saved trip"), 14, mColors.textDim, false));
+    w.addView(spacer());
+    if (plans.isEmpty())
+      w.addView(feature("Plan a ride", "Search a destination, then tap Save trip", null, null));
+    else
+    {
+      // Saving puts a trip first, so the first one is the trip worked on last.
+      MotoTripPlans.Plan next = plans.get(0);
+      StringBuilder sub = new StringBuilder();
+      if (next.route != null)
+        sub.append(km(next.route.meters)).append(" · ");
+      if (next.stopCount() > 0)
+        sub.append(count(next.stopCount(), "stop")).append(" · ");
+      sub.append("to ").append(next.destination().title);
+      w.addView(feature(next.name, sub.toString(), "Start trip", () -> backToMap(MotoBar.MENU_START_TRIP, next.name)));
+    }
+    return w;
+  }
+
+  @NonNull
+  private View bookmarksWidget()
+  {
+    LinearLayout w = widget(R.drawable.ic_moto_star, "Bookmarks", () -> backToMap(MotoBar.MENU_PLACES, null));
+    List<MotoPlaces.Place> places = MotoPlaces.load(this);
+    w.addView(text(places.isEmpty() ? "No places" : count(places.size(), "place"), 14, mColors.textDim, false));
+    w.addView(spacer());
+    if (places.isEmpty())
+    {
+      w.addView(feature("Save a place", "Tap a place on the map, then Save", null, null));
+      return w;
+    }
+    Location loc = MwmApplication.from(this).getLocationHelper().getSavedLocation();
+    MotoPlaces.Place nearest = places.get(0);
+    float best = Float.MAX_VALUE;
+    if (loc != null)
+    {
+      float[] out = new float[1];
+      for (MotoPlaces.Place p : places)
+      {
+        Location.distanceBetween(loc.getLatitude(), loc.getLongitude(), p.lat, p.lon, out);
+        if (out[0] < best)
+        {
+          best = out[0];
+          nearest = p;
+        }
+      }
+    }
+    MotoPlaces.Place target = nearest;
+    String sub = loc == null ? target.title : "Nearest · " + distance(best)
+                                                  + (target.title.isEmpty() || target.title.equalsIgnoreCase(target.nickname)
+                                                         ? ""
+                                                         : " · " + target.title);
+    w.addView(feature(target.nickname, sub, "Navigate", () -> backToMap(MotoBar.MENU_NAVIGATE, target.nickname)));
+    return w;
+  }
+
+  @NonNull
+  private View tripsWidget()
+  {
+    LinearLayout w = widget(R.drawable.ic_moto_chart, "Trips",
+                            () -> startActivity(new Intent(this, MotoTripsActivity.class)));
+    w.addView(spacer());
+    LinearLayout line = new LinearLayout(this);
+    line.setGravity(Gravity.BOTTOM);
+    line.addView(text(mWeekKm == null ? "–" : mWeekKm, 26, mColors.text, true));
+    TextView label = text("this week", 14, mColors.textDim, false);
+    label.setPadding(dp(8), 0, 0, dp(3));
+    line.addView(label);
+    w.addView(line);
+    if (mWeekSub != null)
+      w.addView(text(mWeekSub, 14, mColors.textDim, false));
+    return w;
+  }
+
+  @NonNull
+  private View settingsWidget()
+  {
+    LinearLayout w = widget(R.drawable.ic_moto_settings, "Settings",
+                            () -> startActivity(new Intent(this, MotoSettingsActivity.class)));
+    w.addView(spacer());
+    w.addView(text("Phone link, voice, theme and more", 14, mColors.textDim, false));
+    return w;
+  }
+
+  // Off the UI thread: reads the trip log.
+  @NonNull
+  private String[] weekSummary()
+  {
+    Calendar c = Calendar.getInstance();
+    c.setFirstDayOfWeek(Calendar.MONDAY);
+    c.set(Calendar.DAY_OF_WEEK, Calendar.MONDAY);
+    c.set(Calendar.HOUR_OF_DAY, 0);
+    c.set(Calendar.MINUTE, 0);
+    c.set(Calendar.SECOND, 0);
+    c.set(Calendar.MILLISECOND, 0);
+    if (c.getTimeInMillis() > System.currentTimeMillis())
+      c.add(Calendar.WEEK_OF_YEAR, -1);
+    long from = c.getTimeInMillis();
+    double meters = 0;
+    long movingMs = 0;
+    int rides = 0;
+    for (MotoTrips.Trip t : MotoTrips.get(getApplicationContext()).load())
+      if (t.start >= from)
+      {
+        meters += t.meters;
+        movingMs += t.movingMs;
+        ++rides;
+      }
+    long minutes = movingMs / 60000;
+    String time = minutes >= 60 ? (minutes / 60) + " h " + (minutes % 60) + " min" : minutes + " min";
+    return new String[] {km(meters), count(rides, "ride") + " · " + time};
+  }
+
+  @NonNull
+  private static String count(int n, @NonNull String noun)
+  {
+    return n + " " + noun + (n == 1 ? "" : "s");
+  }
+
+  @NonNull
+  private static String km(double meters)
+  {
+    return meters < 10000 ? String.format(Locale.US, "%.1f km", meters / 1000) : Math.round(meters / 1000) + " km";
+  }
+
+  @NonNull
+  private static String distance(float m)
+  {
+    return m < 1000 ? Math.round(m / 10f) * 10 + " m" : km(m);
+  }
+
+  private void renderDots()
+  {
+    mDots.removeAllViews();
+    int pages = pageCount();
+    if (pages < 2)
+      return;
+    for (int i = 0; i < pages; ++i)
+    {
+      View d = new View(this);
+      d.setBackground(MotoColors.oval(i == mPage ? mColors.accent : mColors.textDim));
+      d.setAlpha(i == mPage ? 1f : 0.4f);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(8), dp(8));
+      lp.setMargins(dp(4), 0, dp(4), 0);
+      mDots.addView(d, lp);
+    }
+  }
+
+  @Override
+  protected void onRestart()
+  {
+    super.onRestart();
+    // Back from Trips or Settings: plans and places may have changed.
+    mAdapter.notifyItemChanged(0);
   }
 
   private void pick(@NonNull String item)
@@ -164,13 +495,24 @@ public final class MotoAppsActivity extends AppCompatActivity
   }
 
   @NonNull
-  private TextView title(@NonNull String text)
+  private TextView text(@NonNull CharSequence s, int sp, int color, boolean bold)
   {
     TextView t = new TextView(this);
-    t.setText(text);
-    t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-    t.setTextColor(mColors.text);
-    t.setPadding(dp(8), 0, dp(16), 0);
+    t.setText(s);
+    t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+    t.setTextColor(color);
+    t.setMaxLines(2);
+    t.setEllipsize(TextUtils.TruncateAt.END);
+    if (bold)
+      t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    return t;
+  }
+
+  @NonNull
+  private TextView title(@NonNull String s)
+  {
+    TextView t = text(s, 20, mColors.text, true);
+    t.setPadding(dp(6), 0, dp(16), 0);
     return t;
   }
 
@@ -187,10 +529,7 @@ public final class MotoAppsActivity extends AppCompatActivity
   @NonNull
   private TextView button(@NonNull String label, @NonNull View.OnClickListener onClick)
   {
-    TextView t = new TextView(this);
-    t.setText(label);
-    t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-    t.setTextColor(mColors.text);
+    TextView t = text(label, 15, mColors.text, false);
     t.setGravity(Gravity.CENTER);
     t.setPadding(dp(16), 0, dp(16), 0);
     t.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(16)));
@@ -199,46 +538,5 @@ public final class MotoAppsActivity extends AppCompatActivity
     lp.rightMargin = dp(10);
     t.setLayoutParams(lp);
     return t;
-  }
-
-  @NonNull
-  private View cell()
-  {
-    LinearLayout cell = new LinearLayout(this);
-    cell.setOrientation(LinearLayout.VERTICAL);
-    cell.setGravity(Gravity.CENTER_HORIZONTAL);
-    cell.setPadding(dp(6), dp(10), dp(6), dp(10));
-    cell.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(16)));
-    RecyclerView.LayoutParams lp = new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                                                                 ViewGroup.LayoutParams.WRAP_CONTENT);
-    lp.setMargins(dp(4), dp(4), dp(4), dp(4));
-    cell.setLayoutParams(lp);
-    ImageView icon = new ImageView(this);
-    icon.setId(android.R.id.icon);
-    cell.addView(icon, new LinearLayout.LayoutParams(dp(56), dp(56)));
-    TextView label = new TextView(this);
-    label.setId(android.R.id.text1);
-    label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-    label.setTextColor(mColors.text);
-    label.setGravity(Gravity.CENTER);
-    label.setMaxLines(2);
-    label.setEllipsize(TextUtils.TruncateAt.END);
-    label.setPadding(0, dp(6), 0, 0);
-    cell.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                                                      ViewGroup.LayoutParams.WRAP_CONTENT));
-    return cell;
-  }
-
-  static final class Holder extends RecyclerView.ViewHolder
-  {
-    final ImageView icon;
-    final TextView label;
-
-    Holder(@NonNull View itemView)
-    {
-      super(itemView);
-      icon = itemView.findViewById(android.R.id.icon);
-      label = itemView.findViewById(android.R.id.text1);
-    }
   }
 }

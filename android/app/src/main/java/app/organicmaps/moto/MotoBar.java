@@ -210,7 +210,6 @@ public final class MotoBar extends LinearLayout
         .withEndAction(() -> mBanner.setVisibility(GONE)).start();
   }
   private final ImageView mFuel;
-  private final ImageView mStar;
   private final TextView mSaveDest;
   private final LinearLayout mNavBox;
   private final ImageView mTurnIcon;
@@ -534,11 +533,14 @@ public final class MotoBar extends LinearLayout
     bar.attachSearchBox(activity.findViewById(R.id.map_container));
   }
 
+  // The search box also takes the slot of the removed star button; saved places now live in the menu.
+  private static final int SEARCH_WIDTH_DP = 380 + 54 + 10;
+
   private void attachSearchBox(@Nullable ViewGroup mapContainer)
   {
     if (!(mapContainer instanceof RelativeLayout))
       return;
-    RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(dp(380), dp(54));
+    RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(dp(SEARCH_WIDTH_DP), dp(54));
     lp.addRule(RelativeLayout.ALIGN_PARENT_TOP);
     lp.addRule(RelativeLayout.ALIGN_PARENT_START);
     lp.leftMargin = dp(12);
@@ -547,26 +549,17 @@ public final class MotoBar extends LinearLayout
     RelativeLayout.LayoutParams fuelLp = new RelativeLayout.LayoutParams(dp(54), dp(54));
     fuelLp.addRule(RelativeLayout.ALIGN_PARENT_TOP);
     fuelLp.addRule(RelativeLayout.ALIGN_PARENT_START);
-    fuelLp.leftMargin = dp(12 + 380 + 10);
+    fuelLp.leftMargin = dp(12 + SEARCH_WIDTH_DP + 10);
     fuelLp.topMargin = dp(12);
     mapContainer.addView(mFuel, fuelLp);
-    RelativeLayout.LayoutParams starLp = new RelativeLayout.LayoutParams(dp(54), dp(54));
-    starLp.addRule(RelativeLayout.ALIGN_PARENT_TOP);
-    starLp.addRule(RelativeLayout.ALIGN_PARENT_START);
-    starLp.leftMargin = dp(12 + 380 + 10 + 54 + 10);
-    starLp.topMargin = dp(12);
-    mapContainer.addView(mStar, starLp);
     ViewCompat.setOnApplyWindowInsetsListener(mSearchBox, (v, insets) -> {
       Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
       lp.topMargin = bars.top + dp(12);
       lp.leftMargin = bars.left + dp(12);
       v.setLayoutParams(lp);
       fuelLp.topMargin = bars.top + dp(12);
-      fuelLp.leftMargin = bars.left + dp(12 + 380 + 10);
+      fuelLp.leftMargin = bars.left + dp(12 + SEARCH_WIDTH_DP + 10);
       mFuel.setLayoutParams(fuelLp);
-      starLp.topMargin = bars.top + dp(12);
-      starLp.leftMargin = bars.left + dp(12 + 380 + 10 + 54 + 10);
-      mStar.setLayoutParams(starLp);
       return insets;
     });
   }
@@ -1007,12 +1000,6 @@ public final class MotoBar extends LinearLayout
     mFuel.setElevation(dp(6));
     mFuel.setContentDescription("Nearest gas station");
     mFuel.setOnClickListener(v -> searchFuel());
-    mStar = new ImageView(activity);
-    mStar.setImageResource(R.drawable.ic_moto_star);
-    mStar.setPadding(dp(14), dp(14), dp(14), dp(14));
-    mStar.setElevation(dp(6));
-    mStar.setContentDescription("Saved places");
-    mStar.setOnClickListener(v -> showPlaces());
     mSaveDest = new TextView(activity);
     mSaveDest.setText("+ Add stop");
     mSaveDest.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
@@ -1021,10 +1008,6 @@ public final class MotoBar extends LinearLayout
     mSaveDest.setTextColor(0xFFFFFFFF);
     mSaveDest.setVisibility(GONE);
     mSaveDest.setOnClickListener(v -> mPanels.openAddStop());
-    mIdleBox.setOnClickListener(v -> runUnlocked(
-        () -> mActivity.startActivity(new Intent(mActivity, MotoTripsActivity.class))));
-    mWxBox.setOnClickListener(v -> runUnlocked(
-        () -> mActivity.startActivity(new Intent(mActivity, MotoTripsActivity.class))));
     mNavBox.addView(bottomRow, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     mNavBox.setVisibility(GONE);
     mNavBox.setGravity(Gravity.CENTER_VERTICAL);
@@ -1352,7 +1335,6 @@ public final class MotoBar extends LinearLayout
     boolean bar = !want && !rc.isNavigating();
     mSearchBox.setVisibility(bar ? VISIBLE : GONE);
     mFuel.setVisibility(bar ? VISIBLE : GONE);
-    mStar.setVisibility(bar ? VISIBLE : GONE);
     if (mStageAnim != null)
       mStageAnim.cancel();
     mSide.setVisibility(VISIBLE);
@@ -1498,8 +1480,6 @@ public final class MotoBar extends LinearLayout
     mFuel.setBackground(MotoColors.oval(c.background));
     styleBanner();
     mFuel.setColorFilter(c.accent);
-    mStar.setBackground(MotoColors.oval(c.background));
-    mStar.setColorFilter(0xFFFFB300);
     mSaveDest.setBackground(MotoColors.rounded(0xE6202124, dp(19)));
     updatePending();
     updateBattery();
@@ -1628,7 +1608,6 @@ public final class MotoBar extends LinearLayout
     app.organicmaps.sdk.routing.RoutingInfo info = navigating ? rc.getCachedRoutingInfo() : null;
     mSearchBox.setVisibility(navigating || mFocus ? GONE : VISIBLE);
     mFuel.setVisibility(navigating || mFocus ? GONE : VISIBLE);
-    mStar.setVisibility(navigating || mFocus ? GONE : VISIBLE);
     mSaveDest.setVisibility(navigating ? VISIBLE : GONE);
     mNavBox.setVisibility(navigating ? VISIBLE : GONE);
     mEndNav.setVisibility(navigating ? VISIBLE : GONE);
@@ -1941,6 +1920,8 @@ public final class MotoBar extends LinearLayout
       mHandler.postDelayed(() -> runUnlocked(this::startVoice), 400L);
     if (!MotoApps.dock(mActivity).equals(mDockItems))
       buildDock();
+    if (sMenuAction != null)
+      mHandler.post(this::runMenuAction);
     if (!sSetupReminded)
     {
       sSetupReminded = true;
@@ -2188,9 +2169,47 @@ public final class MotoBar extends LinearLayout
         p.lat, p.lon));
   }
 
-  private void showPlaces()
+  // Set by the menu, run once the map is back in front.
+  @Nullable
+  private static String sMenuAction;
+  @Nullable
+  private static String sMenuArg;
+
+  static final String MENU_TRIPS = "trips";
+  static final String MENU_PLACES = "places";
+  static final String MENU_START_TRIP = "start_trip";
+  static final String MENU_NAVIGATE = "navigate";
+
+  static void postMenuAction(@NonNull String action, @Nullable String arg)
   {
-    mPanels.openSaved();
+    sMenuAction = action;
+    sMenuArg = arg;
+  }
+
+  private void runMenuAction()
+  {
+    String action = sMenuAction;
+    String arg = sMenuArg;
+    sMenuAction = null;
+    sMenuArg = null;
+    if (action == null || mPanels == null)
+      return;
+    switch (action)
+    {
+    case MENU_TRIPS -> mPanels.openSaved(true);
+    case MENU_PLACES -> mPanels.openSaved(false);
+    case MENU_START_TRIP -> mPanels.startPlanNamed(arg == null ? "" : arg);
+    case MENU_NAVIGATE ->
+    {
+      for (MotoPlaces.Place p : MotoPlaces.load(mActivity))
+        if (p.nickname.equals(arg))
+        {
+          navigateToPlace(p);
+          break;
+        }
+    }
+    default -> {}
+    }
   }
 
   public static boolean handleBack()
