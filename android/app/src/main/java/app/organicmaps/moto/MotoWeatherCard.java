@@ -4,10 +4,12 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.style.AbsoluteSizeSpan;
+import android.text.style.ImageSpan;
 import android.text.style.TypefaceSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -138,14 +140,22 @@ final class MotoWeatherCard extends FrameLayout
       }
       Messages.Weather.Hour h = w.hours.get(index);
       boolean wet = Forecast.isWet(h);
-      String label = index == 0 ? "Now" : String.format(Locale.ROOT, "%02d", h.hour);
-      SpannableStringBuilder s = new SpannableStringBuilder(label).append("  ");
+      String label = index == 0 ? "Now" : String.format(Locale.ROOT, "%02d:00", h.hour);
+      int color = wet ? kWetPillText : Color.WHITE;
+      // A raindrop before the percentage, so it reads as chance of rain rather than anything else.
+      Drawable drop = getContext().getDrawable(R.drawable.moto_wx_drop).mutate();
+      drop.setTint(color);
+      int size = Math.round(t.getTextSize() * 0.85f);
+      drop.setBounds(0, 0, size, size);
+      SpannableStringBuilder s = new SpannableStringBuilder(label).append("   ");
+      s.setSpan(new ImageSpan(drop, ImageSpan.ALIGN_BASELINE), s.length() - 1, s.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
       int pct = s.length();
       s.append(String.valueOf(h.pop)).append('%');
       s.setSpan(new TypefaceSpan("sans-serif-medium"), pct, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
       t.setText(s);
       t.setVisibility(VISIBLE);
-      t.setTextColor(wet ? kWetPillText : Color.WHITE);
+      t.setTextColor(color);
       t.setBackground(MotoColors.rounded(wet ? 0xEBFFFFFF : 0x33FFFFFF, dp(10)));
     }
   }
@@ -171,7 +181,7 @@ final class MotoWeatherCard extends FrameLayout
       if (next == null)
         return day ? "No rain today" : "No rain tonight";
       head = String.format(Locale.ROOT, "Rain at %02d:00", next.hour);
-      tail = next.pop + "%";
+      tail = next.pop + "% chance";
     }
     if (tail == null)
       return head;
