@@ -2,79 +2,94 @@ package app.organicmaps.moto;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.Outline;
 import android.graphics.Typeface;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextUtils;
+import android.text.style.AbsoluteSizeSpan;
+import android.text.style.TypefaceSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import app.organicmaps.R;
 import id.moto.link.protocol.Forecast;
 import id.moto.link.protocol.Messages;
+import java.util.Locale;
 
-// The phone's forecast as a card: conditions, city with high and low, a 12-hour rain chart, the next rain and a
-// GPS line. The home screen shows one in the top-right card when idle and one in the side pager while navigating.
-final class MotoWeatherCard extends LinearLayout
+// The phone's forecast as an illustrated card: temperature, city with high and low, one line about rain and the next
+// three hours. The sky picture shows day or night by itself, so the card does not follow the light or dark theme.
+// The home screen shows one in the top-right card when idle and one in the side pager while navigating.
+final class MotoWeatherCard extends FrameLayout
 {
-  private final TextView mIcon;
+  private static final int kStripHours = 3;
+  private static final int kWetPillText = 0xFF1A4FB0;
+
+  private final ImageView mSky;
   private final TextView mTemp;
-  private final TextView mUnit;
-  private final TextView mDesc;
-  private final TextView mRange;
-  private final MotoRainChart mChart;
-  private final TextView mRain;
-  private final TextView mGps;
-  private MotoColors mColors;
+  private final TextView mCity;
+  private final TextView mAge;
+  private final TextView mMain;
+  private final TextView[] mHours = new TextView[kStripHours];
 
   MotoWeatherCard(@NonNull Context context)
   {
     super(context);
-    setOrientation(VERTICAL);
-    Typeface condensed = Typeface.create("sans-serif-condensed", Typeface.BOLD);
-    LinearLayout top = new LinearLayout(context);
-    top.setOrientation(HORIZONTAL);
-    top.setGravity(Gravity.CENTER_VERTICAL);
-    mIcon = text(30, false);
-    top.addView(mIcon);
-    mTemp = text(46, true);
-    mTemp.setTypeface(condensed);
+    setOutlineProvider(new ViewOutlineProvider() {
+      @Override
+      public void getOutline(View view, Outline outline)
+      {
+        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(16));
+      }
+    });
+    setClipToOutline(true);
+    mSky = new ImageView(context);
+    mSky.setScaleType(ImageView.ScaleType.CENTER_CROP);
+    addView(mSky, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+    LinearLayout text = new LinearLayout(context);
+    text.setOrientation(LinearLayout.VERTICAL);
+    text.setPadding(dp(18), dp(14), dp(18), dp(14));
+    mTemp = text(56, Typeface.NORMAL);
+    mTemp.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
     mTemp.setIncludeFontPadding(false);
-    mTemp.setPadding(dp(8), 0, 0, 0);
-    top.addView(mTemp);
-    mUnit = text(16, true);
-    mUnit.setTypeface(condensed);
-    mUnit.setText("°C");
-    mUnit.setPadding(dp(1), 0, dp(10), dp(20));
-    top.addView(mUnit);
-    LinearLayout desc = new LinearLayout(context);
-    desc.setOrientation(VERTICAL);
-    mDesc = text(15, true);
-    mDesc.setSingleLine(true);
-    mDesc.setEllipsize(TextUtils.TruncateAt.END);
-    desc.addView(mDesc);
-    mRange = text(13, false);
-    mRange.setSingleLine(true);
-    mRange.setEllipsize(TextUtils.TruncateAt.END);
-    desc.addView(mRange);
-    top.addView(desc, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    addView(top, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    mChart = new MotoRainChart(context);
-    LayoutParams chartLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52));
-    chartLp.topMargin = dp(6);
-    addView(mChart, chartLp);
-    LinearLayout foot = new LinearLayout(context);
-    foot.setOrientation(HORIZONTAL);
-    foot.setGravity(Gravity.CENTER_VERTICAL);
-    mRain = text(13, true);
-    mRain.setSingleLine(true);
-    mRain.setEllipsize(TextUtils.TruncateAt.END);
-    foot.addView(mRain, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    mGps = text(12, true);
-    foot.addView(mGps);
-    LayoutParams footLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    footLp.topMargin = dp(4);
-    addView(foot, footLp);
+    text.addView(mTemp);
+    mCity = text(16, Typeface.NORMAL);
+    mCity.setAlpha(0.9f);
+    mCity.setPadding(0, dp(3), 0, 0);
+    text.addView(mCity);
+    mAge = text(14, Typeface.NORMAL);
+    mAge.setAlpha(0.9f);
+    text.addView(mAge);
+    // Pushes the rain line and the hour strip to the bottom, as in the spec.
+    text.addView(new View(context), new LinearLayout.LayoutParams(0, 0, 1f));
+    mMain = text(21, Typeface.NORMAL);
+    mMain.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    mMain.setPadding(0, dp(8), 0, dp(10));
+    text.addView(mMain);
+    LinearLayout strip = new LinearLayout(context);
+    strip.setOrientation(LinearLayout.HORIZONTAL);
+    for (int i = 0; i < kStripHours; ++i)
+    {
+      TextView h = text(16, Typeface.NORMAL);
+      h.setGravity(Gravity.CENTER);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(38), 1f);
+      if (i > 0)
+        lp.leftMargin = dp(8);
+      strip.addView(h, lp);
+      mHours[i] = h;
+    }
+    text.addView(strip);
+    addView(text, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
   }
 
   private int dp(float v)
@@ -83,12 +98,14 @@ final class MotoWeatherCard extends LinearLayout
   }
 
   @NonNull
-  private TextView text(int sp, boolean bold)
+  private TextView text(int sp, int style)
   {
     TextView t = new TextView(getContext());
     t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-    if (bold)
-      t.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+    t.setTypeface(Typeface.create(Typeface.DEFAULT, style));
+    t.setTextColor(Color.WHITE);
+    t.setSingleLine(true);
+    t.setEllipsize(TextUtils.TruncateAt.END);
     return t;
   }
 
@@ -97,34 +114,85 @@ final class MotoWeatherCard extends LinearLayout
     return Color.luminance(c.card) < 0.5f ? 0xFF5EA2FF : 0xFF1E63C8;
   }
 
-  void setColors(@NonNull MotoColors c)
+  /// @param age "updated 2 h ago" when the forecast could not be refreshed, else null.
+  void render(@NonNull Messages.Weather w, boolean day, @Nullable String age)
   {
-    mColors = c;
-    mTemp.setTextColor(c.text);
-    mUnit.setTextColor(c.text);
-    mDesc.setTextColor(c.text);
-    mRange.setTextColor(c.textDim);
-    mChart.setColors(c.surfaceHigh, rainColor(c), c.textDim);
+    boolean wetNow = !w.hours.isEmpty() && Forecast.isWet(w.hours.get(0));
+    mSky.setImageResource(sky(w.code, wetNow, day));
+    mTemp.setText(w.temp + "°");
+    String range = w.hi == Integer.MIN_VALUE ? "" : w.hi + "° / " + w.lo + "°";
+    mCity.setText(w.city.isEmpty() ? range : range.isEmpty() ? w.city : w.city + " · " + range);
+    mAge.setText(age);
+    mAge.setVisibility(age == null ? GONE : VISIBLE);
+    mMain.setText(rainLine(w, wetNow, day));
+    // Raining now: the strip starts with the current hour, so "Now" is there; otherwise the next three hours.
+    int first = wetNow ? 0 : 1;
+    for (int i = 0; i < kStripHours; ++i)
+    {
+      TextView t = mHours[i];
+      int index = first + i;
+      if (index >= w.hours.size())
+      {
+        t.setVisibility(INVISIBLE);
+        continue;
+      }
+      Messages.Weather.Hour h = w.hours.get(index);
+      boolean wet = Forecast.isWet(h);
+      String label = index == 0 ? "Now" : String.format(Locale.ROOT, "%02d", h.hour);
+      SpannableStringBuilder s = new SpannableStringBuilder(label).append("  ");
+      int pct = s.length();
+      s.append(String.valueOf(h.pop)).append('%');
+      s.setSpan(new TypefaceSpan("sans-serif-medium"), pct, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      t.setText(s);
+      t.setVisibility(VISIBLE);
+      t.setTextColor(wet ? kWetPillText : Color.WHITE);
+      t.setBackground(MotoColors.rounded(wet ? 0xEBFFFFFF : 0x33FFFFFF, dp(10)));
+    }
   }
 
-  void render(@NonNull Messages.Weather w)
+  @NonNull
+  private CharSequence rainLine(@NonNull Messages.Weather w, boolean wetNow, boolean day)
   {
-    mIcon.setText(Forecast.emoji(w.code));
-    mTemp.setText(String.valueOf(w.temp));
-    // Condition names like "Thunderstorm" fill the line, so the city goes with the high and low.
-    mDesc.setText(Forecast.name(w.code));
-    String range = w.hi == Integer.MIN_VALUE ? "" : "H " + w.hi + "° · L " + w.lo + "°";
-    mRange.setText(w.city.isEmpty() ? range : range.isEmpty() ? w.city : w.city + " · " + range);
-    mChart.setHours(w.hours);
-    String rain = Forecast.rainHint(w);
-    mRain.setText(rain.isEmpty() ? "No rain in the next hours" : rain);
-    if (mColors != null)
-      mRain.setTextColor(rain.isEmpty() ? mColors.textDim : rainColor(mColors));
+    String head;
+    String tail = null;
+    if (wetNow)
+    {
+      head = "Raining now";
+      for (Messages.Weather.Hour h : w.hours)
+        if (!Forecast.isWet(h))
+        {
+          tail = String.format(Locale.ROOT, "stops ~%02d:00", h.hour);
+          break;
+        }
+    }
+    else
+    {
+      Messages.Weather.Hour next = Forecast.nextRain(w);
+      if (next == null)
+        return day ? "No rain today" : "No rain tonight";
+      head = String.format(Locale.ROOT, "Rain at %02d:00", next.hour);
+      tail = next.pop + "%";
+    }
+    if (tail == null)
+      return head;
+    SpannableStringBuilder s = new SpannableStringBuilder(head);
+    int start = s.length();
+    s.append(" · ").append(tail);
+    s.setSpan(new AbsoluteSizeSpan(16, true), start, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    s.setSpan(new TypefaceSpan("sans-serif"), start, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    return s;
   }
 
-  void setGps(@NonNull String text, int color)
+  /// Six pictures: day or night × clear, cloudy, rain. Storms use rain, fog and snow use cloudy.
+  @DrawableRes
+  private static int sky(int code, boolean wetNow, boolean day)
   {
-    mGps.setText(text);
-    mGps.setTextColor(color);
+    String name = Forecast.name(code);
+    boolean rain = wetNow || name.equals("Drizzle") || name.equals("Rain") || name.equals("Thunderstorm");
+    if (rain)
+      return day ? R.drawable.moto_wx_rain_day : R.drawable.moto_wx_rain_night;
+    if (code <= 1)
+      return day ? R.drawable.moto_wx_sunny_day : R.drawable.moto_wx_clear_night;
+    return day ? R.drawable.moto_wx_cloudy_day : R.drawable.moto_wx_cloudy_night;
   }
 }
