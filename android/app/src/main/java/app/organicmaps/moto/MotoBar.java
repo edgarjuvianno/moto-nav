@@ -1207,6 +1207,7 @@ public final class MotoBar extends LinearLayout
       public void openMenu()
       {
         openDrawer();
+        mActivity.overridePendingTransition(R.anim.moto_pop_in, R.anim.moto_pop_out);
       }
 
       @Override
@@ -1335,6 +1336,17 @@ public final class MotoBar extends LinearLayout
       app.organicmaps.sdk.Framework.nativeSetVisibleRect(panelWidth() + dp(12), 0, mMapCard.getWidth(), h);
     else
       app.organicmaps.sdk.Framework.nativeSetVisibleRect(0, 0, normalMapRight(), h);
+  }
+
+  // Jumps to the end of the panel slide-in instead of animating it.
+  private void snapStage()
+  {
+    if (!mFocus || mMapCard == null)
+      return;
+    if (mStageAnim != null)
+      mStageAnim.cancel();
+    drawStage(1f);
+    mSide.setVisibility(INVISIBLE);
   }
 
   private void updateFocus()
@@ -1933,7 +1945,10 @@ public final class MotoBar extends LinearLayout
       mHandler.postDelayed(() -> runUnlocked(this::startVoice), 400L);
     if (!MotoApps.dock(mActivity).equals(mDockItems))
       buildDock();
-    if (sMenuAction != null)
+    // Menu screens are set up before the first frame, so the home screen never shows on the way in.
+    if (MENU_PLACES.equals(sMenuAction) || MENU_TRIPS.equals(sMenuAction))
+      runMenuAction();
+    else if (sMenuAction != null)
       mHandler.post(this::runMenuAction);
     if (!sSetupReminded)
     {
@@ -2209,8 +2224,16 @@ public final class MotoBar extends LinearLayout
       return;
     switch (action)
     {
-    case MENU_TRIPS -> mPanels.openSaved(true);
-    case MENU_PLACES -> mPanels.openSaved(false);
+    case MENU_TRIPS ->
+    {
+      mPanels.openSaved(true);
+      snapStage();
+    }
+    case MENU_PLACES ->
+    {
+      mPanels.openSaved(false);
+      snapStage();
+    }
     case MENU_START_TRIP -> mPanels.startPlanNamed(arg == null ? "" : arg);
     case MENU_NAVIGATE ->
     {

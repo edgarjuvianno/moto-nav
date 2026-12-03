@@ -322,6 +322,9 @@ public final class MotoAppsActivity extends AppCompatActivity
   {
     MotoBar.postMenuAction(action, arg);
     finish();
+    // Trip planner and Bookmarks are screens of their own: they slide in from the right like a new screen.
+    if (MotoBar.MENU_PLACES.equals(action) || MotoBar.MENU_TRIPS.equals(action))
+      overridePendingTransition(R.anim.moto_push_in, R.anim.moto_push_out);
   }
 
   @NonNull

@@ -127,6 +127,10 @@ final class MotoPanels implements SearchListener
   @Nullable
   private SearchResult[] mLastResults;
   private final Runnable mRunSearch = this::runSearch;
+  private final Runnable mCloseBehindMenu = () -> {
+    if (mMode == Mode.SAVED)
+      closeExplicit();
+  };
 
   MotoPanels(@NonNull MwmActivity activity, @NonNull Host host)
   {
@@ -189,6 +193,7 @@ final class MotoPanels implements SearchListener
   // The menu opens trips and bookmarks separately, so the saved panel shows one kind at a time.
   void openSaved(boolean trips)
   {
+    mHandler.removeCallbacks(mCloseBehindMenu);
     mSavedTrips = trips;
     mFromMenu = true;
     mSelectedPlace = null;
@@ -286,10 +291,14 @@ final class MotoPanels implements SearchListener
 
   private void backFromSaved()
   {
-    boolean menu = mFromMenu;
-    closeExplicit();
-    if (menu)
-      mHost.openMenu();
+    if (!mFromMenu)
+    {
+      closeExplicit();
+      return;
+    }
+    // The menu covers the map first, so the home screen doesn't flash between the two screens.
+    mHost.openMenu();
+    mHandler.postDelayed(mCloseBehindMenu, 600L);
   }
 
   private void closeExplicit()
