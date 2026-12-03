@@ -2,6 +2,14 @@ package app.organicmaps.moto;
 
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.RectF;
+import android.graphics.Rect;
+import android.graphics.PixelFormat;
+import android.graphics.Path;
+import android.graphics.Paint;
+import android.graphics.ColorFilter;
+import android.graphics.Canvas;
+import android.graphics.Bitmap;
 import android.graphics.Outline;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
@@ -36,6 +44,8 @@ final class MotoWeatherCard extends FrameLayout
   private static final int kStripHours = 3;
   // Rainy hours only get a light blue drop: the strip is extra info and shouldn't outshine the rain line.
   private static final int kWetDrop = 0xFFA8CCFF;
+  // The sky behind the chips is shrunk by this much and stretched back with filtering: a cheap blur.
+  private static final int kBlurScale = 24;
 
   private final ImageView mSky;
   private final TextView mTemp;
@@ -93,6 +103,94 @@ final class MotoWeatherCard extends FrameLayout
     }
     text.addView(strip);
     addView(text, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+  }
+
+  @Override
+  protected void onSizeChanged(int w, int h, int oldw, int oldh)
+  {
+    super.onSizeChanged(w, h, oldw, oldh);
+    post(this::frost);
+  }
+
+  /// Gives each hour chip a frosted-glass background: the blurred sky right behind it, lightly tinted.
+  private void frost()
+  {
+    int w = mSky.getWidth();
+    int h = mSky.getHeight();
+    if (w == 0 || h == 0 || mSky.getDrawable() == null)
+      return;
+    int sw = Math.max(1, w / kBlurScale);
+    int sh = Math.max(1, h / kBlurScale);
+    Bitmap small = Bitmap.createBitmap(sw, sh, Bitmap.Config.ARGB_8888);
+    Canvas c = new Canvas(small);
+    c.scale((float) sw / w, (float) sh / h);
+    mSky.draw(c);
+    for (TextView t : mHours)
+    {
+      // Summed by hand: offsetDescendantRectToMyCoords also applies the TextView's own scroll.
+      int x = 0;
+      int y = 0;
+      for (View v = t; v != this && v != null; v = (View) v.getParent())
+      {
+        x += v.getLeft();
+        y += v.getTop();
+      }
+      t.setBackground(new Frost(small, (float) w / sw, (float) h / sh, x, y, dp(10)));
+    }
+  }
+
+  /// The blurred sky, positioned so the part behind the chip shows, then a light white veil.
+  private static final class Frost extends Drawable
+  {
+    private final Bitmap mSky;
+    private final float mScaleX;
+    private final float mScaleY;
+    private final int mX;
+    private final int mY;
+    private final float mRadius;
+    private final Paint mPaint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
+    private final Paint mVeil = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Path mClip = new Path();
+    private final RectF mBox = new RectF();
+
+    Frost(Bitmap sky, float scaleX, float scaleY, int x, int y, float radius)
+    {
+      mSky = sky;
+      mScaleX = scaleX;
+      mScaleY = scaleY;
+      mX = x;
+      mY = y;
+      mRadius = radius;
+      mVeil.setColor(0x26FFFFFF);
+    }
+
+    @Override
+    public void draw(@NonNull Canvas c)
+    {
+      Rect b = getBounds();
+      mBox.set(b);
+      mClip.reset();
+      mClip.addRoundRect(mBox, mRadius, mRadius, Path.Direction.CW);
+      c.save();
+      c.clipPath(mClip);
+      c.translate(b.left - mX, b.top - mY);
+      c.scale(mScaleX, mScaleY);
+      c.drawBitmap(mSky, 0, 0, mPaint);
+      c.restore();
+      c.drawRoundRect(mBox, mRadius, mRadius, mVeil);
+    }
+
+    @Override
+    public void setAlpha(int alpha) {}
+
+    @Override
+    public void setColorFilter(@Nullable ColorFilter cf) {}
+
+    @Override
+    public int getOpacity()
+    {
+      return PixelFormat.TRANSLUCENT;
+    }
   }
 
   private int dp(float v)
@@ -156,8 +254,8 @@ final class MotoWeatherCard extends FrameLayout
       t.setText(s);
       t.setVisibility(VISIBLE);
       t.setTextColor(0xE6FFFFFF);
-      t.setBackground(MotoColors.rounded(0x1FFFFFFF, dp(10)));
     }
+    post(this::frost);
   }
 
   @NonNull
