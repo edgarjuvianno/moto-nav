@@ -81,6 +81,10 @@ public final class MainActivity extends Activity implements LinkState.Listener
   private TextView mStatusTitle;
   private TextView mStatusDetail;
   private TextView mConnectNow;
+  private TextView mUnitsRow;
+  private TextView mUpdateStatus;
+  private TextView mUpdateButton;
+  static final String EXTRA_ADD_HEAD_UNIT = "add_head_unit";
   private TextView mNotifsDetail;
   private LinearLayout mRoot;
   /// Scrim and bottom sheet for a place shared from a maps app, on top of the main screen.
@@ -188,6 +192,14 @@ public final class MainActivity extends Activity implements LinkState.Listener
                                                                  ViewGroup.LayoutParams.WRAP_CONTENT);
     lp.topMargin = dp(10);
     status.addView(mConnectNow, lp);
+    mUnitsRow = text("", 15, true, mText);
+    mUnitsRow.setPadding(dp(12), dp(10), dp(12), dp(10));
+    mUnitsRow.setBackground(rounded(mDark ? 0xFF1F252D : 0xFFEFF2F5, dp(12)));
+    mUnitsRow.setOnClickListener(v -> startActivity(new Intent(this, HeadUnitsActivity.class)));
+    LinearLayout.LayoutParams unitsLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                                      ViewGroup.LayoutParams.WRAP_CONTENT);
+    unitsLp.topMargin = dp(10);
+    status.addView(mUnitsRow, unitsLp);
     root.addView(status);
     mWeather = card();
     root.addView(mWeather);
@@ -227,11 +239,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
     mRestricted.setOnClickListener(v -> startActivity(
         new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
     root.addView(mRestricted);
-    TextView hint = text("Pairing starts on the bike: on RYDNEX open Settings → Phone link → Pair phone, then tap "
-                             + "Pair here within two minutes.",
-                         13, false, mDim);
-    hint.setPadding(dp(4), dp(8), dp(4), 0);
-    root.addView(hint);
+    root.addView(updateCard());
 
     FrameLayout frame = new FrameLayout(this);
     frame.addView(scroll);
@@ -259,6 +267,11 @@ public final class MainActivity extends Activity implements LinkState.Listener
   protected void onNewIntent(Intent intent)
   {
     super.onNewIntent(intent);
+    if (intent.getBooleanExtra(EXTRA_ADD_HEAD_UNIT, false))
+    {
+      pair();
+      return;
+    }
     handleShare(intent);
   }
 
@@ -499,7 +512,8 @@ public final class MainActivity extends Activity implements LinkState.Listener
     case NOT_PAIRED:
       label = "Not paired";
       title = "No head unit";
-      detail.append("Finish the setup below.");
+      if (mPairingNote == null)
+        detail.append("On RYDNEX open Settings → Phone link → Pair new phone, then tap Pair here.");
       break;
     case CONNECTED:
       label = "Connected";
@@ -521,8 +535,9 @@ public final class MainActivity extends Activity implements LinkState.Listener
       detail.append("Turn Bluetooth on to link with RYDNEX.");
       break;
     case REPAIR_NEEDED:
-      label = "Pair again";
-      detail.append("RYDNEX doesn't accept this phone any more. Open pairing mode on RYDNEX, then tap Pair below.");
+      label = "Not accepted";
+      detail.append("RYDNEX uses another phone. On RYDNEX open Settings → Phone link, pick this phone and tap Use "
+                    + "this phone, then Connect now. If that doesn't help, pair again.");
       break;
     case UPDATE_NEEDED:
       label = "Update needed";
@@ -537,11 +552,20 @@ public final class MainActivity extends Activity implements LinkState.Listener
     mStatusLabel.setTextColor(labelColor);
     mStatusDot.setBackground(rounded(labelColor, dp(5)));
     mStatusTitle.setText(title);
+    if (mPairingNote != null)
+      detail.append(detail.length() > 0 ? "\n" : "").append(mPairingNote);
     mStatusDetail.setText(detail);
     LinkState.Status s = mState.status();
-    mConnectNow.setVisibility(
-        mState.isPaired() && (s == LinkState.Status.WAITING || s == LinkState.Status.BLUETOOTH_OFF) ? View.VISIBLE
-                                                                                                     : View.GONE);
+    boolean pairing = s == LinkState.Status.NOT_PAIRED;
+    mConnectNow.setText(pairing ? "Pair with RYDNEX" : "Connect now");
+    mConnectNow.setOnClickListener(pairing ? v -> pair() : v -> LinkService.start(this, "manual"));
+    mConnectNow.setVisibility(mBonding == null
+                                      && (pairing || s == LinkState.Status.WAITING
+                                          || s == LinkState.Status.BLUETOOTH_OFF
+                                          || s == LinkState.Status.REPAIR_NEEDED)
+                                  ? View.VISIBLE
+                                  : View.GONE);
+    renderUnitsRow();
     NotifPrefs prefs = new NotifPrefs(this);
     int allowed = prefs.allowedCount();
     if (!NotifListener.isEnabled(this))
@@ -663,6 +687,104 @@ public final class MainActivity extends Activity implements LinkState.Listener
     }
   }
 
+  // ---- App update ----
+
+  private LinearLayout updateCard()
+  {
+    LinearLayout card = card();
+    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) card.getLayoutParams();
+    lp.topMargin = dp(16);
+    TextView label = text("App update", 12, true, mAccent);
+    label.setAllCaps(true);
+    label.setLetterSpacing(0.08f);
+    card.addView(label);
+    card.addView(text("RYDNEX LINK " + BuildConfig.VERSION_NAME, 16, true, mText));
+    mUpdateStatus = text("", 14, false, mDim);
+    mUpdateStatus.setVisibility(View.GONE);
+    card.addView(mUpdateStatus);
+    mUpdateButton = button("Check for updates", false, v -> checkUpdate());
+    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                                                                  ViewGroup.LayoutParams.WRAP_CONTENT);
+    blp.topMargin = dp(10);
+    card.addView(mUpdateButton, blp);
+    return card;
+  }
+
+  private void updateStatus(String status)
+  {
+    mUpdateStatus.setText(status);
+    mUpdateStatus.setVisibility(View.VISIBLE);
+  }
+
+  private void checkUpdate()
+  {
+    if (LinkUpdater.isBusy())
+      return;
+    updateStatus("Checking…");
+    mUpdateButton.setVisibility(View.GONE);
+    LinkUpdater.check((release, error) -> {
+      mUpdateButton.setVisibility(View.VISIBLE);
+      if (release == null || !release.isNewer())
+      {
+        updateStatus(error != null ? error : "Up to date");
+        return;
+      }
+      updateStatus("Version " + release.version + " is available"
+                   + (release.size > 0 ? String.format(Locale.ENGLISH, " · %.1f MB", release.size / 1e6) : ""));
+      mUpdateButton.setText("Update");
+      mUpdateButton.setOnClickListener(v -> install(release));
+    });
+  }
+
+  private void install(LinkUpdater.Release release)
+  {
+    if (!getPackageManager().canRequestPackageInstalls())
+    {
+      updateStatus("Allow installing apps for RYDNEX LINK, then tap Update again.");
+      startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
+      return;
+    }
+    mUpdateButton.setVisibility(View.GONE);
+    LinkUpdater.downloadAndInstall(this, release, new LinkUpdater.InstallCallback() {
+      @Override
+      public void onProgress(int percent)
+      {
+        updateStatus("Downloading… " + percent + "%");
+      }
+
+      @Override
+      public void onStatus(String message, boolean finished)
+      {
+        updateStatus(message);
+        if (finished)
+          mUpdateButton.setVisibility(View.VISIBLE);
+      }
+    });
+  }
+
+  /// "2 head units  · Nmax waiting  ›" under the status, opening the list.
+  private void renderUnitsRow()
+  {
+    List<LinkState.HeadUnit> units = mState.units();
+    mUnitsRow.setVisibility(units.isEmpty() ? View.GONE : View.VISIBLE);
+    if (units.isEmpty())
+      return;
+    SpannableStringBuilder sb = new SpannableStringBuilder();
+    sb.append(units.size() == 1 ? "1 head unit" : units.size() + " head units");
+    int dimFrom = sb.length();
+    String current = mState.address();
+    boolean linked = mState.status() == LinkState.Status.CONNECTED;
+    for (LinkState.HeadUnit u : units)
+      if (!linked || !u.address.equals(current))
+      {
+        sb.append(" · ").append(u.name).append(u.refused ? " not accepted" : " waiting");
+        break;
+      }
+    sb.setSpan(new ForegroundColorSpan(mDim), dimFrom, sb.length(), 0);
+    sb.append("  ›");
+    mUnitsRow.setText(sb);
+  }
+
   private String lastSeen(SimpleDateFormat hm)
   {
     long seen = mState.lastSeen();
@@ -679,38 +801,30 @@ public final class MainActivity extends Activity implements LinkState.Listener
     boolean nearby = LinkService.hasPermission(this);
     step(1, "Nearby devices", nearby ? "Allowed" : "To connect to RYDNEX", nearby, "Allow",
          v -> requestPermissions(new String[] {Manifest.permission.BLUETOOTH_CONNECT}, REQ_NEARBY));
-    boolean paired = mState.isPaired() && mState.status() != LinkState.Status.REPAIR_NEEDED;
-    String pairDesc = mPairingNote != null ? mPairingNote
-                    : paired               ? "Paired with " + mState.headName()
-                                           : "Confirm the same code on both screens";
-    if (paired && mPairingNote == null)
-      step(2, "Pair with RYDNEX", pairDesc, true, "Unpair", v -> unpair());
-    else
-      step(2, "Pair with RYDNEX", pairDesc, false, mBonding != null ? null : "Pair", v -> pair());
     boolean access = NotifListener.isEnabled(this);
-    step(3, "Notification access", access ? "Allowed" : "To forward notifications and calls", access, "Allow",
+    step(2, "Notification access", access ? "Allowed" : "To forward notifications and calls", access, "Allow",
          v -> openListenerSettings());
     mRestricted.setVisibility(access ? View.GONE : View.VISIBLE);
     boolean location = WeatherUpdater.hasPermission(this);
-    step(4, "Location", location ? "Approximate, for the weather" : "Approximate, for the weather on RYDNEX",
+    step(3, "Location", location ? "Approximate, for the weather" : "Approximate, for the weather on RYDNEX",
          location, "Allow",
          v -> requestPermissions(new String[] {Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION));
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
     {
       boolean posted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
-      step(5, "Notifications", posted ? "Allowed" : "Shows the link status while connected", posted, "Allow",
+      step(4, "Notifications", posted ? "Allowed" : "Shows the link status while connected", posted, "Allow",
            v -> requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS));
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     {
       boolean fullScreen = getSystemService(NotificationManager.class).canUseFullScreenIntent();
-      step(6, "Full-screen alarm", fullScreen ? "Allowed" : "Find phone shows over the lock screen", fullScreen, "Allow",
+      step(5, "Full-screen alarm", fullScreen ? "Allowed" : "Find phone shows over the lock screen", fullScreen, "Allow",
            v -> startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
                                          Uri.parse("package:" + getPackageName()))));
     }
     PowerManager pm = getSystemService(PowerManager.class);
     boolean unrestricted = pm.isIgnoringBatteryOptimizations(getPackageName());
-    step(7, "Run in background", unrestricted ? "Unrestricted" : "Keeps the link up with the screen off", unrestricted,
+    step(6, "Run in background", unrestricted ? "Unrestricted" : "Keeps the link up with the screen off", unrestricted,
          "Allow", v -> requestBatteryExemption());
   }
 
@@ -731,7 +845,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
     TextView d = text(desc, 13, false, mDim);
     texts.addView(d);
     row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    if (action != null && (!done || action.equals("Unpair")))
+    if (action != null && !done)
       row.addView(button(action, !done, onClick));
     mSteps.addView(row);
   }
@@ -803,8 +917,6 @@ public final class MainActivity extends Activity implements LinkState.Listener
       startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));
       return;
     }
-    // Start from scratch so the chooser shows up again and no stale bond gets in the way.
-    forget();
     setPairingNote("Looking for RYDNEX…");
     // Filter by our service UUID, not by address: the head unit's Bluetooth address rotates.
     ScanFilter scan = new ScanFilter.Builder().setServiceUuid(new ParcelUuid(Protocol.SERVICE)).build();
@@ -830,7 +942,6 @@ public final class MainActivity extends Activity implements LinkState.Listener
       public void onAssociationCreated(AssociationInfo info)
       {
         mNewAssociation = info;
-        mState.setAssociation(info.getId());
       }
 
       @Override
@@ -942,7 +1053,8 @@ public final class MainActivity extends Activity implements LinkState.Listener
     stopBonding();
     String address = device.getAddress();
     Log.i(TAG, "Bonded with the head unit");
-    mState.setPaired(address);
+    mState.addUnit(address, mNewAssociation == null ? -1 : mNewAssociation.getId());
+    mNewAssociation = null;
     try
     {
       mCdm.startObservingDevicePresence(address);
@@ -952,7 +1064,8 @@ public final class MainActivity extends Activity implements LinkState.Listener
       Log.w(TAG, "startObservingDevicePresence failed", e);
     }
     mPairingNote = null;
-    LinkService.start(this, "pairing");
+    LinkService.stop(this);
+    LinkService.start(this, "pairing", address);
     render();
   }
 
@@ -986,81 +1099,6 @@ public final class MainActivity extends Activity implements LinkState.Listener
   {
     mPairingNote = note;
     render();
-  }
-
-  private void unpair()
-  {
-    forget();
-    mPairingNote = null;
-    render();
-  }
-
-  /// Drops our association, presence observation and bond, and the stored head unit.
-  @SuppressWarnings("deprecation")
-  private void forget()
-  {
-    LinkService.stop(this);
-    String address = mState.address();
-    int id = mState.associationId();
-    if (address != null)
-    {
-      try
-      {
-        mCdm.stopObservingDevicePresence(address);
-      }
-      catch (RuntimeException ignored)
-      {
-      }
-      removeBond(address, id);
-    }
-    try
-    {
-      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-        for (AssociationInfo a : mCdm.getMyAssociations())
-          mCdm.disassociate(a.getId());
-      else
-        for (String mac : mCdm.getAssociations())
-          mCdm.disassociate(mac);
-    }
-    catch (RuntimeException e)
-    {
-      Log.w(TAG, "disassociate failed", e);
-    }
-    mNewAssociation = null;
-    mState.clearPairing();
-  }
-
-  private void removeBond(String address, int associationId)
-  {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA && associationId >= 0)
-    {
-      try
-      {
-        if (mCdm.removeBond(associationId))
-          return;
-      }
-      catch (RuntimeException e)
-      {
-        Log.w(TAG, "CDM removeBond failed", e);
-      }
-    }
-    BluetoothAdapter adapter = adapter();
-    if (adapter == null)
-      return;
-    for (BluetoothDevice d : adapter.getBondedDevices())
-    {
-      if (!d.getAddress().equalsIgnoreCase(address))
-        continue;
-      try
-      {
-        // Hidden API, but the only way below Android 16.
-        d.getClass().getMethod("removeBond").invoke(d);
-      }
-      catch (ReflectiveOperationException | RuntimeException e)
-      {
-        Log.w(TAG, "removeBond failed", e);
-      }
-    }
   }
 
   // ---- Views ----
