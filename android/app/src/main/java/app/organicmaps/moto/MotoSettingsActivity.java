@@ -58,6 +58,9 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private View mAsrCardView;
   private TextView mSetupSummary;
   private LinearLayout mSetupList;
+  private View mSetupCard;
+  private LinearLayout mSetupTop;
+  private LinearLayout mLeft;
   @Nullable
   private MotoSetup.Item mPendingSetup;
   private final ActivityResultLauncher<String[]> mSetupPermissions =
@@ -165,33 +168,32 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     LinearLayout right = column();
     content.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f));
     content.addView(right, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    mSetupTop = column();
+    mSetupTop.setPadding(dp(8), 0, dp(8), 0);
     LinearLayout page = column();
-    LinearLayout top = new LinearLayout(this);
-    top.setOrientation(LinearLayout.HORIZONTAL);
-    top.setBaselineAligned(false);
-    top.setPadding(dp(8), 0, dp(8), 0);
-    top.addView(phoneLinkCard(), weighted(1.15f));
-    top.addView(updateCard(), weighted(1f));
-    page.addView(top);
+    page.addView(mSetupTop);
     page.addView(content);
     scroll.addView(page);
     root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
+    mLeft = left;
+    left.addView(phoneLinkCard());
+    mSetupCard = setupCard();
     left.addView(section("Voice"));
     mVoiceCardView = voiceCard();
     left.addView(mVoiceCardView);
     mAsrCardView = asrCard();
     left.addView(mAsrCardView);
-    left.addView(section("Device"));
-    left.addView(statusCard());
+    right.addView(updateCard());
     right.addView(section("Ride"));
-    right.addView(setupCard());
     right.addView(ignitionCard());
     right.addView(popupsCard());
     right.addView(section("Display"));
     right.addView(themeCard());
     right.addView(splashCard());
     right.addView(mapsCard());
+    right.addView(section("Device"));
+    right.addView(statusCard());
 
     ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
       Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -527,22 +529,40 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   @NonNull
   private View updateCard()
   {
-    LinearLayout card = card("About");
-    card.addView(text("RYDNEX " + MotoUpdater.currentVersion(), 14, true, mColors.text));
+    LinearLayout card = card("RYDNEX " + MotoUpdater.currentVersion());
+    View title = card.getChildAt(0);
+    card.removeView(title);
+    LinearLayout head = new LinearLayout(this);
+    head.setOrientation(LinearLayout.HORIZONTAL);
+    head.setGravity(Gravity.CENTER_VERTICAL);
+    head.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    TextView action = pill("Check for updates", v -> {});
+    head.addView(action, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)));
+    card.addView(head);
     TextView free = text("RYDNEX is free and not for sale. If you paid for it, ask for a refund and get the official "
                              + "build from github.com/edgarjuvianno/moto-nav. Only official builds receive updates.",
                          13, false, mColors.textDim);
     free.setMaxLines(5);
-    free.setPadding(0, dp(4), 0, dp(6));
+    free.setPadding(0, dp(6), 0, 0);
     card.addView(free);
-    TextView status = text("Checks GitHub for the latest release.", 13, false, mColors.textDim);
+    TextView status = text("", 13, true, mColors.text);
     status.setMaxLines(4);
-    status.setPadding(0, dp(4), 0, 0);
+    status.setPadding(0, dp(8), 0, 0);
+    status.setVisibility(View.GONE);
+    status.addTextChangedListener(new android.text.TextWatcher() {
+      @Override
+      public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+      @Override
+      public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+      @Override
+      public void afterTextChanged(android.text.Editable s)
+      {
+        status.setVisibility(s.length() == 0 ? View.GONE : View.VISIBLE);
+      }
+    });
     card.addView(status);
-    TextView action = pill("Check for updates", v -> {});
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48));
-    lp.topMargin = dp(10);
-    card.addView(action, lp);
     MotoUpdater.InstallCallback progress = new MotoUpdater.InstallCallback() {
       @Override
       public void onProgress(int percent)
@@ -704,15 +724,34 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     for (MotoSetup.Item item : MotoSetup.items(this))
       if (!MotoSetup.isDone(this, item))
         (item.required ? required : optional).add(item);
+    // Unfinished setup spans the page so the first thing to do is on top; required and optional sit side by side.
+    boolean wide = !required.isEmpty();
+    placeSetupCard(wide);
+    LinearLayout requiredList = column();
+    LinearLayout optionalList = requiredList;
+    if (wide && !optional.isEmpty())
+    {
+      mSetupList.setOrientation(LinearLayout.HORIZONTAL);
+      optionalList = column();
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+      lp.leftMargin = dp(24);
+      mSetupList.addView(requiredList, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+      mSetupList.addView(optionalList, lp);
+    }
+    else
+    {
+      mSetupList.setOrientation(LinearLayout.VERTICAL);
+      mSetupList.addView(requiredList);
+    }
     for (MotoSetup.Item item : required)
-      mSetupList.addView(setupRow(item, false));
+      requiredList.addView(setupRow(item, false));
     if (!optional.isEmpty())
     {
       TextView h = text("Optional", 13, true, mColors.textDim);
-      h.setPadding(0, dp(required.isEmpty() ? 2 : 10), 0, dp(2));
-      mSetupList.addView(h);
+      h.setPadding(0, dp(optionalList.getChildCount() == 0 ? 2 : 10), 0, dp(2));
+      optionalList.addView(h);
       for (MotoSetup.Item item : optional)
-        mSetupList.addView(setupRow(item, false));
+        optionalList.addView(setupRow(item, false));
     }
     if (!required.isEmpty())
       mSetupSummary.setText(required.size() + (required.size() == 1 ? " step" : " steps") + " left to finish setup");
@@ -721,6 +760,17 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     else
       mSetupSummary.setText("✓ Everything is set up.");
     mSetupSummary.setTextColor(required.isEmpty() && optional.isEmpty() ? mColors.ok : mColors.textDim);
+  }
+
+  @NonNull
+  private void placeSetupCard(boolean wide)
+  {
+    ViewGroup target = wide ? mSetupTop : mLeft;
+    if (mSetupCard.getParent() == target)
+      return;
+    if (mSetupCard.getParent() != null)
+      ((ViewGroup) mSetupCard.getParent()).removeView(mSetupCard);
+    target.addView(mSetupCard, wide ? 0 : 1);
   }
 
   @NonNull
@@ -1006,14 +1056,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     TextView t = text(s, 13, true, mColors.textDim);
     t.setPadding(0, dp(10), 0, 0);
     return t;
-  }
-
-  @NonNull
-  private LinearLayout.LayoutParams weighted(float weight)
-  {
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight);
-    lp.setMargins(dp(4), dp(4), dp(4), dp(8));
-    return lp;
   }
 
   @NonNull
