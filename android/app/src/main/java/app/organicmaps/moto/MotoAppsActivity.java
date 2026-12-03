@@ -330,15 +330,16 @@ public final class MotoAppsActivity extends AppCompatActivity
     {
       LinearLayout b = new LinearLayout(this);
       b.setGravity(Gravity.CENTER);
-      b.setBackground(MotoColors.rounded(mColors.accent, dp(12)));
+      // Tonal, not solid red: the menu's own entries should stay the focus.
+      b.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(12)));
       b.setOnClickListener(v -> run.run());
       ImageView ic = new ImageView(this);
       ic.setImageResource(R.drawable.ic_moto_navigate);
-      ic.setColorFilter(mColors.onAccent);
+      ic.setColorFilter(mColors.accent);
       LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(17), dp(17));
       ilp.rightMargin = dp(7);
       b.addView(ic, ilp);
-      b.addView(text(action, 15, mColors.onAccent, true));
+      b.addView(text(action, 15, mColors.text, true));
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36));
       lp.topMargin = dp(8);
       box.addView(b, lp);
