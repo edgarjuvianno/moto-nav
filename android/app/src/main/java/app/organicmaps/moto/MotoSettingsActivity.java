@@ -19,6 +19,10 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.graphics.drawable.GradientDrawable;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -111,13 +115,10 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private MotoColors mColors;
   private LinearLayout mVoiceList;
   private LinearLayout mAsrList;
-  private LinearLayout mPlacesList;
   private LinearLayout mThemeRow;
   private TextView mStatus;
   @Nullable
   private TextView mPhoneLinkStatus;
-  @Nullable
-  private TextView mPhoneLinkDetail;
   private final Handler mHandler = new Handler(Looper.getMainLooper());
   private final Runnable mStatusTick = new Runnable() {
     @Override
@@ -167,13 +168,12 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     scroll.addView(content);
     root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-    left.addView(setupCard());
     left.addView(phoneLinkCard());
     mVoiceCardView = voiceCard();
     left.addView(mVoiceCardView);
     mAsrCardView = asrCard();
     left.addView(mAsrCardView);
-    right.addView(placesCard());
+    right.addView(setupCard());
     right.addView(themeCard());
     right.addView(splashCard());
     right.addView(ignitionCard());
@@ -202,7 +202,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     renderVoices();
     renderAsr();
     renderTheme();
-    renderPlaces();
     renderSetup();
     MotoLinkServer.get(this).setListener(this::renderPhoneLink);
     mHandler.post(mStatusTick);
@@ -420,75 +419,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   }
 
   @NonNull
-  private View placesCard()
-  {
-    LinearLayout card = card("Saved places");
-    card.addView(text("Say \"navigate to <name>\" or tap the star on the map. Tap a place to rename it, long-press to "
-                          + "delete.", 13, false, mColors.textDim));
-    mPlacesList = new LinearLayout(this);
-    mPlacesList.setOrientation(LinearLayout.VERTICAL);
-    mPlacesList.setPadding(0, dp(6), 0, 0);
-    card.addView(mPlacesList);
-    return card;
-  }
-
-  private void renderPlaces()
-  {
-    if (mPlacesList == null)
-      return;
-    mPlacesList.removeAllViews();
-    java.util.List<MotoPlaces.Place> places = MotoPlaces.load(this);
-    if (places.isEmpty())
-    {
-      mPlacesList.addView(text("No saved places. Use \u2606 Save during navigation or the star button on the map.", 12,
-                               false, mColors.textDim));
-      return;
-    }
-    for (MotoPlaces.Place p : places)
-    {
-      LinearLayout row = new LinearLayout(this);
-      row.setOrientation(LinearLayout.VERTICAL);
-      row.setPadding(dp(12), dp(8), dp(12), dp(8));
-      row.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(14)));
-      row.addView(text(p.nickname, 16, true, mColors.text));
-      String sub = p.title.isEmpty() ? String.format(Locale.ENGLISH, "%.5f, %.5f", p.lat, p.lon) : p.title;
-      row.addView(text(sub, 12, false, mColors.textDim));
-      row.setOnClickListener(v -> {
-        android.widget.EditText input = new android.widget.EditText(this);
-        input.setSingleLine(true);
-        input.setText(p.nickname);
-        input.setSelectAllOnFocus(true);
-        new android.app.AlertDialog.Builder(this)
-            .setTitle("Rename")
-            .setView(input)
-            .setPositiveButton("Save", (d, w) -> {
-              String nick = input.getText().toString().trim();
-              if (!nick.isEmpty())
-                MotoPlaces.rename(this, p, nick);
-              renderPlaces();
-            })
-            .setNegativeButton("Cancel", null)
-            .show();
-      });
-      row.setOnLongClickListener(v -> {
-        new android.app.AlertDialog.Builder(this)
-            .setMessage("Delete \"" + p.nickname + "\"?")
-            .setPositiveButton("Delete", (d, w) -> {
-              MotoPlaces.remove(this, p);
-              renderPlaces();
-            })
-            .setNegativeButton("Cancel", null)
-            .show();
-        return true;
-      });
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                                                                   ViewGroup.LayoutParams.WRAP_CONTENT);
-      lp.topMargin = dp(6);
-      mPlacesList.addView(row, lp);
-    }
-  }
-
-  @NonNull
   private View themeCard()
   {
     LinearLayout card = card("Theme");
@@ -664,15 +594,31 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   @NonNull
   private View phoneLinkCard()
   {
-    LinearLayout card = card("Phone link");
-    mPhoneLinkStatus = text("", 15, true, mColors.text);
-    card.addView(mPhoneLinkStatus);
-    mPhoneLinkDetail = text("", 13, false, mColors.textDim);
-    mPhoneLinkDetail.setMaxLines(2);
-    card.addView(mPhoneLinkDetail);
-    TextView open = text("Open ›", 14, true, mColors.accent);
-    open.setPadding(0, dp(8), 0, 0);
-    card.addView(open);
+    // One row: phone icon, title with the phone in use, chevron. The whole card opens the Phone link screen.
+    LinearLayout card = card("");
+    card.removeAllViews();
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    ImageView icon = new ImageView(this);
+    icon.setImageResource(app.organicmaps.R.drawable.ic_moto_phone);
+    icon.setColorFilter(mColors.accent);
+    int pad = dp(9);
+    icon.setPadding(pad, pad, pad, pad);
+    GradientDrawable tile = MotoColors.rounded(mColors.accent, dp(12));
+    tile.setAlpha(40);
+    icon.setBackground(tile);
+    LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(44), dp(44));
+    ilp.rightMargin = dp(14);
+    row.addView(icon, ilp);
+    LinearLayout texts = column();
+    texts.addView(text("Phone link", 18, true, mColors.text));
+    mPhoneLinkStatus = text("", 14, false, mColors.textDim);
+    mPhoneLinkStatus.setSingleLine(true);
+    texts.addView(mPhoneLinkStatus);
+    row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    row.addView(text("›", 24, false, mColors.textDim));
+    card.addView(row);
     card.setOnClickListener(v -> startActivity(new Intent(this, MotoPhoneLinkActivity.class)));
     return card;
   }
@@ -684,40 +630,29 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       return;
     MotoLinkServer link = MotoLinkServer.get(this);
     String status;
-    int color = mColors.textDim;
-    String detail;
+    int dot = mColors.textDim;
     if (!link.isStarted())
-    {
-      status = "Not available";
-      detail = "Allow Nearby devices in Setup first.";
-    }
+      status = "Allow Nearby devices in Setup first";
     else if (link.isPairing())
     {
-      status = "● Ready to pair";
-      color = mColors.accent;
-      detail = "Waiting for RYDNEX LINK on your phone.";
+      status = "Ready to pair";
+      dot = mColors.accent;
     }
     else if (!link.isPaired())
-    {
       status = "No phone paired";
-      detail = "Pair your main phone with RYDNEX LINK.";
-    }
     else if (link.isLinked())
     {
-      status = "● Connected · " + link.getPhoneName();
-      color = mColors.ok;
-      int battery = link.getPhoneBattery();
-      detail = battery >= 0 ? "Battery " + battery + "%" : "Linked";
+      status = link.getPhoneName() + " in use · connected";
+      dot = mColors.ok;
     }
     else
     {
-      status = "● Not connected · " + link.getPhoneName();
       long seen = link.getLastSeen();
-      detail = seen > 0 ? "Last seen " + ago(seen) : "Not seen yet";
+      status = link.getPhoneName() + " in use · " + (seen > 0 ? "seen " + ago(seen) : "not seen yet");
     }
-    mPhoneLinkStatus.setText(status);
-    mPhoneLinkStatus.setTextColor(color);
-    mPhoneLinkDetail.setText(detail);
+    SpannableString line = new SpannableString("● " + status);
+    line.setSpan(new ForegroundColorSpan(dot), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    mPhoneLinkStatus.setText(line);
   }
 
   @NonNull
