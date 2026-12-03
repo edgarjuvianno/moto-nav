@@ -34,7 +34,8 @@ import java.util.Locale;
 final class MotoWeatherCard extends FrameLayout
 {
   private static final int kStripHours = 3;
-  private static final int kWetPillText = 0xFF1A4FB0;
+  // Rainy hours only get a light blue drop: the strip is extra info and shouldn't outshine the rain line.
+  private static final int kWetDrop = 0xFFA8CCFF;
 
   private final ImageView mSky;
   private final TextView mTemp;
@@ -82,7 +83,7 @@ final class MotoWeatherCard extends FrameLayout
     strip.setOrientation(LinearLayout.HORIZONTAL);
     for (int i = 0; i < kStripHours; ++i)
     {
-      TextView h = text(16, Typeface.NORMAL);
+      TextView h = text(15, Typeface.NORMAL);
       h.setGravity(Gravity.CENTER);
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(38), 1f);
       if (i > 0)
@@ -141,10 +142,9 @@ final class MotoWeatherCard extends FrameLayout
       Messages.Weather.Hour h = w.hours.get(index);
       boolean wet = Forecast.isWet(h);
       String label = index == 0 ? "Now" : String.format(Locale.ROOT, "%02d:00", h.hour);
-      int color = wet ? kWetPillText : Color.WHITE;
       // A raindrop before the percentage, so it reads as chance of rain rather than anything else.
       Drawable drop = getContext().getDrawable(R.drawable.moto_wx_drop).mutate();
-      drop.setTint(color);
+      drop.setTint(wet ? kWetDrop : 0xB3FFFFFF);
       int size = Math.round(t.getTextSize() * 0.85f);
       drop.setBounds(0, 0, size, size);
       SpannableStringBuilder s = new SpannableStringBuilder(label).append("   ");
@@ -155,8 +155,8 @@ final class MotoWeatherCard extends FrameLayout
       s.setSpan(new TypefaceSpan("sans-serif-medium"), pct, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
       t.setText(s);
       t.setVisibility(VISIBLE);
-      t.setTextColor(color);
-      t.setBackground(MotoColors.rounded(wet ? 0xEBFFFFFF : 0x33FFFFFF, dp(10)));
+      t.setTextColor(0xE6FFFFFF);
+      t.setBackground(MotoColors.rounded(0x1FFFFFFF, dp(10)));
     }
   }
 
