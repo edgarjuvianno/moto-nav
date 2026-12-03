@@ -165,22 +165,33 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     LinearLayout right = column();
     content.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f));
     content.addView(right, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    scroll.addView(content);
+    LinearLayout page = column();
+    LinearLayout top = new LinearLayout(this);
+    top.setOrientation(LinearLayout.HORIZONTAL);
+    top.setBaselineAligned(false);
+    top.setPadding(dp(8), 0, dp(8), 0);
+    top.addView(phoneLinkCard(), weighted(1.15f));
+    top.addView(updateCard(), weighted(1f));
+    page.addView(top);
+    page.addView(content);
+    scroll.addView(page);
     root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-    left.addView(phoneLinkCard());
+    left.addView(section("Voice"));
     mVoiceCardView = voiceCard();
     left.addView(mVoiceCardView);
     mAsrCardView = asrCard();
     left.addView(mAsrCardView);
+    left.addView(section("Device"));
+    left.addView(statusCard());
+    right.addView(section("Ride"));
     right.addView(setupCard());
-    right.addView(themeCard());
-    right.addView(splashCard());
     right.addView(ignitionCard());
     right.addView(popupsCard());
+    right.addView(section("Display"));
+    right.addView(themeCard());
+    right.addView(splashCard());
     right.addView(mapsCard());
-    right.addView(statusCard());
-    right.addView(updateCard());
 
     ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
       Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -994,6 +1005,23 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   {
     TextView t = text(s, 13, true, mColors.textDim);
     t.setPadding(0, dp(10), 0, 0);
+    return t;
+  }
+
+  @NonNull
+  private LinearLayout.LayoutParams weighted(float weight)
+  {
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight);
+    lp.setMargins(dp(4), dp(4), dp(4), dp(8));
+    return lp;
+  }
+
+  @NonNull
+  private TextView section(@NonNull String title)
+  {
+    TextView t = text(title.toUpperCase(Locale.ROOT), 12, true, mColors.textDim);
+    t.setLetterSpacing(0.08f);
+    t.setPadding(dp(14), dp(14), dp(14), dp(4));
     return t;
   }
 
