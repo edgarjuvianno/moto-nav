@@ -261,7 +261,7 @@ public final class MotoAppsActivity extends AppCompatActivity
     ic.setColorFilter(mColors.onAccent);
     ic.setPadding(dp(6), dp(6), dp(6), dp(6));
     ic.setBackground(MotoColors.rounded(mColors.accent, dp(9)));
-    head.addView(ic, new LinearLayout.LayoutParams(dp(32), dp(32)));
+    head.addView(ic, new LinearLayout.LayoutParams(dp(30), dp(30)));
     TextView t = text(title, 17, mColors.text, true);
     t.setPadding(dp(10), 0, 0, 0);
     head.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -286,15 +286,32 @@ public final class MotoAppsActivity extends AppCompatActivity
     box.setOrientation(LinearLayout.VERTICAL);
     box.setPadding(dp(12), dp(10), dp(12), dp(10));
     box.setBackground(MotoColors.rounded(mColors.background, dp(14)));
-    box.addView(text(name, 19, mColors.text, true));
-    box.addView(text(sub, 14, mColors.textDim, false));
+    TextView n = text(name, 19, mColors.text, true);
+    n.setSingleLine(true);
+    n.setEllipsize(TextUtils.TruncateAt.END);
+    box.addView(n);
+    if (!sub.isEmpty())
+    {
+      TextView s = text(sub, 14, mColors.textDim, false);
+      s.setMaxLines(2);
+      s.setEllipsize(TextUtils.TruncateAt.END);
+      s.setPadding(0, dp(2), 0, 0);
+      box.addView(s);
+    }
     if (action != null && run != null)
     {
-      TextView b = text(action, 15, mColors.onAccent, true);
+      LinearLayout b = new LinearLayout(this);
       b.setGravity(Gravity.CENTER);
       b.setBackground(MotoColors.rounded(mColors.accent, dp(12)));
       b.setOnClickListener(v -> run.run());
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+      ImageView ic = new ImageView(this);
+      ic.setImageResource(R.drawable.ic_moto_navigate);
+      ic.setColorFilter(mColors.onAccent);
+      LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(17), dp(17));
+      ilp.rightMargin = dp(7);
+      b.addView(ic, ilp);
+      b.addView(text(action, 15, mColors.onAccent, true));
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36));
       lp.topMargin = dp(8);
       box.addView(b, lp);
     }
@@ -334,7 +351,7 @@ public final class MotoAppsActivity extends AppCompatActivity
   @NonNull
   private View bookmarksWidget()
   {
-    LinearLayout w = widget(R.drawable.ic_moto_star, "Bookmarks", () -> backToMap(MotoBar.MENU_PLACES, null));
+    LinearLayout w = widget(R.drawable.ic_moto_star_outline, "Bookmarks", () -> backToMap(MotoBar.MENU_PLACES, null));
     List<MotoPlaces.Place> places = MotoPlaces.load(this);
     w.addView(text(places.isEmpty() ? "No places" : count(places.size(), "place"), 14, mColors.textDim, false));
     w.addView(spacer());
@@ -360,10 +377,9 @@ public final class MotoAppsActivity extends AppCompatActivity
       }
     }
     MotoPlaces.Place target = nearest;
-    String sub = loc == null ? target.title : "Nearest · " + distance(best)
-                                                  + (target.title.isEmpty() || target.title.equalsIgnoreCase(target.nickname)
-                                                         ? ""
-                                                         : " · " + target.title);
+    String place = MotoPlaces.where(target);
+    String sub = loc == null ? (place.isEmpty() ? "Saved place" : place)
+                             : "Nearest · " + distance(best) + (place.isEmpty() ? "" : " · " + place);
     w.addView(feature(target.nickname, sub, "Navigate", () -> backToMap(MotoBar.MENU_NAVIGATE, target.nickname)));
     return w;
   }
@@ -529,12 +545,14 @@ public final class MotoAppsActivity extends AppCompatActivity
   @NonNull
   private TextView button(@NonNull String label, @NonNull View.OnClickListener onClick)
   {
-    TextView t = text(label, 15, mColors.text, false);
+    // Same pill as the Back of Settings and Phone link, toned for the screen colour behind the menu.
+    TextView t = text(label, 14, mColors.text, true);
     t.setGravity(Gravity.CENTER);
-    t.setPadding(dp(16), 0, dp(16), 0);
-    t.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(16)));
+    t.setPadding(dp(16), dp(10), dp(16), dp(10));
+    t.setBackground(MotoColors.rounded(mColors.pill, dp(18)));
     t.setOnClickListener(onClick);
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(52));
+    LinearLayout.LayoutParams lp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     lp.rightMargin = dp(10);
     t.setLayoutParams(lp);
     return t;

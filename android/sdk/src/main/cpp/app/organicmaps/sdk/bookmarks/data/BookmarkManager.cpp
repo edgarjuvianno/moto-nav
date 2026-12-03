@@ -295,6 +295,31 @@ JNIEXPORT void Java_app_organicmaps_sdk_bookmarks_data_BookmarkManager_nativeDel
                                   jni::ToNativeLongVector<kml::TrackIdCollection>(env, jTrackIds));
 }
 
+JNIEXPORT void Java_app_organicmaps_sdk_bookmarks_data_BookmarkManager_nativeReplaceCategoryPins(
+    JNIEnv * env, jclass, jlong catId, jobjectArray jNames, jdoubleArray jLats, jdoubleArray jLons, jint selected)
+{
+  auto const groupId = static_cast<kml::MarkGroupId>(catId);
+  jsize const count = env->GetArrayLength(jNames);
+  jdouble * lats = env->GetDoubleArrayElements(jLats, nullptr);
+  jdouble * lons = env->GetDoubleArrayElements(jLons, nullptr);
+  {
+    auto session = frm()->GetBookmarkManager().GetEditSession();
+    session.ClearGroup(groupId);
+    for (jsize i = 0; i < count; ++i)
+    {
+      kml::BookmarkData bm;
+      jni::TScopedLocalRef jName(env, env->GetObjectArrayElement(jNames, i));
+      kml::SetDefaultStr(bm.m_name, jni::ToNativeString(env, static_cast<jstring>(jName.get())));
+      bm.m_point = mercator::FromLatLon(lats[i], lons[i]);
+      bm.m_color.m_predefinedColor = i == selected ? kml::PredefinedColor::Red : kml::PredefinedColor::Pink;
+      session.CreateBookmark(std::move(bm), groupId);
+    }
+    session.SetIsVisible(groupId, true);
+  }
+  env->ReleaseDoubleArrayElements(jLats, lats, JNI_ABORT);
+  env->ReleaseDoubleArrayElements(jLons, lons, JNI_ABORT);
+}
+
 JNIEXPORT void Java_app_organicmaps_sdk_bookmarks_data_BookmarkManager_nativeMoveBookmarksAndTracks(
     JNIEnv * env, jclass, jlongArray jBookmarkIds, jlongArray jTrackIds, jlong newCatId)
 {

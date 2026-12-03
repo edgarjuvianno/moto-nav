@@ -29,6 +29,9 @@ import androidx.annotation.Nullable;
 import app.organicmaps.MwmActivity;
 import app.organicmaps.MwmApplication;
 import app.organicmaps.sdk.Framework;
+import app.organicmaps.sdk.bookmarks.data.Bookmark;
+import app.organicmaps.sdk.bookmarks.data.BookmarkCategory;
+import app.organicmaps.sdk.bookmarks.data.BookmarkManager;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.routing.RouteMarkData;
 import app.organicmaps.sdk.routing.RouteMarkType;
@@ -63,7 +66,7 @@ final class MotoPanels implements SearchListener
 
     void navigateToSaved(@NonNull MotoPlaces.Place place);
 
-    void saveCurrentLocation();
+    void openMenu();
 
     void savePlace(@NonNull String title, double lat, double lon);
   }
@@ -83,6 +86,10 @@ final class MotoPanels implements SearchListener
   private final Host mHost;
   private final Handler mHandler = new Handler(Looper.getMainLooper());
   final FrameLayout mRoot;
+  // Floats over the visible map; MotoBar places it beside the panel.
+  final FrameLayout mPopup;
+  // Header strip above map and panel while a menu screen (Bookmarks) is open.
+  final LinearLayout mHeader;
 
   private Mode mMode = Mode.NONE;
   private Mode mExplicit = Mode.NONE;
@@ -91,6 +98,16 @@ final class MotoPanels implements SearchListener
   private boolean mPickStop;
   private boolean mPickStart;
   private boolean mSavedTrips;
+  // Trip planner and Bookmarks act as screens of the menu: back returns there, starting a ride stays on the map.
+  private boolean mFromMenu;
+  // Bookmarks screen: the place picked in the list, and a spot tapped on the map waiting to be saved.
+  @Nullable
+  private String mSelectedPlace;
+  @Nullable
+  private MapObject mSaveCandidate;
+  private static final String PIN_CATEGORY = "RYDNEX bookmarks";
+  private long mPinCategory = -1;
+  private boolean mPinsShown = true;
   // A saved ride shown from its stored line; it stops being a preview once anything builds a route.
   @Nullable
   private MotoTripPlans.Plan mPreview;
@@ -118,6 +135,22 @@ final class MotoPanels implements SearchListener
     mRoot = new FrameLayout(activity);
     mRoot.setClickable(true);
     mRoot.setVisibility(View.GONE);
+    mPopup = new FrameLayout(activity);
+    mPopup.setVisibility(View.GONE);
+    mHeader = new LinearLayout(activity);
+    mHeader.setOrientation(LinearLayout.HORIZONTAL);
+    mHeader.setGravity(Gravity.CENTER_VERTICAL);
+    mHeader.setVisibility(View.GONE);
+    // Pins left over from a session that ended on the Bookmarks screen go once bookmarks are loaded.
+    BookmarkManager.INSTANCE.addLoadingListener(new BookmarkManager.BookmarksLoadingListener() {
+      @Override
+      public void onBookmarksLoadingFinished()
+      {
+        updatePins();
+      }
+    });
+    if (!BookmarkManager.INSTANCE.isAsyncBookmarksLoadingInProgress())
+      mHandler.post(this::updatePins);
   }
 
   @NonNull
@@ -157,8 +190,17 @@ final class MotoPanels implements SearchListener
   void openSaved(boolean trips)
   {
     mSavedTrips = trips;
+    mFromMenu = true;
+    mSelectedPlace = null;
+    mSaveCandidate = null;
     mExplicit = Mode.SAVED;
+    boolean was = mMode == Mode.SAVED;
     sync();
+    if (was)
+    {
+      render();
+      mHost.onPanelModeChanged();
+    }
   }
 
   void startPlanNamed(@NonNull String name)
@@ -173,6 +215,11 @@ final class MotoPanels implements SearchListener
 
   void setPlace(@Nullable MapObject place)
   {
+    if (isBookmarks())
+    {
+      onBookmarksMapTap(place);
+      return;
+    }
     if (mLocalPlace && place == null)
       return;
     mLocalPlace = false;
@@ -201,7 +248,12 @@ final class MotoPanels implements SearchListener
       closePlace();
       return true;
     }
-    case SEARCH, SAVED ->
+    case SAVED ->
+    {
+      backFromSaved();
+      return true;
+    }
+    case SEARCH ->
     {
       closeExplicit();
       return true;
@@ -232,13 +284,23 @@ final class MotoPanels implements SearchListener
       mActivity.closePlacePage();
   }
 
+  private void backFromSaved()
+  {
+    boolean menu = mFromMenu;
+    closeExplicit();
+    if (menu)
+      mHost.openMenu();
+  }
+
   private void closeExplicit()
   {
+    mFromMenu = false;
     boolean wasSearch = mExplicit == Mode.SEARCH;
     mExplicit = Mode.NONE;
     mPickStop = false;
     mPickStart = false;
     mFromSearch = false;
+    mSaveCandidate = null;
     if (wasSearch)
       stopSearch();
     sync();
@@ -271,6 +333,9 @@ final class MotoPanels implements SearchListener
     mRoot.removeAllViews();
     MotoColors c = mHost.colors();
     mRoot.setBackgroundColor(c.card);
+    updatePins();
+    renderPopup();
+    renderHeader();
     if (mMode == Mode.NONE)
     {
       mRoot.setVisibility(View.GONE);
@@ -280,7 +345,7 @@ final class MotoPanels implements SearchListener
     View content = switch (mMode)
     {
       case SEARCH -> buildSearch();
-      case SAVED -> buildSaved();
+      case SAVED -> mSavedTrips ? buildSaved() : buildBookmarks();
       case PLACE -> buildPlace();
       case ROUTE -> buildRoute();
       default -> new View(mActivity);
@@ -629,11 +694,9 @@ final class MotoPanels implements SearchListener
   private View buildSaved()
   {
     LinearLayout col = column();
-    List<MotoPlaces.Place> places = mSavedTrips ? java.util.Collections.emptyList() : MotoPlaces.load(mActivity);
-    List<MotoTripPlans.Plan> plans = mSavedTrips ? MotoTripPlans.load(mActivity) : java.util.Collections.emptyList();
-    String title = mSavedTrips ? (plans.isEmpty() ? "No saved trips yet" : "Trip planner")
-                               : (places.isEmpty() ? "No bookmarks yet" : "Bookmarks");
-    col.addView(header(title, null, this::closeExplicit));
+    List<MotoTripPlans.Plan> plans = MotoTripPlans.load(mActivity);
+    String title = plans.isEmpty() ? "No saved trips yet" : "Trip planner";
+    col.addView(header(title, null, this::backFromSaved));
     ScrollView scroll = new ScrollView(mActivity);
     LinearLayout list = new LinearLayout(mActivity);
     list.setOrientation(LinearLayout.VERTICAL);
@@ -660,25 +723,346 @@ final class MotoPanels implements SearchListener
       });
       list.addView(r, rowParams());
     }
-    for (MotoPlaces.Place p : places)
-    {
-      String sub = p.title.isEmpty() || p.title.equalsIgnoreCase(p.nickname) ? "" : p.title;
-      list.addView(row(p.nickname, sub, distanceTo(loc, p.lat, p.lon), () -> {
-        closeExplicit();
-        mHost.navigateToSaved(p);
-      }), rowParams());
-    }
-    if (!mSavedTrips)
-      list.addView(row("+  Save my current location", "", "", () -> {
-        closeExplicit();
-        mHost.saveCurrentLocation();
-      }), rowParams());
     scroll.addView(list, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                                     ViewGroup.LayoutParams.WRAP_CONTENT));
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
     lp.topMargin = dp(12);
     col.addView(scroll, lp);
     return col;
+  }
+
+  private boolean isBookmarks()
+  {
+    return mMode == Mode.SAVED && !mSavedTrips;
+  }
+
+  // A full screen of its own: MotoBar hides the dock and shows mHeader.
+  boolean isScreen()
+  {
+    return isBookmarks();
+  }
+
+  private void renderHeader()
+  {
+    mHeader.removeAllViews();
+    if (!isScreen())
+    {
+      mHeader.setVisibility(View.GONE);
+      return;
+    }
+    MotoColors c = mHost.colors();
+    TextView back = text(14, true, c.text);
+    back.setText("Back");
+    back.setGravity(Gravity.CENTER);
+    back.setPadding(dp(16), dp(10), dp(16), dp(10));
+    back.setBackground(MotoColors.rounded(c.pill, dp(18)));
+    back.setOnClickListener(v -> backFromSaved());
+    mHeader.addView(back);
+    TextView t = text(20, true, c.text);
+    t.setText("Bookmarks");
+    t.setPadding(dp(16), 0, 0, 0);
+    mHeader.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    TextView hint = text(SMALL_SP, false, c.textDim);
+    hint.setText("Tap a spot on the map to save it");
+    mHeader.addView(hint);
+    mHeader.setVisibility(View.VISIBLE);
+  }
+
+  @NonNull
+  private View buildBookmarks()
+  {
+    MotoColors c = mHost.colors();
+    LinearLayout col = column();
+    List<MotoPlaces.Place> places = MotoPlaces.load(mActivity);
+    ScrollView scroll = new ScrollView(mActivity);
+    LinearLayout list = new LinearLayout(mActivity);
+    list.setOrientation(LinearLayout.VERTICAL);
+    Location loc = MwmApplication.from(mActivity).getLocationHelper().getSavedLocation();
+    for (MotoPlaces.Place p : places)
+      list.addView(bookmarkRow(p, distanceTo(loc, p.lat, p.lon), p.nickname.equals(mSelectedPlace)), rowParams());
+    if (places.isEmpty())
+    {
+      TextView empty = text(BODY_SP, false, c.textDim);
+      empty.setText("No bookmarks yet");
+      list.addView(empty);
+    }
+    scroll.addView(list, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                    ViewGroup.LayoutParams.WRAP_CONTENT));
+    col.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+    return col;
+  }
+
+  @NonNull
+  private View bookmarkRow(@NonNull MotoPlaces.Place p, @NonNull String dist, boolean selected)
+  {
+    MotoColors c = mHost.colors();
+    LinearLayout box = new LinearLayout(mActivity);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setPadding(dp(14), dp(9), dp(8), dp(9));
+    android.graphics.drawable.GradientDrawable bg =
+        MotoColors.rounded(selected ? (c.accent & 0x00FFFFFF) | 0x1F000000 : c.surfaceHigh, dp(14));
+    if (selected)
+      bg.setStroke(dp(2), c.accent);
+    box.setBackground(bg);
+    LinearLayout row = new LinearLayout(mActivity);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    LinearLayout texts = new LinearLayout(mActivity);
+    texts.setOrientation(LinearLayout.VERTICAL);
+    TextView t = text(BODY_SP, true, c.text);
+    t.setText(p.nickname);
+    t.setSingleLine(true);
+    t.setEllipsize(TextUtils.TruncateAt.END);
+    texts.addView(t);
+    String where = MotoPlaces.where(p);
+    if (!where.isEmpty())
+    {
+      TextView s = text(SMALL_SP, false, c.textDim);
+      s.setText(where);
+      s.setSingleLine(true);
+      s.setEllipsize(TextUtils.TruncateAt.END);
+      LinearLayout.LayoutParams slp =
+          new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      slp.topMargin = dp(2);
+      texts.addView(s, slp);
+    }
+    row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    if (!dist.isEmpty())
+    {
+      TextView d = text(SMALL_SP + 1, true, c.accent);
+      d.setText(dist);
+      d.setPadding(dp(10), 0, dp(6), 0);
+      row.addView(d);
+    }
+    android.widget.ImageView trash = new android.widget.ImageView(mActivity);
+    trash.setImageDrawable(tinted(app.organicmaps.R.drawable.ic_delete, c.accent));
+    trash.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+    trash.setPadding(dp(8), dp(8), dp(8), dp(8));
+    trash.setBackground(MotoColors.rounded(c.card, dp(10)));
+    trash.setOnClickListener(v -> confirmDeletePlace(p));
+    row.addView(trash, new LinearLayout.LayoutParams(dp(38), dp(38)));
+    box.addView(row);
+    if (selected)
+    {
+      LinearLayout go = new LinearLayout(mActivity);
+      go.setGravity(Gravity.CENTER);
+      go.setBackground(MotoColors.rounded(c.accent, dp(10)));
+      android.widget.ImageView nav = new android.widget.ImageView(mActivity);
+      nav.setImageDrawable(tinted(app.organicmaps.R.drawable.ic_moto_navigate, c.onAccent));
+      LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(dp(17), dp(17));
+      nlp.rightMargin = dp(7);
+      go.addView(nav, nlp);
+      TextView gl = text(15, true, c.onAccent);
+      gl.setText("Navigate");
+      go.addView(gl);
+      go.setOnClickListener(v -> {
+        closeExplicit();
+        mHost.navigateToSaved(p);
+      });
+      LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
+      glp.topMargin = dp(8);
+      glp.rightMargin = dp(6);
+      box.addView(go, glp);
+    }
+    box.setOnClickListener(v -> selectPlace(p));
+    return box;
+  }
+
+  private void selectPlace(@NonNull MotoPlaces.Place p)
+  {
+    mSelectedPlace = p.nickname;
+    mSaveCandidate = null;
+    Framework.nativeZoomToPoint(p.lat, p.lon, 16, true);
+    render();
+  }
+
+  private void confirmDeletePlace(@NonNull MotoPlaces.Place p)
+  {
+    new android.app.AlertDialog.Builder(mActivity)
+        .setMessage("Delete bookmark \"" + p.nickname + "\"?")
+        .setPositiveButton("Delete", (d, w) -> {
+          MotoPlaces.remove(mActivity, p);
+          if (p.nickname.equals(mSelectedPlace))
+            mSelectedPlace = null;
+          render();
+        })
+        .setNegativeButton("Cancel", null)
+        .show();
+  }
+
+  // On the bookmarks screen a map tap picks one of its pins or offers to save the tapped spot.
+  private void onBookmarksMapTap(@Nullable MapObject place)
+  {
+    mSaveCandidate = null;
+    if (place instanceof Bookmark b && b.getCategoryId() == mPinCategory)
+    {
+      MotoPlaces.Place nearest = null;
+      float best = Float.MAX_VALUE;
+      float[] out = new float[1];
+      for (MotoPlaces.Place p : MotoPlaces.load(mActivity))
+      {
+        Location.distanceBetween(b.getLat(), b.getLon(), p.lat, p.lon, out);
+        if (out[0] < best)
+        {
+          best = out[0];
+          nearest = p;
+        }
+      }
+      if (nearest != null)
+        mSelectedPlace = nearest.nickname;
+      render();
+      return;
+    }
+    mSaveCandidate = place;
+    renderPopup();
+  }
+
+  private void renderPopup()
+  {
+    mPopup.removeAllViews();
+    MapObject p = mSaveCandidate;
+    if (p == null || !isBookmarks())
+    {
+      mPopup.setVisibility(View.GONE);
+      return;
+    }
+    MotoColors c = mHost.colors();
+    // A POI's own name, else the street: a type like "Building" is no name to say later.
+    // An unnamed feature is titled by its type and has no subtitle.
+    String name = p.getTitle();
+    String sub = p.getSubtitle();
+    if (name == null || name.isEmpty() || sub == null || sub.isEmpty())
+      name = MotoPlaces.spotName(p.getLat(), p.getLon());
+    LinearLayout card = new LinearLayout(mActivity);
+    card.setOrientation(LinearLayout.VERTICAL);
+    card.setPadding(dp(14), dp(12), dp(14), dp(12));
+    card.setBackground(MotoColors.rounded(c.card, dp(16)));
+    card.setElevation(dp(8));
+    card.setClickable(true);
+    TextView t = text(BODY_SP, true, c.text);
+    t.setText(name.isEmpty() ? "Selected spot" : name);
+    t.setSingleLine(true);
+    t.setEllipsize(TextUtils.TruncateAt.END);
+    card.addView(t);
+    Location loc = MwmApplication.from(mActivity).getLocationHelper().getSavedLocation();
+    String dist = distanceTo(loc, p.getLat(), p.getLon());
+    if (!dist.isEmpty())
+    {
+      TextView d = text(SMALL_SP, false, c.textDim);
+      d.setText(dist + " from you");
+      LinearLayout.LayoutParams dlp =
+          new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      dlp.topMargin = dp(3);
+      card.addView(d, dlp);
+    }
+    EditText input = new EditText(mActivity);
+    input.setSingleLine(true);
+    input.setText(name);
+    input.setHint("Name you will say, e.g. office");
+    input.setSelectAllOnFocus(true);
+    input.setTextColor(c.text);
+    input.setHintTextColor(c.textDim);
+    input.setTextSize(TypedValue.COMPLEX_UNIT_SP, BODY_SP - 1);
+    input.setImeOptions(EditorInfo.IME_ACTION_DONE);
+    input.setPadding(dp(10), dp(8), dp(10), dp(8));
+    input.setBackground(MotoColors.rounded(c.surfaceHigh, dp(10)));
+    LinearLayout.LayoutParams ilp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    ilp.topMargin = dp(8);
+    card.addView(input, ilp);
+    LinearLayout buttons = new LinearLayout(mActivity);
+    buttons.setOrientation(LinearLayout.HORIZONTAL);
+    TextView cancel = pill("Cancel", false);
+    cancel.setOnClickListener(v -> {
+      mSaveCandidate = null;
+      mActivity.closePlacePage();
+      renderPopup();
+    });
+    buttons.addView(cancel, new LinearLayout.LayoutParams(0, dp(40), 1f));
+    TextView save = pill("★ Save bookmark", true);
+    final String title = name;
+    Runnable doSave = () -> {
+      String nick = input.getText().toString().trim();
+      if (nick.isEmpty())
+        return;
+      InputMethodManager imm = (InputMethodManager) mActivity.getSystemService(Context.INPUT_METHOD_SERVICE);
+      if (imm != null)
+        imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
+      MotoPlaces.add(mActivity, new MotoPlaces.Place(nick, title, p.getLat(), p.getLon()));
+      mSelectedPlace = nick;
+      mSaveCandidate = null;
+      mActivity.closePlacePage();
+      render();
+    };
+    save.setOnClickListener(v -> doSave.run());
+    input.setOnEditorActionListener((v, action, e) -> {
+      doSave.run();
+      return true;
+    });
+    LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(0, dp(40), 2f);
+    slp.leftMargin = dp(8);
+    buttons.addView(save, slp);
+    LinearLayout.LayoutParams blp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    blp.topMargin = dp(10);
+    card.addView(buttons, blp);
+    mPopup.addView(card, new FrameLayout.LayoutParams(dp(280), ViewGroup.LayoutParams.WRAP_CONTENT,
+                                                      Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+    mPopup.setVisibility(View.VISIBLE);
+  }
+
+  // Bookmarks live in MotoPlaces; while their screen is open they are mirrored as pins in a hidden core category.
+  private void updatePins()
+  {
+    boolean show = isBookmarks();
+    if (!show && !mPinsShown)
+      return;
+    BookmarkManager bm = BookmarkManager.INSTANCE;
+    if (bm.isAsyncBookmarksLoadingInProgress())
+      return;
+    if (mPinCategory < 0)
+    {
+      for (BookmarkCategory cat : bm.getCategories())
+        if (PIN_CATEGORY.equals(cat.getName()))
+          mPinCategory = cat.getId();
+      if (mPinCategory < 0)
+      {
+        if (!show)
+        {
+          mPinsShown = false;
+          return;
+        }
+        mPinCategory = bm.createCategory(PIN_CATEGORY);
+      }
+    }
+    List<MotoPlaces.Place> places = show ? MotoPlaces.load(mActivity) : java.util.Collections.emptyList();
+    String[] names = new String[places.size()];
+    double[] lats = new double[places.size()];
+    double[] lons = new double[places.size()];
+    int selected = -1;
+    for (int i = 0; i < places.size(); i++)
+    {
+      MotoPlaces.Place p = places.get(i);
+      names[i] = p.nickname;
+      lats[i] = p.lat;
+      lons[i] = p.lon;
+      if (p.nickname.equals(mSelectedPlace))
+        selected = i;
+    }
+    bm.replaceCategoryPins(mPinCategory, names, lats, lons, selected);
+    mPinsShown = show;
+  }
+
+  @NonNull
+  private TextView pill(@NonNull String label, boolean primary)
+  {
+    MotoColors c = mHost.colors();
+    TextView b = text(15, true, primary ? c.onAccent : c.text);
+    b.setText(label);
+    b.setGravity(Gravity.CENTER);
+    b.setPadding(dp(16), 0, dp(16), 0);
+    b.setBackground(MotoColors.rounded(primary ? c.accent : c.surfaceHigh, dp(12)));
+    return b;
   }
 
   @NonNull

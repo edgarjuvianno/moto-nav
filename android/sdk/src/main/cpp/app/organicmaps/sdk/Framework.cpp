@@ -16,6 +16,8 @@
 #include "map/routing_mark.hpp"
 #include "map/user_mark.hpp"
 
+#include "search/reverse_geocoder.hpp"
+
 #include "storage/country_info_getter.hpp"
 #include "storage/storage_defines.hpp"
 #include "storage/storage_helpers.hpp"
@@ -813,6 +815,23 @@ JNIEXPORT jstring Java_app_organicmaps_sdk_Framework_nativeGetAddress(JNIEnv * e
 {
   auto const info = frm()->GetAddressAtPoint(mercator::FromLatLon(lat, lon));
   return jni::ToJavaString(env, info.FormatAddress());
+}
+
+// Name of the street closest to the point within 80 m, for naming spots that have no address.
+JNIEXPORT jstring Java_app_organicmaps_sdk_Framework_nativeGetNearestStreet(JNIEnv * env, jclass, jdouble lat,
+                                                                           jdouble lon)
+{
+  auto const pt = mercator::FromLatLon(lat, lon);
+  auto & f = *frm();
+  auto const & dataSource = f.GetDataSource();
+  auto const mwmId =
+      dataSource.GetMwmIdByCountryFile(platform::CountryFile(f.GetCountryInfoGetter().GetRegionCountryId(pt)));
+  if (!mwmId.IsAlive())
+    return jni::ToJavaString(env, "");
+  auto const streets = search::ReverseGeocoder(dataSource).GetNearbyStreets(mwmId, pt);
+  if (streets.empty() || streets.front().m_distanceMeters > 80)
+    return jni::ToJavaString(env, "");
+  return jni::ToJavaString(env, std::string(streets.front().GetDefaultName()));
 }
 
 JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeClearApiPoints(JNIEnv * env, jclass clazz)
