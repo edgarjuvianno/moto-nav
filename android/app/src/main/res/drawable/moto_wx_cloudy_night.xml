@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Weather card illustration, from the RYDNEX head unit spec. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+  android:width="187dp"
+  android:height="100dp"
+  android:viewportWidth="187"
+  android:viewportHeight="100">
+  <path android:fillColor="#222B44" android:pathData="M0,0h187v100h-187z"/>
+  <path android:fillColor="#FFFFFF" android:pathData="M99.1,14a0.9,0.9 0 1,0 1.8,0a0.9,0.9 0 1,0 -1.8,0zM117.1,40a0.9,0.9 0 1,0 1.8,0a0.9,0.9 0 1,0 -1.8,0z"/>
+  <path android:fillColor="#F4E7B8" android:fillAlpha="0.12" android:pathData="M119.2,26a20.8,20.8 0 1,0 41.6,0a20.8,20.8 0 1,0 -41.6,0z"/>
+  <path android:fillColor="#F4E7B8" android:pathData="M127,26a13,13 0 1,0 26,0a13,13 0 1,0 -26,0z"/>
+  <path android:fillColor="#222B44" android:pathData="M134.41,22.1a11.44,11.44 0 1,0 22.88,0a11.44,11.44 0 1,0 -22.88,0z"/>
+  <path android:fillColor="#45516E" android:pathData="M116,44a34,12 0 1,0 68,0a34,12 0 1,0 -68,0zM127,37a13,13 0 1,0 26,0a13,13 0 1,0 -26,0zM145,33a15,15 0 1,0 30,0a15,15 0 1,0 -30,0z"/>
+  <path android:fillColor="#56627F" android:pathData="M152.2,61.6a23.8,8.4 0 1,0 47.6,0a23.8,8.4 0 1,0 -47.6,0zM159.9,56.7a9.1,9.1 0 1,0 18.2,0a9.1,9.1 0 1,0 -18.2,0zM172.5,53.9a10.5,10.5 0 1,0 21,0a10.5,10.5 0 1,0 -21,0z"/>
+</vector>

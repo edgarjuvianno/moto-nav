@@ -126,6 +126,9 @@ public final class MotoBar extends LinearLayout
   @Nullable
   private View mRoot;
   private final LinearLayout mLoader;
+  /// "No GPS" in the bottom-left map corner on the home screen.
+  private final TextView mGpsPill;
+  private boolean mGpsLost;
   private final android.widget.ProgressBar mLoaderSpinner;
   private final TextView mLoaderText;
   private final TextView mLoaderCancel;
@@ -460,8 +463,14 @@ public final class MotoBar extends LinearLayout
         new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                                                     ViewGroup.LayoutParams.WRAP_CONTENT,
                                                     Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-    loaderLp.topMargin = bar.dp(16);
+    // Below the search box, which sits over the top-left of the map.
+    loaderLp.topMargin = bar.dp(12 + 54 + 12);
     mapCard.addView(bar.mLoader, loaderLp);
+    android.widget.FrameLayout.LayoutParams gpsLp = new android.widget.FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT, bar.dp(34), Gravity.BOTTOM | Gravity.START);
+    gpsLp.leftMargin = bar.dp(12);
+    gpsLp.bottomMargin = bar.dp(12);
+    mapCard.addView(bar.mGpsPill, gpsLp);
     bar.mMapCard = mapCard;
     bar.mRoot = column;
     sBar = bar;
@@ -750,6 +759,8 @@ public final class MotoBar extends LinearLayout
     mLoaderSpinner.setIndeterminate(true);
     mLoader.addView(mLoaderSpinner, new LayoutParams(dp(28), dp(28)));
     mLoaderText = text(17, true);
+    mLoaderText.setSingleLine(true);
+    mLoaderText.setEllipsize(TextUtils.TruncateAt.END);
     mLoaderText.setPadding(dp(12), 0, dp(16), 0);
     mLoader.addView(mLoaderText, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     mLoaderCancel = text(15, true);
@@ -758,6 +769,13 @@ public final class MotoBar extends LinearLayout
     mLoaderCancel.setPadding(dp(16), 0, dp(16), 0);
     mLoaderCancel.setOnClickListener(v -> endNavigation());
     mLoader.addView(mLoaderCancel, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)));
+
+    mGpsPill = text(15, true);
+    mGpsPill.setGravity(Gravity.CENTER_VERTICAL);
+    mGpsPill.setCompoundDrawablePadding(dp(6));
+    mGpsPill.setPadding(dp(12), 0, dp(14), 0);
+    mGpsPill.setElevation(dp(6));
+    mGpsPill.setVisibility(GONE);
 
     mListen = new android.widget.FrameLayout(activity);
     mListen.setVisibility(GONE);
@@ -846,6 +864,8 @@ public final class MotoBar extends LinearLayout
 
     mInfoCard = new android.widget.FrameLayout(activity);
     mInfoCard.setPadding(dp(16), dp(12), dp(16), dp(12));
+    // The weather illustration fills the card up to its rounded edge.
+    mInfoCard.setClipToOutline(true);
 
     mIdleBox = new LinearLayout(activity);
     mIdleBox.setOrientation(VERTICAL);
@@ -1359,6 +1379,7 @@ public final class MotoBar extends LinearLayout
     boolean bar = !want && !rc.isNavigating();
     mSearchBox.setVisibility(bar ? VISIBLE : GONE);
     mFuel.setVisibility(bar ? VISIBLE : GONE);
+    updateGpsPill();
     if (mStageAnim != null)
       mStageAnim.cancel();
     mSide.setVisibility(VISIBLE);
@@ -1461,11 +1482,10 @@ public final class MotoBar extends LinearLayout
     mLoader.setBackground(MotoColors.rounded(c.card, dp(28)));
     mLoaderSpinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(c.accent));
     mLoaderText.setTextColor(c.text);
+    mGpsPill.setBackground(MotoColors.rounded(c.background, dp(12)));
     mLoaderCancel.setTextColor(c.text);
     mLoaderCancel.setBackground(MotoColors.rounded(c.surfaceHigh, dp(20)));
     mDock.setBackground(MotoColors.rounded(c.card, dp(27)));
-    mWxBox.setColors(c);
-    mWxNav.setColors(c);
     renderWeather();
     renderNotifs();
     updateDots();
@@ -1522,7 +1542,12 @@ public final class MotoBar extends LinearLayout
   private void updateClock()
   {
     Date now = new Date();
-    mClock.setText(new SimpleDateFormat("HH:mm", INDONESIA).format(now));
+    String clock = new SimpleDateFormat("HH:mm", INDONESIA).format(now);
+    if (clock.equals(mClock.getText().toString()))
+      return;
+    mClock.setText(clock);
+    // Once a minute: the forecast age, day or night, and the 3 hour expiry of the weather card.
+    renderWeather();
     mDate.setText(new SimpleDateFormat("EEE d MMM", INDONESIA).format(now));
   }
 
@@ -1632,6 +1657,7 @@ public final class MotoBar extends LinearLayout
     app.organicmaps.sdk.routing.RoutingInfo info = navigating ? rc.getCachedRoutingInfo() : null;
     mSearchBox.setVisibility(navigating || mFocus ? GONE : VISIBLE);
     mFuel.setVisibility(navigating || mFocus ? GONE : VISIBLE);
+    updateGpsPill();
     mSaveDest.setVisibility(navigating ? VISIBLE : GONE);
     mNavBox.setVisibility(navigating ? VISIBLE : GONE);
     mEndNav.setVisibility(navigating ? VISIBLE : GONE);
@@ -1701,8 +1727,18 @@ public final class MotoBar extends LinearLayout
     String gps = !permission || !mProviderEnabled ? "No GPS"
                : fresh && loc != null          ? "GPS ±" + Math.round(loc.getAccuracy()) + " m"
                                                : "GPS searching";
-    mWxBox.setGps(gps, tint);
-    mWxNav.setGps(gps, tint);
+    mGpsLost = !fresh;
+    mGpsPill.setText(gps);
+    mGpsPill.setTextColor(tint);
+    android.graphics.drawable.Drawable gpsIcon = ContextCompat.getDrawable(mActivity, R.drawable.ic_moto_gps);
+    if (gpsIcon != null)
+    {
+      gpsIcon = gpsIcon.mutate();
+      gpsIcon.setTint(tint);
+      gpsIcon.setBounds(0, 0, dp(16), dp(16));
+    }
+    mGpsPill.setCompoundDrawablesRelative(gpsIcon, null, null, null);
+    updateGpsPill();
     updateIdleCard(RoutingController.get().isNavigating());
     if (!permission)
       mGpsText.setText("GPS · no permission");
@@ -1712,6 +1748,13 @@ public final class MotoBar extends LinearLayout
       mGpsText.setText("GPS · " + mSatsUsed + " sats · ±" + Math.round(loc.getAccuracy()) + " m");
     else
       mGpsText.setText("GPS · searching " + mSatsUsed + "/" + mSatsSeen);
+  }
+
+  /// Home screen only: navigation has its own GPS wait indicator and a side panel covers that corner.
+  private void updateGpsPill()
+  {
+    boolean show = mGpsLost && !mFocus && !RoutingController.get().isNavigating();
+    mGpsPill.setVisibility(show ? VISIBLE : GONE);
   }
 
   private void updateMedia(@Nullable String title, @Nullable String artist)
@@ -2449,6 +2492,14 @@ public final class MotoBar extends LinearLayout
   /// Forecasts older than this give the card back to the speed readout.
   private static final long WEATHER_FRESH_MS = 3 * 3600_000L;
 
+  private static final long WEATHER_STALE_MIN = 30;
+
+  private static boolean isDayHour()
+  {
+    int hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+    return hour >= 6 && hour < 18;
+  }
+
   private boolean isWeatherFresh()
   {
     Messages.Weather w = mWeather;
@@ -2462,6 +2513,10 @@ public final class MotoBar extends LinearLayout
     boolean weather = !navigating && fresh;
     mIdleBox.setVisibility(navigating || weather ? GONE : VISIBLE);
     mWxBox.setVisibility(weather ? VISIBLE : GONE);
+    if (weather)
+      mInfoCard.setPadding(0, 0, 0, 0);
+    else
+      mInfoCard.setPadding(dp(16), dp(12), dp(16), dp(12));
     boolean inPager = mWxNavPage.getParent() != null;
     if (navigating && fresh && !inPager)
       mPager.addPage(mWxNavPage, 1);
@@ -2482,8 +2537,19 @@ public final class MotoBar extends LinearLayout
     Messages.Weather w = mWeather;
     if (w == null || mColors == null)
       return;
-    mWxBox.render(w);
-    mWxNav.render(w);
+    Location loc = mLocation != null ? mLocation
+                                     : MwmApplication.from(mActivity).getLocationHelper().getSavedLocation();
+    long now = System.currentTimeMillis();
+    boolean day = loc != null ? app.organicmaps.sdk.Framework.nativeIsDayTime(now / 1000, loc.getLatitude(),
+                                                                               loc.getLongitude())
+                              : isDayHour();
+    // A forecast is refreshed every 15 minutes; one older than that could not be, so its age is shown.
+    long ageMin = (now - w.time * 1000) / 60_000L;
+    String age = ageMin < WEATHER_STALE_MIN ? null
+               : ageMin < 60               ? "updated " + ageMin + " min ago"
+                                           : "updated " + (ageMin / 60) + " h ago";
+    mWxBox.render(w, day, age);
+    mWxNav.render(w, day, age);
     updateIdleCard(RoutingController.get().isNavigating());
   }
 
