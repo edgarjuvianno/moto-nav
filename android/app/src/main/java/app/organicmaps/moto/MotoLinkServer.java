@@ -88,6 +88,8 @@ public final class MotoLinkServer
   private static final String PREFS = "moto_link";
   private static final String KEY_ADDRESS = "phone_address";
   private static final String KEY_NAME = "phone_name";
+  // A name the rider gave the phone on RYDNEX, shown instead of the phone's own name.
+  private static final String KEY_ALIAS = "phone_alias";
   private static final String KEY_APP = "phone_app";
   private static final String KEY_LAST_SEEN = "phone_last_seen";
   private static final String KEY_WEATHER = "weather";
@@ -453,8 +455,17 @@ public final class MotoLinkServer
   @NonNull
   public String getPhoneName()
   {
-    String name = mPrefs.getString(KEY_NAME, "");
+    String name = mPrefs.getString(KEY_ALIAS, "");
+    if (name == null || name.isEmpty())
+      name = mPrefs.getString(KEY_NAME, "");
     return name == null || name.isEmpty() ? "Phone" : name;
+  }
+
+  /// An empty alias goes back to the phone's own name.
+  public void setPhoneAlias(@NonNull String alias)
+  {
+    mPrefs.edit().putString(KEY_ALIAS, alias.trim()).apply();
+    changed();
   }
 
   @NonNull
@@ -541,7 +552,7 @@ public final class MotoLinkServer
   public void forgetPhone()
   {
     String address = pairedAddress();
-    mPrefs.edit().remove(KEY_ADDRESS).remove(KEY_NAME).remove(KEY_APP).remove(KEY_LAST_SEEN).apply();
+    mPrefs.edit().remove(KEY_ADDRESS).remove(KEY_NAME).remove(KEY_ALIAS).remove(KEY_APP).remove(KEY_LAST_SEEN).apply();
     if (address != null)
     {
       Peer peer = mPeers.get(address);
@@ -973,7 +984,7 @@ public final class MotoLinkServer
         if (oldPeer != null)
           disconnect(oldPeer);
       }
-      mPrefs.edit().putString(KEY_ADDRESS, key(device)).apply();
+      mPrefs.edit().putString(KEY_ADDRESS, key(device)).remove(KEY_ALIAS).apply();
       Log.i(TAG, "Paired a new phone");
       closePairing();
     }
