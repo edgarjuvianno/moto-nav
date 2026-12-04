@@ -319,6 +319,12 @@ public class Framework
   /// Draws a saved route line without routing; the next route build or closing the route removes it.
   public static native void nativeShowSavedRoute(@NonNull double[] latLons);
 
+  // Dashed lines through [lat0, lon0, lat1, lon1, ...] over the current route, the map framed on them and on the fit
+  // points; nativeHideDetour() removes them.
+  public static native void nativeShowDetour(@NonNull double[] latLons, @NonNull double[] fit);
+
+  public static native void nativeHideDetour();
+
   @NonNull
   public static native TransitRouteInfo nativeGetTransitRouteInfo();
   /**

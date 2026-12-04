@@ -1566,6 +1566,29 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeShowSavedRoute(JNIEnv * 
   frm()->GetRoutingManager().ShowSavedRoute(std::move(points));
 }
 
+static std::vector<m2::PointD> ToMercator(JNIEnv * env, jdoubleArray latLons)
+{
+  jsize const size = env->GetArrayLength(latLons);
+  jdouble * values = env->GetDoubleArrayElements(latLons, nullptr);
+  std::vector<m2::PointD> points;
+  points.reserve(size / 2);
+  for (jsize i = 0; i + 1 < size; i += 2)
+    points.push_back(mercator::FromLatLon(values[i], values[i + 1]));
+  env->ReleaseDoubleArrayElements(latLons, values, JNI_ABORT);
+  return points;
+}
+
+JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeShowDetour(JNIEnv * env, jclass, jdoubleArray latLons,
+                                                                   jdoubleArray fit)
+{
+  frm()->GetRoutingManager().ShowDetour(ToMercator(env, latLons), ToMercator(env, fit));
+}
+
+JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeHideDetour(JNIEnv *, jclass)
+{
+  frm()->GetRoutingManager().HideDetour();
+}
+
 JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeMoveRoutePoint(JNIEnv * env, jclass, jint currentIndex,
                                                                        jint targetIndex)
 {
