@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNull;
 
 import app.organicmaps.sdk.routing.RouteMarkData;
 import app.organicmaps.sdk.routing.RouteMarkType;
+import id.moto.link.protocol.Geo;
 import java.util.List;
 import org.junit.Test;
 
@@ -96,7 +97,7 @@ public class MotoTripPlansTest
       line[2 * i + 1] = 107.6;
     }
 
-    double[] simplified = MotoTripPlans.simplify(line, MotoTripPlans.LINE_TOLERANCE_M);
+    double[] simplified = Geo.simplify(line, MotoTripPlans.LINE_TOLERANCE_M);
 
     assertArrayEquals(new double[] {-6.9, 107.6, -6.9 + 9 * STEP, 107.6}, simplified, 1e-12);
   }
@@ -108,7 +109,7 @@ public class MotoTripPlansTest
     double[] line = {-6.9, 107.6, -6.9 + STEP, 107.6, -6.9 + 2 * STEP, 107.6, -6.9 + 2 * STEP, 107.6 + STEP,
                      -6.9 + 2 * STEP, 107.6 + 2 * STEP};
 
-    double[] simplified = MotoTripPlans.simplify(line, MotoTripPlans.LINE_TOLERANCE_M);
+    double[] simplified = Geo.simplify(line, MotoTripPlans.LINE_TOLERANCE_M);
 
     assertArrayEquals(new double[] {-6.9, 107.6, -6.9 + 2 * STEP, 107.6, -6.9 + 2 * STEP, 107.6 + 2 * STEP},
                       simplified, 1e-12);
@@ -120,7 +121,7 @@ public class MotoTripPlansTest
     // A 1 m sideways wobble (about 0.000009 degrees) on a straight road.
     double[] line = {-6.9, 107.6, -6.9 + STEP, 107.6 + 0.000009, -6.9 + 2 * STEP, 107.6};
 
-    assertEquals(4, MotoTripPlans.simplify(line, MotoTripPlans.LINE_TOLERANCE_M).length);
+    assertEquals(4, Geo.simplify(line, MotoTripPlans.LINE_TOLERANCE_M).length);
   }
 
   @Test
@@ -128,7 +129,7 @@ public class MotoTripPlansTest
   {
     double[] line = {0, 0, 0.001, 0, 0.002, 0};
 
-    assertEquals(222.4, MotoTripPlans.lengthMeters(line), 0.5);
+    assertEquals(222.4, Geo.lengthMeters(line), 0.5);
   }
 
   @Test
@@ -144,7 +145,7 @@ public class MotoTripPlansTest
     MotoTripPlans.SavedRoute route = MotoTripPlans.savedRoute(line, 600);
 
     assertEquals(4, route.line.length);
-    assertEquals(MotoTripPlans.lengthMeters(line), route.meters, 1e-9);
+    assertEquals(Geo.lengthMeters(line), route.meters, 1e-9);
     assertEquals(600, route.seconds);
   }
 }
