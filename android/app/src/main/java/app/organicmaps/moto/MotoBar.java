@@ -941,8 +941,12 @@ public final class MotoBar extends LinearLayout
       if (mWeather != null && mPanels != null)
         mPanels.openWeather(mWeather, mWxDay);
     });
-    mWxNav = new MotoWeatherCard(activity);
-    mWxNavPage = new MotoFit(activity, mWxNav);
+    mWxNav = new MotoWeatherCard(activity, true);
+    mWxNav.setOnClickListener(v -> {
+      if (mWeather != null && mPanels != null)
+        mPanels.openWeather(mWeather, mWxDay);
+    });
+    mWxNavPage = mWxNav;
     mInfoCard.addView(new MotoFit(activity, mWxBox),
                       new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                                                   ViewGroup.LayoutParams.MATCH_PARENT));
@@ -1632,6 +1636,7 @@ public final class MotoBar extends LinearLayout
     mSide.setBackgroundColor(c.screen);
     mInfoCard.setBackground(MotoColors.rounded(infoBackground(), dp(24)));
     mMediaCard.setBackground(MotoColors.rounded(c.card, dp(24)));
+    mWxNav.setColors(c);
     mDivider.setBackgroundColor(c.surfaceHigh);
     mVDivider.setBackgroundColor(c.surfaceHigh);
     mNavSpeedUnit.setTextColor(c.textDim);
