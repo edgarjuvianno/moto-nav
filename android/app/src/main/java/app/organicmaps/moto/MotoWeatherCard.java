@@ -108,7 +108,7 @@ final class MotoWeatherCard extends FrameLayout
     setOutlineProvider(rounded(16));
     setClipToOutline(true);
     addView(mSky, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-    text.setPadding(dp(18), dp(14), dp(18), dp(14));
+    text.setPadding(dp(20), dp(16), dp(20), dp(14));
     addView(text, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
   }
 

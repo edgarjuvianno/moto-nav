@@ -821,6 +821,8 @@ public final class MotoBar extends LinearLayout
     mLoaderText.setSingleLine(true);
     mLoaderText.setEllipsize(TextUtils.TruncateAt.END);
     mLoaderText.setPadding(dp(12), 0, dp(16), 0);
+    // Keeps Cancel inside the pill on a narrow map.
+    mLoaderText.setMaxWidth(dp(240));
     mLoader.addView(mLoaderText,
                     new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     mLoaderCancel = text(15, true);
@@ -1220,12 +1222,12 @@ public final class MotoBar extends LinearLayout
     mCondensed = condensed;
     mMediaBox = new LinearLayout(activity);
     mMediaBox.setOrientation(VERTICAL);
-    mMediaBox.setPadding(dp(16), dp(12), dp(16), dp(8));
+    mMediaBox.setPadding(dp(20), dp(16), dp(20), dp(8));
     mPager = new MotoPager(activity);
 
     LinearLayout music = new LinearLayout(activity);
     music.setOrientation(VERTICAL);
-    music.setPadding(dp(2), dp(4), dp(2), 0);
+    music.setPadding(0, 0, 0, 0);
     mArt = new ImageView(activity);
     mArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
     mArt.setVisibility(GONE);
@@ -1238,9 +1240,16 @@ public final class MotoBar extends LinearLayout
     mArtist = text(13, false);
     mArtist.setSingleLine(true);
     mArtist.setEllipsize(TextUtils.TruncateAt.END);
-    mArtist.setPadding(0, dp(3), 0, 0);
-    music.addView(mTitle, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    music.addView(mArtist, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    // CJK and emoji fallback fonts would make a line taller and push the controls out of the card.
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+    {
+      mTitle.setFallbackLineSpacing(false);
+      mArtist.setFallbackLineSpacing(false);
+    }
+    mTitle.setGravity(Gravity.CENTER_VERTICAL);
+    mArtist.setGravity(Gravity.CENTER_VERTICAL);
+    music.addView(mTitle, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(30)));
+    music.addView(mArtist, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(20)));
     mTitle.setOnClickListener(v -> {
       if (!mMediaAccess)
         runUnlocked(() -> MotoApps.start(mActivity, new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
@@ -1312,6 +1321,13 @@ public final class MotoBar extends LinearLayout
     mMediaCard.setClipToOutline(true);
     android.widget.FrameLayout.LayoutParams fill = new android.widget.FrameLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+    mNoArtNote = new ImageView(activity);
+    mNoArtNote.setImageResource(R.drawable.ic_moto_music);
+    mNoArtNote.setAlpha(0.08f);
+    android.widget.FrameLayout.LayoutParams noteLp =
+        new android.widget.FrameLayout.LayoutParams(dp(120), dp(120), Gravity.END | Gravity.CENTER_VERTICAL);
+    noteLp.rightMargin = -dp(12);
+    mMediaCard.addView(mNoArtNote, noteLp);
     mMediaCard.addView(mArt, fill);
     mMediaCard.addView(mArtScrim, new android.widget.FrameLayout.LayoutParams(fill));
     mMediaCard.addView(mMediaBox, new android.widget.FrameLayout.LayoutParams(fill));
@@ -1748,7 +1764,7 @@ public final class MotoBar extends LinearLayout
     mSpeedUnit.setTextColor(c.textDim);
     mSide.setBackgroundColor(c.screen);
     mInfoCard.setBackground(MotoColors.rounded(infoBackground(), dp(24)));
-    mMediaCard.setBackground(MotoColors.rounded(c.card, dp(24)));
+    updateMediaCardBackground();
     mWxNav.setColors(c);
     mDivider.setBackgroundColor(c.surfaceHigh);
     mVDivider.setBackgroundColor(c.surfaceHigh);
@@ -2000,9 +2016,13 @@ public final class MotoBar extends LinearLayout
   {
     mTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, big ? 24 : 19);
     mArtist.setTextSize(TypedValue.COMPLEX_UNIT_SP, big ? 15 : 13);
-    sizeButton(mPrev, big ? 46 : 40, 0);
-    sizeButton(mPlay, big ? 56 : 50, big ? 32 : 28);
-    sizeButton(mNext, big ? 46 : 40, big ? 32 : 28);
+    // Fixed line heights: the card never grows with a tall title.
+    mTitle.getLayoutParams().height = dp(big ? 30 : 24);
+    mArtist.getLayoutParams().height = dp(big ? 20 : 17);
+    mTitle.requestLayout();
+    sizeButton(mPrev, big ? 40 : 38, 0);
+    sizeButton(mPlay, big ? 48 : 44, big ? 28 : 24);
+    sizeButton(mNext, big ? 40 : 38, big ? 28 : 24);
   }
 
   private void sizeButton(@NonNull ImageView b, int size, int left)
@@ -2214,6 +2234,7 @@ public final class MotoBar extends LinearLayout
       mArtScrim.setBackground(art == null ? null : artScrim(art));
     }
     boolean show = art != null && mPager.getPage() == 0;
+    updateMediaCardBackground();
     mArt.setVisibility(show ? VISIBLE : GONE);
     mArtScrim.setVisibility(show ? VISIBLE : GONE);
     int fg = show ? 0xFFFFFFFF : mColors.text;
@@ -2227,6 +2248,39 @@ public final class MotoBar extends LinearLayout
     mProgressTrack.setBackground(MotoColors.rounded((fg & 0x00FFFFFF) | 0x33000000, dp(2)));
     mProgressFill.setBackground(MotoColors.rounded(fg, dp(2)));
     updateDots();
+  }
+
+  private ImageView mNoArtNote;
+
+  /// Music page without album art: a red-to-slate cover with a faint note, so it still reads as a card.
+  /// The notifications page is a plain card. Both get a thin edge against the screen.
+  private void updateMediaCardBackground()
+  {
+    MotoColors c = mColors;
+    if (c == null)
+      return;
+    boolean cover = mPager.getPage() == 0 && mMediaAccess && mMedia.art() == null;
+    android.graphics.drawable.GradientDrawable bg;
+    if (c.dark)
+    {
+      bg = cover ? new android.graphics.drawable.GradientDrawable(
+                       android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[] {0xFF4A1C22, 0xFF1C222B})
+                 : new android.graphics.drawable.GradientDrawable();
+      if (!cover)
+        bg.setColor(0xFF1C222B);
+      bg.setStroke(dp(1), 0x1FFFFFFF);
+    }
+    else
+    {
+      bg = new android.graphics.drawable.GradientDrawable();
+      bg.setColor(c.card);
+      bg.setStroke(dp(1), 0x1F000000);
+    }
+    bg.setCornerRadius(dp(24));
+    mMediaCard.setBackground(bg);
+    mMediaCard.setElevation(c.dark ? 0 : dp(2));
+    mNoArtNote.setColorFilter(c.text);
+    mNoArtNote.setVisibility(cover ? VISIBLE : GONE);
   }
 
   @NonNull
