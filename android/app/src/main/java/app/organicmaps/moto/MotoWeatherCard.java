@@ -62,6 +62,15 @@ final class MotoWeatherCard extends FrameLayout
     mAge.setPadding(0, dp(3), 0, 0);
     mMain = text(compact ? 17 : 19, Typeface.NORMAL);
     mMain.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    // One line that shrinks rather than running under the rain picture on the right. Not setSingleLine: its
+    // horizontal scrolling gives auto-size unlimited width, so it would never shrink.
+    mMain.setMaxLines(1);
+    if (!compact)
+    {
+      mMain.setPadding(0, 0, dp(72), 0);
+      mMain.setEllipsize(null);
+      mMain.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> fitMain());
+    }
     mRange = text(compact ? 15 : 13, Typeface.NORMAL);
     mRange.setAlpha(0.9f);
 
@@ -102,7 +111,10 @@ final class MotoWeatherCard extends FrameLayout
     text.addView(mTemp);
     text.addView(mAge);
     text.addView(new View(context), new LinearLayout.LayoutParams(0, 0, 1f));
-    text.addView(mMain);
+    // Auto-size needs a fixed height.
+    text.addView(mMain, compact ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                                ViewGroup.LayoutParams.WRAP_CONTENT)
+                                : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(28)));
     mRange.setPadding(0, dp(4), 0, 0);
     text.addView(mRange);
     setOutlineProvider(rounded(16));
@@ -148,6 +160,21 @@ final class MotoWeatherCard extends FrameLayout
     };
   }
 
+  // Shrinks the summary from 19 sp down to 13 sp until it fits beside the rain picture.
+  private void fitMain()
+  {
+    int room = mMain.getWidth() - mMain.getPaddingLeft() - mMain.getPaddingRight();
+    if (room <= 0)
+      return;
+    CharSequence text = mMain.getText();
+    for (int sp = 19; sp >= 13; sp--)
+    {
+      mMain.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp);
+      if (android.text.Layout.getDesiredWidth(text, mMain.getPaint()) <= room)
+        return;
+    }
+  }
+
   private int dp(float v)
   {
     return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
@@ -181,6 +208,8 @@ final class MotoWeatherCard extends FrameLayout
     mAge.setText(age);
     mAge.setVisibility(age == null ? GONE : VISIBLE);
     mMain.setText(rainLine(w));
+    if (!mCompact)
+      mMain.post(this::fitMain);
     mRange.setText(!mCompact || w.hi == Integer.MIN_VALUE ? range(w) : "H " + w.hi + "°\nL " + w.lo + "°");
     mRange.setVisibility(w.hi == Integer.MIN_VALUE ? GONE : VISIBLE);
   }
@@ -241,7 +270,8 @@ final class MotoWeatherCard extends FrameLayout
     SpannableStringBuilder s = new SpannableStringBuilder(head);
     int start = s.length();
     s.append(" · ").append(tail);
-    s.setSpan(new AbsoluteSizeSpan(16, true), start, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    // Relative, so it shrinks with the auto-sized line.
+    s.setSpan(new android.text.style.RelativeSizeSpan(0.85f), start, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     s.setSpan(new TypefaceSpan("sans-serif"), start, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     return s;
   }

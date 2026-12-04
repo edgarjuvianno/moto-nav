@@ -1324,9 +1324,11 @@ public final class MotoBar extends LinearLayout
     mNoArtNote = new ImageView(activity);
     mNoArtNote.setImageResource(R.drawable.ic_moto_music);
     mNoArtNote.setAlpha(0.08f);
+    // Top right, clear of the controls.
     android.widget.FrameLayout.LayoutParams noteLp =
-        new android.widget.FrameLayout.LayoutParams(dp(120), dp(120), Gravity.END | Gravity.CENTER_VERTICAL);
-    noteLp.rightMargin = -dp(12);
+        new android.widget.FrameLayout.LayoutParams(dp(64), dp(64), Gravity.END | Gravity.TOP);
+    noteLp.topMargin = dp(14);
+    noteLp.rightMargin = dp(14);
     mMediaCard.addView(mNoArtNote, noteLp);
     mMediaCard.addView(mArt, fill);
     mMediaCard.addView(mArtScrim, new android.widget.FrameLayout.LayoutParams(fill));

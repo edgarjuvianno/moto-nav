@@ -1620,11 +1620,7 @@ final class MotoPanels implements SearchListener
     LinearLayout box = new LinearLayout(mActivity);
     box.setOrientation(LinearLayout.VERTICAL);
     box.setPadding(dp(14), dp(9), dp(8), dp(9));
-    android.graphics.drawable.GradientDrawable bg =
-        MotoColors.rounded(selected ? (c.accent & 0x00FFFFFF) | 0x1F000000 : c.surfaceHigh, dp(14));
-    if (selected)
-      bg.setStroke(dp(2), c.accent);
-    box.setBackground(bg);
+    box.setBackground(rowBackground(selected));
     LinearLayout row = new LinearLayout(mActivity);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
@@ -1679,68 +1675,105 @@ final class MotoPanels implements SearchListener
     row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     if (plan.route != null)
     {
-      TextView d = text(SMALL_SP + 1, true, c.accent);
+      TextView d = text(SMALL_SP + 1, true, c.textDim);
       d.setText(formatDistance(plan.route.meters));
-      d.setPadding(dp(10), 0, dp(6), 0);
+      d.setPadding(dp(10), 0, dp(4), 0);
       row.addView(d);
     }
+    Runnable start = () -> {
+      MotoTripPlans.markSeen(mActivity, plan.name);
+      startPlanNamed(plan.name);
+    };
     if (!selected)
-      row.addView(trashButton(() -> confirmDeleteTrip(plan)), new LinearLayout.LayoutParams(dp(38), dp(38)));
+      row.addView(goButton("Start", start), goParams());
     box.addView(row);
     if (selected)
-    {
-      LinearLayout actions = new LinearLayout(mActivity);
-      actions.setOrientation(LinearLayout.HORIZONTAL);
-      actions.setGravity(Gravity.CENTER_VERTICAL);
-      LinearLayout go = new LinearLayout(mActivity);
-      go.setGravity(Gravity.CENTER);
-      go.setPadding(dp(14), 0, dp(16), 0);
-      go.setBackground(MotoColors.rounded(c.accent, dp(10)));
-      android.widget.ImageView nav = new android.widget.ImageView(mActivity);
-      nav.setImageDrawable(tinted(app.organicmaps.R.drawable.ic_moto_navigate, c.onAccent));
-      LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(dp(17), dp(17));
-      nlp.rightMargin = dp(7);
-      go.addView(nav, nlp);
-      TextView gl = text(15, true, c.onAccent);
-      gl.setText("Start");
-      go.addView(gl);
-      go.setOnClickListener(v -> {
-        MotoTripPlans.markSeen(mActivity, plan.name);
-        closeExplicit();
-        startNavigation();
-      });
-      actions.addView(go, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)));
-      TextView edit = text(15, true, c.text);
-      edit.setText("Edit");
-      edit.setGravity(Gravity.CENTER);
-      edit.setPadding(dp(16), 0, dp(16), 0);
-      edit.setBackground(MotoColors.rounded(c.card, dp(10)));
-      edit.setOnClickListener(v -> openTripEdit(plan));
-      LinearLayout.LayoutParams elp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
-      elp.leftMargin = dp(8);
-      actions.addView(edit, elp);
-      actions.addView(new View(mActivity), new LinearLayout.LayoutParams(0, 1, 1f));
-      actions.addView(trashButton(() -> confirmDeleteTrip(plan)), new LinearLayout.LayoutParams(dp(38), dp(38)));
-      LinearLayout.LayoutParams alp =
-          new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-      alp.topMargin = dp(8);
-      box.addView(actions, alp);
-    }
+      addRowActions(box, iconButton(app.organicmaps.R.drawable.ic_edit, c.text, "Edit", () -> openTripEdit(plan)),
+                    iconButton(app.organicmaps.R.drawable.ic_delete, c.accent, "Delete", () -> confirmDeleteTrip(plan)),
+                    textButton("Start", true, start));
     box.setOnClickListener(v -> selectTrip(plan));
     return box;
   }
 
+  /// The always-visible primary action of a list row (Start, Navigate): a round red button.
   @NonNull
-  private View trashButton(@NonNull Runnable onClick)
+  private View goButton(@NonNull String label, @NonNull Runnable onClick)
   {
     MotoColors c = mHost.colors();
-    android.widget.ImageView trash = new android.widget.ImageView(mActivity);
-    trash.setImageDrawable(tinted(app.organicmaps.R.drawable.ic_delete, c.accent));
-    trash.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
-    trash.setPadding(dp(8), dp(8), dp(8), dp(8));
-    trash.setBackground(MotoColors.rounded(c.card, dp(10)));
-    trash.setOnClickListener(v -> onClick.run());
-    return trash;
+    android.widget.ImageView go = new android.widget.ImageView(mActivity);
+    go.setImageDrawable(tinted(app.organicmaps.R.drawable.ic_moto_navigate, c.onAccent));
+    go.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+    go.setPadding(dp(11), dp(11), dp(11), dp(11));
+    go.setBackground(MotoColors.rounded(c.accent, dp(22)));
+    go.setContentDescription(label);
+    go.setOnClickListener(v -> onClick.run());
+    return go;
+  }
+
+  @NonNull
+  private LinearLayout.LayoutParams goParams()
+  {
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(44), dp(44));
+    lp.leftMargin = dp(8);
+    return lp;
+  }
+
+  /// A list row: grey at rest; the picked one turns white with a red outline.
+  @NonNull
+  private android.graphics.drawable.GradientDrawable rowBackground(boolean selected)
+  {
+    MotoColors c = mHost.colors();
+    android.graphics.drawable.GradientDrawable bg = MotoColors.rounded(selected ? c.card : c.surfaceHigh, dp(14));
+    if (selected)
+      bg.setStroke(dp(2), c.accent);
+    return bg;
+  }
+
+  /// Actions of a selected list row, aligned right; the primary one goes last.
+  private void addRowActions(@NonNull LinearLayout box, @NonNull View... views)
+  {
+    LinearLayout actions = new LinearLayout(mActivity);
+    actions.setOrientation(LinearLayout.HORIZONTAL);
+    actions.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+    for (View v : views)
+    {
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+          v instanceof TextView ? ViewGroup.LayoutParams.WRAP_CONTENT : dp(40), dp(40));
+      lp.leftMargin = dp(8);
+      actions.addView(v, lp);
+    }
+    LinearLayout.LayoutParams alp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    alp.topMargin = dp(8);
+    alp.rightMargin = dp(4);
+    box.addView(actions, alp);
+  }
+
+  @NonNull
+  private TextView textButton(@NonNull String label, boolean primary, @NonNull Runnable onClick)
+  {
+    MotoColors c = mHost.colors();
+    TextView b = text(15, true, primary ? c.onAccent : c.accent);
+    b.setText(label);
+    b.setGravity(Gravity.CENTER);
+    b.setPadding(dp(18), 0, dp(18), 0);
+    b.setBackground(MotoColors.rounded(primary ? c.accent : c.surfaceHigh, dp(20)));
+    b.setOnClickListener(v -> onClick.run());
+    return b;
+  }
+
+  @NonNull
+  private View iconButton(int icon, int tint, @NonNull String label, @NonNull Runnable onClick)
+  {
+    MotoColors c = mHost.colors();
+    android.widget.ImageView b = new android.widget.ImageView(mActivity);
+    b.setImageDrawable(tinted(icon, tint));
+    b.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+    b.setPadding(dp(9), dp(9), dp(9), dp(9));
+    b.setBackground(MotoColors.rounded(c.surfaceHigh, dp(20)));
+    b.setContentDescription(label);
+    b.setOnClickListener(v -> onClick.run());
+    return b;
   }
 
   // Shows the whole route beside the list: the stored line when there is one, else it is built.
@@ -2379,11 +2412,7 @@ final class MotoPanels implements SearchListener
     LinearLayout box = new LinearLayout(mActivity);
     box.setOrientation(LinearLayout.VERTICAL);
     box.setPadding(dp(14), dp(9), dp(8), dp(9));
-    android.graphics.drawable.GradientDrawable bg =
-        MotoColors.rounded(selected ? (c.accent & 0x00FFFFFF) | 0x1F000000 : c.surfaceHigh, dp(14));
-    if (selected)
-      bg.setStroke(dp(2), c.accent);
-    box.setBackground(bg);
+    box.setBackground(rowBackground(selected));
     LinearLayout row = new LinearLayout(mActivity);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
@@ -2410,35 +2439,16 @@ final class MotoPanels implements SearchListener
       texts.addView(s, slp);
     }
     row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    android.widget.ImageView go = new android.widget.ImageView(mActivity);
-    go.setImageDrawable(tinted(app.organicmaps.R.drawable.ic_moto_navigate, c.onAccent));
-    go.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
-    go.setPadding(dp(11), dp(11), dp(11), dp(11));
-    go.setBackground(MotoColors.rounded(c.accent, dp(22)));
-    go.setContentDescription("Navigate");
-    go.setOnClickListener(v -> {
+    Runnable navigate = () -> {
       closeExplicit();
       mHost.navigateToSaved(p);
-    });
-    LinearLayout.LayoutParams golp = new LinearLayout.LayoutParams(dp(44), dp(44));
-    golp.leftMargin = dp(10);
-    row.addView(go, golp);
+    };
+    if (!selected)
+      row.addView(goButton("Navigate", navigate), goParams());
     box.addView(row);
+    // Delete only on the row the rider picked, and still confirmed.
     if (selected)
-    {
-      // Delete only on the row the rider picked, and still confirmed.
-      TextView del = text(15, true, c.accent);
-      del.setText("Delete");
-      del.setGravity(Gravity.CENTER);
-      android.graphics.drawable.GradientDrawable dbg = MotoColors.rounded(0, dp(10));
-      dbg.setStroke(dp(1), c.accent);
-      del.setBackground(dbg);
-      del.setOnClickListener(v -> confirmDeletePlace(p));
-      LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
-      dlp.topMargin = dp(8);
-      dlp.rightMargin = dp(6);
-      box.addView(del, dlp);
-    }
+      addRowActions(box, textButton("Delete", false, () -> confirmDeletePlace(p)), textButton("Navigate", true, navigate));
     box.setOnClickListener(v -> {
       if (selected)
       {
@@ -3383,7 +3393,8 @@ final class MotoPanels implements SearchListener
     if (nearest)
     {
       row.setPadding(dp(10), dp(12), dp(12), dp(12));
-      row.setBackground(MotoColors.rounded((c.accent & 0x00FFFFFF) | 0x1A000000, dp(16)));
+      // Same as a selected row elsewhere: an outline, no tinted fill.
+      row.setBackground(rowBackground(true));
     }
     else if (mActivity.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, tv, true))
       row.setBackgroundResource(tv.resourceId);

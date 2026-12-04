@@ -475,7 +475,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       if (!isFinishing())
         card.setVisibility(granted ? View.VISIBLE : View.GONE);
     });
-    card.addView(switchRow("Follow the ignition", "Wakes and sleeps with the charger. Needs root.",
+    card.addView(switchRow("Follow the ignition", "Wakes and sleeps with the charger",
                            "Charger plugged: wake, location and Bluetooth on, airplane off. Unplugged: screen off, "
                                + "location off and airplane on after 15 s, Bluetooth off after 10 min. Bluetooth "
                                + "also goes off after 10 min with no device connected. Needs root.",
