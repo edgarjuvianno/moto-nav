@@ -444,7 +444,7 @@ final class MotoPanels implements SearchListener
   {
     LinearLayout col = new LinearLayout(mActivity);
     col.setOrientation(LinearLayout.VERTICAL);
-    col.setPadding(dp(18), dp(14), dp(14), dp(14));
+    col.setPadding(dp(10), dp(10), dp(10), dp(10));
     return col;
   }
 
@@ -455,7 +455,7 @@ final class MotoPanels implements SearchListener
     LinearLayout head = new LinearLayout(mActivity);
     head.setOrientation(LinearLayout.HORIZONTAL);
     head.setGravity(Gravity.CENTER_VERTICAL);
-    head.addView(backButton(onBack, c.surfaceHigh, c.text), new LinearLayout.LayoutParams(dp(40), dp(40)));
+    head.addView(backButton(onBack, c.surfaceHigh, c.text), new LinearLayout.LayoutParams(dp(44), dp(44)));
     LinearLayout texts = new LinearLayout(mActivity);
     texts.setOrientation(LinearLayout.VERTICAL);
     TextView t = text(TITLE_SP, true, c.text);
@@ -490,7 +490,7 @@ final class MotoPanels implements SearchListener
     b.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
     b.setPadding(dp(9), dp(9), dp(9), dp(9));
     b.setContentDescription("Back");
-    b.setBackground(MotoColors.rounded(bg, dp(20)));
+    b.setBackground(MotoColors.rounded(bg, dp(22)));
     b.setOnClickListener(v -> onBack.run());
     return b;
   }
@@ -510,7 +510,7 @@ final class MotoPanels implements SearchListener
     LinearLayout head = new LinearLayout(mActivity);
     head.setOrientation(LinearLayout.HORIZONTAL);
     head.setGravity(Gravity.CENTER_VERTICAL);
-    head.addView(backButton(this::closeExplicit, 0x2EFFFFFF, Color.WHITE), new LinearLayout.LayoutParams(dp(40), dp(40)));
+    head.addView(backButton(this::closeExplicit, 0x2EFFFFFF, Color.WHITE), new LinearLayout.LayoutParams(dp(44), dp(44)));
     TextView title = text(TITLE_SP, true, Color.WHITE);
     title.setText("Weather");
     LinearLayout.LayoutParams tlp =
@@ -639,9 +639,7 @@ final class MotoPanels implements SearchListener
       parent.removeView(mQuery);
     // One way out, as everywhere: ← (or system Back). The keyboard's delete clears the text.
     // Same height as the search field beside it.
-    ImageView back = backButton(this::closeExplicit, c.surfaceHigh, c.text);
-    back.setBackground(MotoColors.rounded(c.surfaceHigh, dp(22)));
-    head.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
+    head.addView(backButton(this::closeExplicit, c.surfaceHigh, c.text), new LinearLayout.LayoutParams(dp(44), dp(44)));
     LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(0, dp(44), 1f);
     qlp.leftMargin = dp(8);
     head.addView(mQuery, qlp);
