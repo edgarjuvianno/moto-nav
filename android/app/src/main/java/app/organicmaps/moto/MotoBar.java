@@ -122,6 +122,11 @@ public final class MotoBar extends LinearLayout
   };
   private final LinearLayout mMediaBox;
   private final LinearLayout mSide;
+  private final LinearLayout mStatus;
+  @Nullable
+  private RelativeLayout.LayoutParams mSearchLp;
+  @Nullable
+  private RelativeLayout.LayoutParams mFuelLp;
   private final MotoCornerMask mMapMask;
   @Nullable
   private View mRoot;
@@ -498,12 +503,16 @@ public final class MotoBar extends LinearLayout
     row.addView(mapCard, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                                                      ViewGroup.LayoutParams.MATCH_PARENT));
     row.addView(bar.mSide, new android.widget.FrameLayout.LayoutParams(bar.dp(300), ViewGroup.LayoutParams.MATCH_PARENT,
-                                                                       Gravity.END));
+                                                                       Gravity.START));
     bar.mPanels.mHeader.setPadding(bar.dp(12), bar.dp(10), bar.dp(12), bar.dp(10));
     column.addView(bar.mPanels.mHeader,
                    new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    column.addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-    column.addView(bar, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    // Side column and map share the row; the rail sits beside it so the row shrinks when the rail shows.
+    LinearLayout body = new LinearLayout(activity);
+    body.setOrientation(HORIZONTAL);
+    body.addView(row, new LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+    body.addView(bar, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    column.addView(body, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
     content.addView(column, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                                        ViewGroup.LayoutParams.MATCH_PARENT));
     android.widget.FrameLayout.LayoutParams bannerLp = new android.widget.FrameLayout.LayoutParams(
@@ -517,14 +526,19 @@ public final class MotoBar extends LinearLayout
     ViewCompat.setOnApplyWindowInsetsListener(column, (v, insets) -> {
       Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
       Insets nav = insets.getInsets(WindowInsetsCompat.Type.navigationBars());
-      bar.setInsets(bars.left, bars.right, bars.bottom);
+      bar.setInsets(bars.top, bars.right, bars.bottom);
       bar.mInsetRight = bars.right;
-      bar.mSide.setPadding(bar.dp(12), bar.dp(12) + bars.top, bar.dp(12) + bars.right, 0);
-      ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) bar.mMapCard.getLayoutParams();
-      mlp.leftMargin = bar.dp(12) + bars.left;
-      mlp.topMargin = bar.dp(12) + bars.top;
-      mlp.rightMargin = bar.dp(12) + bars.right;
-      bar.mMapCard.setLayoutParams(mlp);
+      int g = bar.gap();
+      for (View box : new View[] {bar.mMapCard, bar.mSide})
+      {
+        ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) box.getLayoutParams();
+        mlp.leftMargin = g + bars.left;
+        mlp.topMargin = g + bars.top;
+        mlp.bottomMargin = g + bars.bottom;
+        if (box == bar.mMapCard)
+          mlp.rightMargin = g;
+        box.setLayoutParams(mlp);
+      }
       bar.mHandler.post(bar::applyStage);
       WindowInsetsCompat child = new WindowInsetsCompat.Builder(insets)
                                      .setInsets(WindowInsetsCompat.Type.systemBars(),
@@ -555,28 +569,20 @@ public final class MotoBar extends LinearLayout
   {
     if (!(mapContainer instanceof RelativeLayout))
       return;
+    // Left margins and width follow the side column, see applyStage().
     RelativeLayout.LayoutParams lp = new RelativeLayout.LayoutParams(dp(SEARCH_WIDTH_DP), dp(54));
     lp.addRule(RelativeLayout.ALIGN_PARENT_TOP);
     lp.addRule(RelativeLayout.ALIGN_PARENT_START);
-    lp.leftMargin = dp(12);
     lp.topMargin = dp(12);
     mapContainer.addView(mSearchBox, lp);
     RelativeLayout.LayoutParams fuelLp = new RelativeLayout.LayoutParams(dp(54), dp(54));
     fuelLp.addRule(RelativeLayout.ALIGN_PARENT_TOP);
     fuelLp.addRule(RelativeLayout.ALIGN_PARENT_START);
-    fuelLp.leftMargin = dp(12 + SEARCH_WIDTH_DP + 10);
     fuelLp.topMargin = dp(12);
     mapContainer.addView(mFuel, fuelLp);
-    ViewCompat.setOnApplyWindowInsetsListener(mSearchBox, (v, insets) -> {
-      Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
-      lp.topMargin = bars.top + dp(12);
-      lp.leftMargin = bars.left + dp(12);
-      v.setLayoutParams(lp);
-      fuelLp.topMargin = bars.top + dp(12);
-      fuelLp.leftMargin = bars.left + dp(12 + SEARCH_WIDTH_DP + 10);
-      mFuel.setLayoutParams(fuelLp);
-      return insets;
-    });
+    mSearchLp = lp;
+    mFuelLp = fuelLp;
+    applyStage();
   }
 
   private static boolean sVoiceListener;
@@ -743,10 +749,9 @@ public final class MotoBar extends LinearLayout
     String forced = activity.getSharedPreferences("moto", Context.MODE_PRIVATE).getString("forced_theme", "auto");
     sForcedDark = "dark".equals(forced) ? Boolean.TRUE : "light".equals(forced) ? Boolean.FALSE : null;
 
-    setOrientation(HORIZONTAL);
-    setGravity(Gravity.CENTER_VERTICAL);
-    setMinimumHeight(dp(64));
-    setPadding(dp(16), 0, dp(12), 0);
+    // The bar is the rail on the right: shortcuts on top, mic and the app drawer at the bottom.
+    setOrientation(VERTICAL);
+    setGravity(Gravity.CENTER_HORIZONTAL);
     mMapMask = new MotoCornerMask(activity, dp(24));
     // A compact pill on top of the map, so the route being built stays visible underneath.
     mLoader = new LinearLayout(activity);
@@ -826,41 +831,41 @@ public final class MotoBar extends LinearLayout
     mMic = roundButton(R.drawable.ic_moto_mic, 46);
     mMic.setContentDescription("Voice command");
     mMic.setOnClickListener(v -> runUnlocked(this::startVoice));
-    LinearLayout clockCol = new LinearLayout(activity);
-    clockCol.setOrientation(HORIZONTAL);
-    clockCol.setGravity(Gravity.CENTER_VERTICAL);
-    mClock = text(40, true);
-    LinearLayout dateRow = new LinearLayout(activity);
-    dateRow.setOrientation(VERTICAL);
-    dateRow.setPadding(dp(12), 0, 0, 0);
-    mDate = text(15, false);
+    // Time left, date over the batteries right: one line at the bottom of the side column.
+    mStatus = new LinearLayout(activity);
+    mStatus.setOrientation(HORIZONTAL);
+    mStatus.setGravity(Gravity.CENTER_VERTICAL);
+    mStatus.setPadding(dp(4), 0, dp(4), 0);
+    mClock = text(27, true);
+    mClock.setSingleLine(true);
+    mStatus.addView(mClock, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    LinearLayout dateCol = new LinearLayout(activity);
+    dateCol.setOrientation(VERTICAL);
+    dateCol.setGravity(Gravity.END);
+    mDate = text(11, false);
     mDate.setSingleLine(true);
-    dateRow.addView(mDate);
+    dateCol.addView(mDate, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     LinearLayout battRow = new LinearLayout(activity);
     battRow.setOrientation(HORIZONTAL);
     battRow.setGravity(Gravity.CENTER_VERTICAL);
-    battRow.setPadding(0, dp(2), 0, 0);
+    battRow.setPadding(0, dp(3), 0, 0);
     mBatteryIcon = icon(R.drawable.ic_moto_battery);
-    battRow.addView(mBatteryIcon, new LayoutParams(dp(16), dp(16)));
-    mBatteryText = text(15, true);
+    battRow.addView(mBatteryIcon, new LayoutParams(dp(14), dp(14)));
+    mBatteryText = text(12, true);
     mBatteryText.setSingleLine(true);
     battRow.addView(mBatteryText);
     mPhoneIcon = icon(R.drawable.ic_moto_phone);
-    LayoutParams phoneLp = new LayoutParams(dp(16), dp(16));
-    phoneLp.leftMargin = dp(10);
+    LayoutParams phoneLp = new LayoutParams(dp(14), dp(14));
+    phoneLp.leftMargin = dp(8);
     battRow.addView(mPhoneIcon, phoneLp);
-    mPhoneText = text(15, true);
+    mPhoneText = text(12, true);
     mPhoneText.setSingleLine(true);
     battRow.addView(mPhoneText);
-    dateRow.addView(battRow);
-    clockCol.addView(mClock);
-    clockCol.addView(dateRow);
-    LayoutParams clockLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    clockLp.rightMargin = dp(16);
+    dateCol.addView(battRow, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    mStatus.addView(dateCol, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
     mSide = new LinearLayout(activity);
     mSide.setOrientation(VERTICAL);
-    mSide.setPadding(dp(12), dp(12), dp(12), 0);
 
     mInfoCard = new android.widget.FrameLayout(activity);
     mInfoCard.setPadding(dp(16), dp(12), dp(16), dp(12));
@@ -1040,7 +1045,7 @@ public final class MotoBar extends LinearLayout
     mInfoCard.addView(new MotoFit(activity, mNavBox),
                       new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                                                   ViewGroup.LayoutParams.MATCH_PARENT));
-    LinearLayout.LayoutParams infoLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+    LinearLayout.LayoutParams infoLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.1f);
     mSide.addView(mInfoCard, infoLp);
 
     Typeface condensed = Typeface.create("sans-serif-condensed", Typeface.BOLD);
@@ -1098,7 +1103,7 @@ public final class MotoBar extends LinearLayout
     mNotifScroll = notif;
     mPager.addPage(notif);
 
-    mMediaBox.addView(mPager, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(116)));
+    mMediaBox.addView(mPager, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
     mDots = new LinearLayout(activity);
     mDots.setOrientation(HORIZONTAL);
     mDots.setGravity(Gravity.CENTER);
@@ -1121,20 +1126,20 @@ public final class MotoBar extends LinearLayout
         touchPager();
       }
     });
-    LinearLayout.LayoutParams mediaLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    mediaLp.topMargin = dp(12);
+    LinearLayout.LayoutParams mediaLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+    mediaLp.topMargin = gap();
     mSide.addView(mMediaBox, mediaLp);
+    LinearLayout.LayoutParams statusLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34));
+    statusLp.topMargin = gap();
+    mSide.addView(mStatus, statusLp);
     mWeather = MotoLinkServer.get(activity).getWeather();
     renderNotifs();
 
     mDock = new LinearLayout(activity);
-    mDock.setOrientation(HORIZONTAL);
-    mDock.setGravity(Gravity.CENTER_VERTICAL);
-    mDock.setPadding(dp(6), dp(4), dp(6), dp(4));
+    mDock.setOrientation(VERTICAL);
+    mDock.setGravity(Gravity.CENTER_HORIZONTAL);
     addView(mDock, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    View spacer = new View(activity);
-    addView(spacer, new LayoutParams(0, 1, 1f));
-    addView(clockCol, clockLp);
+    addView(new View(activity), new LayoutParams(1, 0, 1f));
     addView(mMic, new LayoutParams(dp(46), dp(46)));
 
     mApps = roundButton(R.drawable.ic_moto_apps, 46);
@@ -1146,6 +1151,9 @@ public final class MotoBar extends LinearLayout
         runUnlocked(this::openDrawer);
     });
 
+    LayoutParams appsLp = new LayoutParams(dp(46), dp(36));
+    appsLp.topMargin = gap();
+    addView(mApps, appsLp);
     buildDock();
 
     mSearchBox = new LinearLayout(activity);
@@ -1211,8 +1219,6 @@ public final class MotoBar extends LinearLayout
         boolean screen = mPanels.isScreen();
         setVisibility(screen ? GONE : VISIBLE);
         mPanels.mHeader.setVisibility(screen ? VISIBLE : GONE);
-        if (mRoot != null)
-          mRoot.setPadding(0, 0, 0, screen ? dp(12) : 0);
         updateFocus();
       }
 
@@ -1243,24 +1249,20 @@ public final class MotoBar extends LinearLayout
   @Nullable
   private android.animation.ValueAnimator mStageAnim;
 
+  int gap()
+  {
+    return dp(8);
+  }
+
+  // Width of the side column (widgets, or a panel in their place), inside the map card's coordinates.
   private int sideWidth()
   {
-    View row = (View) mMapCard.getParent();
-    return row == null ? 0 : row.getWidth() / 3;
+    return mMapCard == null ? 0 : Math.round(mMapCard.getWidth() * 0.36f);
   }
 
-  private int normalMapRight()
+  private int mapLeft()
   {
-    View row = (View) mMapCard.getParent();
-    if (row == null)
-      return mMapCard.getWidth();
-    ViewGroup.MarginLayoutParams mlp = (ViewGroup.MarginLayoutParams) mMapCard.getLayoutParams();
-    return row.getWidth() - sideWidth() - mlp.leftMargin;
-  }
-
-  private int panelWidth()
-  {
-    return (int) (mMapCard.getWidth() * 0.4f);
+    return sideWidth() + gap();
   }
 
   private void applyStage()
@@ -1268,30 +1270,38 @@ public final class MotoBar extends LinearLayout
     if (mMapCard == null || mMapCard.getWidth() == 0)
       return;
     int side = sideWidth();
-    ViewGroup.LayoutParams slp = mSide.getLayoutParams();
-    if (slp.width != side)
+    for (View v : new View[] {mSide, mPanels.mRoot})
     {
-      slp.width = side;
-      mSide.setLayoutParams(slp);
+      ViewGroup.LayoutParams lp = v.getLayoutParams();
+      if (lp != null && lp.width != side)
+      {
+        lp.width = side;
+        v.setLayoutParams(lp);
+      }
     }
-    int w = panelWidth();
-    ViewGroup.LayoutParams plp = mPanels.mRoot.getLayoutParams();
-    if (plp != null && plp.width != w)
-    {
-      plp.width = w;
-      mPanels.mRoot.setLayoutParams(plp);
-    }
-    int hidden = mMapCard.getWidth() - normalMapRight();
-    for (View v : new View[] {mListen, mActivity.findViewById(R.id.map_buttons)})
-      setMargins(v, 0, hidden);
-    // Centred over the part of the map that is actually visible, beside an open side panel.
-    setMargins(mLoader, mFocus ? w + dp(12) : 0, mFocus ? 0 : hidden);
-    setMargins(mPanels.mPopup, w + dp(12), mFocus ? 0 : hidden);
-    setMargins(mActivity.findViewById(R.id.navigation_frame), mFocus ? w + dp(12) : 0, mFocus ? 0 : hidden);
+    int left = mapLeft();
+    setMargins(mListen, left, 0);
+    setMargins(mLoader, left, 0);
+    setMargins(mPanels.mPopup, left, 0);
+    setMargins(mActivity.findViewById(R.id.navigation_frame), left, 0);
+    setMargins(mGpsPill, left + dp(12), 0);
+    setMargins(mPills, left + dp(14), 0);
     // The map download popup is centred in a RelativeLayout, where margins don't move it: shift it instead.
     View downloader = mActivity.findViewById(R.id.onmap_downloader);
     if (downloader != null)
-      downloader.setTranslationX(mFocus ? (w + dp(12)) / 2f : -hidden / 2f);
+      downloader.setTranslationX(left / 2f);
+    if (mSearchLp != null && mFuelLp != null)
+    {
+      int width = Math.min(dp(SEARCH_WIDTH_DP), mMapCard.getWidth() - left - dp(12 + 10 + 54 + 12));
+      if (mSearchLp.leftMargin != left + dp(12) || mSearchLp.width != width)
+      {
+        mSearchLp.leftMargin = left + dp(12);
+        mSearchLp.width = width;
+        mSearchBox.setLayoutParams(mSearchLp);
+        mFuelLp.leftMargin = left + dp(12) + width + dp(10);
+        mFuel.setLayoutParams(mFuelLp);
+      }
+    }
     drawStage(mStage);
     applyVisibleRect();
   }
@@ -1308,21 +1318,16 @@ public final class MotoBar extends LinearLayout
     }
   }
 
+  // f = 0: widgets in the side column; f = 1: a panel in their place. The map never moves.
   private void drawStage(float f)
   {
     mStage = f;
-    int full = mMapCard.getWidth();
-    int normal = normalMapRight();
-    int w = panelWidth();
-    float mapRight = normal + (full - normal) * f;
-    float panelRight = w * f;
-    mMapMask.setHoles(panelRight, dp(12) * f, mapRight);
-    mPanels.mRoot.setTranslationX(panelRight - w);
-    mSide.setTranslationX(sideWidth() * f);
+    int side = sideWidth();
+    float panelLeft = side * (1f - f);
+    mMapMask.setHoles(panelLeft, f > 0f ? side : panelLeft, mapLeft(), mMapCard.getWidth());
+    mPanels.mRoot.setTranslationX(panelLeft);
+    mSide.setTranslationX(-side * f);
     mSide.setAlpha(1f - f);
-    View buttons = mActivity.findViewById(R.id.map_buttons);
-    if (buttons != null)
-      buttons.setTranslationX((full - normal) * f);
     if (mPills != null)
     {
       mPills.setAlpha(1f - f);
@@ -1351,10 +1356,7 @@ public final class MotoBar extends LinearLayout
     int h = mMapCard == null ? 0 : mMapCard.getHeight();
     if (h == 0)
       return;
-    if (focus)
-      app.organicmaps.sdk.Framework.nativeSetVisibleRect(panelWidth() + dp(12), 0, mMapCard.getWidth(), h);
-    else
-      app.organicmaps.sdk.Framework.nativeSetVisibleRect(0, 0, normalMapRight(), h);
+    app.organicmaps.sdk.Framework.nativeSetVisibleRect(mapLeft(), 0, mMapCard.getWidth(), h);
   }
 
   // Jumps to the end of the panel slide-in instead of animating it.
@@ -1409,11 +1411,9 @@ public final class MotoBar extends LinearLayout
     }
   }
 
-  void setInsets(int left, int right, int bottom)
+  void setInsets(int top, int right, int bottom)
   {
-    int pad = Math.max(0, bottom - dp(10));
-    setPadding(dp(16) + left, dp(12), dp(12) + right, pad + dp(8));
-    setMinimumHeight(dp(84) + pad);
+    setPadding(dp(4), gap() + top, gap() + right, gap() + bottom);
   }
 
   private void runUnlocked(@NonNull Runnable action)
@@ -1485,7 +1485,6 @@ public final class MotoBar extends LinearLayout
     mGpsPill.setBackground(MotoColors.rounded(c.background, dp(12)));
     mLoaderCancel.setTextColor(c.text);
     mLoaderCancel.setBackground(MotoColors.rounded(c.surfaceHigh, dp(20)));
-    mDock.setBackground(MotoColors.rounded(c.card, dp(27)));
     renderWeather();
     renderNotifs();
     updateDots();
@@ -1516,7 +1515,7 @@ public final class MotoBar extends LinearLayout
     mNext.setBackground(MotoColors.oval(c.surfaceHigh));
     mNext.setColorFilter(c.text);
     styleDock();
-    mApps.setBackground(MotoColors.oval(c.surfaceHigh));
+    mApps.setBackground(MotoColors.rounded(c.surfaceHigh, dp(18)));
     mApps.setColorFilter(c.accent);
     mMic.setBackground(MotoColors.oval(c.accent));
     mMic.setColorFilter(c.onAccent);
@@ -2119,7 +2118,9 @@ public final class MotoBar extends LinearLayout
         showDockMenu(x, slot);
         return true;
       });
-      mDock.addView(v, margins(new LayoutParams(dp(46), dp(46)), mDock.getChildCount() == 0 ? 0 : 12));
+      LayoutParams itemLp = new LayoutParams(dp(46), dp(46));
+      itemLp.topMargin = mDock.getChildCount() == 0 ? 0 : dp(12);
+      mDock.addView(v, itemLp);
     }
     if (items.isEmpty())
     {
@@ -2130,15 +2131,6 @@ public final class MotoBar extends LinearLayout
       add.setOnClickListener(x -> openPicker(0));
       mActionViews.add(add);
       mDock.addView(add, new LayoutParams(dp(46), dp(46)));
-    }
-    if (mApps.getParent() instanceof ViewGroup)
-      ((ViewGroup) mApps.getParent()).removeView(mApps);
-    mDock.addView(mApps, 0, new LayoutParams(dp(46), dp(46)));
-    if (mDock.getChildCount() > 1)
-    {
-      LayoutParams firstLp = (LayoutParams) mDock.getChildAt(1).getLayoutParams();
-      firstLp.leftMargin = dp(12);
-      mDock.getChildAt(1).setLayoutParams(firstLp);
     }
     mDock.setOnLongClickListener(x -> {
       showDockMenu(x, -1);
