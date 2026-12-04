@@ -1755,7 +1755,7 @@ final class MotoPanels implements SearchListener
   }
 
   // A new trip starts from searching its destination.
-  private void openNewTrip()
+  void openNewTrip()
   {
     cancelTripPreview();
     openEditor(EDIT_NEW, "", null, List.of());

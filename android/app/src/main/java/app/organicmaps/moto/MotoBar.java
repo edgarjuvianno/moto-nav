@@ -2738,6 +2738,8 @@ public final class MotoBar extends LinearLayout
   static final String MENU_PLACES = "places";
   static final String MENU_START_TRIP = "start_trip";
   static final String MENU_NAVIGATE = "navigate";
+  // MENU_TRIPS argument: open the planner on a new trip.
+  static final String MENU_NEW_TRIP = "new";
 
   static void postMenuAction(@NonNull String action, @Nullable String arg)
   {
@@ -2758,6 +2760,8 @@ public final class MotoBar extends LinearLayout
     case MENU_TRIPS ->
     {
       mPanels.openSaved(true);
+      if (MENU_NEW_TRIP.equals(arg))
+        mPanels.openNewTrip();
       snapStage();
     }
     case MENU_PLACES ->
