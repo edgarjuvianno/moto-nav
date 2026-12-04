@@ -34,11 +34,17 @@ public final class Messages
   {
     public final int level;
     public final boolean charging;
+    /// Mobile signal bars 0..4, or -1 when unknown (no SIM, or a LINK app older than 1.2).
+    public final int signal;
+    /// Mobile network label such as "4G" or "5G"; empty when unknown.
+    public final String net;
 
-    public Battery(int level, boolean charging)
+    public Battery(int level, boolean charging, int signal, String net)
     {
       this.level = level;
       this.charging = charging;
+      this.signal = signal;
+      this.net = net;
     }
   }
 
@@ -193,9 +199,19 @@ public final class Messages
 
   public static Message battery(int level, boolean charging)
   {
+    return battery(level, charging, -1, "");
+  }
+
+  /// Signal and network are optional fields, so older peers ignore them and newer ones read -1 / "" when absent.
+  public static Message battery(int level, boolean charging, int signal, String net)
+  {
     Map<String, Object> o = new LinkedHashMap<>();
     o.put("level", level);
     o.put("charging", charging);
+    if (signal >= 0)
+      o.put("signal", signal);
+    if (!net.isEmpty())
+      o.put("net", net);
     return Message.json(Protocol.BATTERY, Json.write(o));
   }
 
@@ -205,7 +221,9 @@ public final class Messages
     int level = Json.getInt(o, "level", -1);
     if (level < 0 || level > 100)
       throw new ProtocolException("bad battery level " + level);
-    return new Battery(level, Json.getBoolean(o, "charging", false));
+    int signal = Json.getInt(o, "signal", -1);
+    return new Battery(level, Json.getBoolean(o, "charging", false), signal >= 0 && signal <= 4 ? signal : -1,
+                       Json.getString(o, "net", ""));
   }
 
   public static Message notif(Notif n)
