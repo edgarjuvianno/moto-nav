@@ -33,7 +33,7 @@ Catatan: tampilan app memakai bahasa Inggris, jadi nama menu dan tombol di pandu
 
 ## 2. Install dan setup awal
 
-1. Di HP head unit, download `MotoNav-vX.Y.Z-arm64.apk` terbaru dari [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest), lalu buka. Izinkan instalasi dari browser atau file manager kalau diminta.
+1. Di HP head unit, download `RYDNEX-vX.Y.Z-arm64.apk` terbaru dari [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest), lalu buka. Izinkan instalasi dari browser atau file manager kalau diminta.
 2. Tekan tombol Home, lalu pilih **RYDNEX** → **Always** supaya RYDNEX jadi layar utama. Kalau tidak muncul pilihan, buka **Pengaturan Android → Aplikasi → Aplikasi default → Aplikasi layar utama**.
 3. Buka RYDNEX, lalu izinkan **Lokasi** dan **Notifikasi**.
 4. Buka menu aplikasi (tombol kotak-kotak di kiri bawah) → **Settings**. Kartu **Setup** di paling atas menampilkan langkah yang belum beres, dan setiap langkah punya tombolnya sendiri:

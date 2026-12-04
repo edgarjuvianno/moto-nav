@@ -31,7 +31,7 @@ This guide walks you through setting up RYDNEX on a spare Android phone mounted 
 
 ## 2. Install and first setup
 
-1. Download the latest `MotoNav-vX.Y.Z-arm64.apk` from [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest) on the head unit phone and open it. Allow installing from your browser or file manager when Android asks.
+1. Download the latest `RYDNEX-vX.Y.Z-arm64.apk` from [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest) on the head unit phone and open it. Allow installing from your browser or file manager when Android asks.
 2. Press the phone's Home button and choose **RYDNEX** → **Always** to make it the home screen. If Android doesn't ask, go to **Android Settings → Apps → Default apps → Home app**.
 3. Open RYDNEX and allow **Location** and **Notifications** when asked.
 4. Open the app drawer (grid button, bottom left) → **Settings**. The **Setup** card at the top lists what's left and has a button for each step:
