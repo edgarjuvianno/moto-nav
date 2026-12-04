@@ -55,7 +55,7 @@ public final class MotoApps
                    "org.videolan.vlc", "code.name.monkey.retromusic"),
       new Shortcut("Settings", false, "com.android.settings"));
 
-  public static final int DOCK_MAX = 6;
+  public static final int DOCK_MAX = 4;
   public static final String BLUETOOTH = "android.settings.BLUETOOTH_SETTINGS";
   private static final String PREFS = "moto";
   private static final String DOCK_KEY = "dock";
@@ -72,14 +72,15 @@ public final class MotoApps
       for (Shortcut s : BAR)
       {
         String pkg = installed(context, s);
-        if (pkg != null)
+        if (pkg != null && result.size() < DOCK_MAX)
           result.add(pkg);
       }
       return result;
     }
     PackageManager pm = context.getPackageManager();
     for (String item : saved.split(","))
-      if (!item.isEmpty() && (item.startsWith("android.settings.") || pm.getLaunchIntentForPackage(item) != null))
+      if (result.size() < DOCK_MAX && !item.isEmpty()
+          && (item.startsWith("android.settings.") || pm.getLaunchIntentForPackage(item) != null))
         result.add(item);
     return result;
   }

@@ -16,8 +16,9 @@ public final class MotoCornerMask extends View
   private final Path mPath = new Path();
   private final RectF mRect = new RectF();
   private final float mRadius;
-  private float mPanel;
-  private float mGap;
+  private float mPanelLeft;
+  private float mPanelRight;
+  private float mMapLeft;
   private float mMapRight = -1;
 
   public MotoCornerMask(@NonNull Context context, float radius)
@@ -34,10 +35,12 @@ public final class MotoCornerMask extends View
     invalidate();
   }
 
-  public void setHoles(float panelRight, float gap, float mapRight)
+  // Two windows through the mask: the side panel [panelLeft, panelRight] and the map [mapLeft, mapRight].
+  public void setHoles(float panelLeft, float panelRight, float mapLeft, float mapRight)
   {
-    mPanel = panelRight;
-    mGap = gap;
+    mPanelLeft = panelLeft;
+    mPanelRight = panelRight;
+    mMapLeft = mapLeft;
     mMapRight = mapRight;
     invalidate();
   }
@@ -48,15 +51,13 @@ public final class MotoCornerMask extends View
     mPath.reset();
     mPath.setFillType(Path.FillType.EVEN_ODD);
     mPath.addRect(0, 0, getWidth(), getHeight(), Path.Direction.CW);
-    float right = mMapRight < 0 ? getWidth() : Math.min(mMapRight, getWidth());
-    float left = 0;
-    if (mPanel > 1)
+    if (mPanelRight - mPanelLeft > 1)
     {
-      mRect.set(0, 0, mPanel, getHeight());
+      mRect.set(mPanelLeft, 0, mPanelRight, getHeight());
       mPath.addRoundRect(mRect, mRadius, mRadius, Path.Direction.CW);
-      left = mPanel + mGap;
     }
-    mRect.set(left, 0, right, getHeight());
+    float right = mMapRight < 0 ? getWidth() : Math.min(mMapRight, getWidth());
+    mRect.set(mMapLeft, 0, right, getHeight());
     mPath.addRoundRect(mRect, mRadius, mRadius, Path.Direction.CW);
     canvas.drawPath(mPath, mPaint);
   }
