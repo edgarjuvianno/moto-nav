@@ -26,14 +26,18 @@ public final class MotoTrips
     public final double meters;
     public final long movingMs;
     public final float maxKmh;
+    // A coarse line of the ride for its thumbnail, lat/lon pairs; empty for trips recorded before it was kept.
+    @NonNull
+    public final double[] path;
 
-    Trip(long start, long end, double meters, long movingMs, float maxKmh)
+    Trip(long start, long end, double meters, long movingMs, float maxKmh, @NonNull double[] path)
     {
       this.start = start;
       this.end = end;
       this.meters = meters;
       this.movingMs = movingMs;
       this.maxKmh = maxKmh;
+      this.path = path;
     }
 
     public float avgKmh()
@@ -44,13 +48,27 @@ public final class MotoTrips
     @NonNull
     JSONObject toJson() throws JSONException
     {
-      return new JSONObject().put("s", start).put("e", end).put("m", meters).put("mv", movingMs).put("x", maxKmh);
+      JSONArray p = new JSONArray();
+      for (double v : path)
+        p.put(Math.round(v * 1e5));
+      return new JSONObject()
+          .put("s", start)
+          .put("e", end)
+          .put("m", meters)
+          .put("mv", movingMs)
+          .put("x", maxKmh)
+          .put("p", p);
     }
 
     @NonNull
     static Trip fromJson(@NonNull JSONObject o)
     {
-      return new Trip(o.optLong("s"), o.optLong("e"), o.optDouble("m"), o.optLong("mv"), (float) o.optDouble("x"));
+      JSONArray p = o.optJSONArray("p");
+      double[] path = new double[p == null ? 0 : p.length()];
+      for (int i = 0; i < path.length; i++)
+        path[i] = p.optLong(i) / 1e5;
+      return new Trip(o.optLong("s"), o.optLong("e"), o.optDouble("m"), o.optLong("mv"), (float) o.optDouble("x"),
+                      path);
     }
   }
 
@@ -68,6 +86,14 @@ public final class MotoTrips
   private final File mSamplesDir;
   private final MotoTripTracker mTracker = new MotoTripTracker();
   private long mLastSave;
+  // The thumbnail line of the ride in progress: points at least mPathStep apart, thinned to stay small.
+  private final List<double[]> mPath = new ArrayList<>();
+  private double mPathStep = kPathStepM;
+  @Nullable
+  private double[] mLastFix;
+  private static final double kPathStepM = 100;
+  private static final int kPathMaxPoints = 64;
+  private static final float kPathMaxAccuracyM = 30;
   // Per-second chart data of the ride in progress.
   @Nullable
   private MotoTripSamples.Recorder mSamples;
@@ -116,6 +142,13 @@ public final class MotoTrips
       return;
     if (mSamples == null || mSamples.start() != mTracker.start)
       mSamples = new MotoTripSamples.Recorder(mTracker.start);
+    if (mPathStart != mTracker.start)
+    {
+      clearPath();
+      mPathStart = mTracker.start;
+    }
+    if (loc.getAccuracy() <= kPathMaxAccuracyM)
+      addPathPoint(loc.getLatitude(), loc.getLongitude());
     mSamples.onFix(now, loc.hasSpeed() ? loc.getSpeed() : Float.NaN,
                    loc.hasAltitude() ? (float) loc.getAltitude() : Float.NaN);
     if (now - mLastSave > SAVE_EVERY_MS)
@@ -202,6 +235,7 @@ public final class MotoTrips
     {
       samplesFile(mTracker.start).delete();
       mSamples = null;
+      clearPath();
       return;
     }
     writeSamples();
@@ -209,12 +243,62 @@ public final class MotoTrips
     List<Trip> trips = load();
     trips.add(0, snapshot());
     save(trips);
+    clearPath();
+  }
+
+  private long mPathStart;
+
+  private void addPathPoint(double lat, double lon)
+  {
+    mLastFix = new double[] {lat, lon};
+    if (!mPath.isEmpty())
+    {
+      double[] last = mPath.get(mPath.size() - 1);
+      float[] d = new float[1];
+      Location.distanceBetween(last[0], last[1], lat, lon, d);
+      if (d[0] < mPathStep)
+        return;
+    }
+    mPath.add(mLastFix);
+    if (mPath.size() > kPathMaxPoints)
+    {
+      // Keep every other point and space new ones twice as far.
+      for (int i = mPath.size() - 2; i > 0; i -= 2)
+        mPath.remove(i);
+      mPathStep *= 2;
+    }
+  }
+
+  private void clearPath()
+  {
+    mPath.clear();
+    mPathStep = kPathStepM;
+    mLastFix = null;
+  }
+
+  @NonNull
+  private double[] pathArray()
+  {
+    boolean end = mLastFix != null && !mPath.isEmpty() && mPath.get(mPath.size() - 1) != mLastFix;
+    double[] out = new double[(mPath.size() + (end ? 1 : 0)) * 2];
+    for (int i = 0; i < mPath.size(); i++)
+    {
+      out[2 * i] = mPath.get(i)[0];
+      out[2 * i + 1] = mPath.get(i)[1];
+    }
+    if (end)
+    {
+      out[out.length - 2] = mLastFix[0];
+      out[out.length - 1] = mLastFix[1];
+    }
+    return out;
   }
 
   @NonNull
   private Trip snapshot()
   {
-    return new Trip(mTracker.start, mTracker.lastMove, mTracker.meters, mTracker.movingMs, mTracker.maxKmh);
+    return new Trip(mTracker.start, mTracker.lastMove, mTracker.meters, mTracker.movingMs, mTracker.maxKmh,
+                    pathArray());
   }
 
   @NonNull
@@ -288,6 +372,11 @@ public final class MotoTrips
     {
       Trip t = Trip.fromJson(new JSONObject(raw));
       mTracker.restore(t.start, t.end, t.meters, t.movingMs, t.maxKmh);
+      clearPath();
+      mPathStart = t.start;
+      for (int i = 0; i + 1 < t.path.length; i += 2)
+        mPath.add(new double[] {t.path[i], t.path[i + 1]});
+      mPathStep = kPathStepM;
       restoreSamples(t.start);
       tick();
     }
