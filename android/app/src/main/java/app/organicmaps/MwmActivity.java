@@ -956,11 +956,13 @@ public class MwmActivity extends BaseMwmFragmentActivity
     mGpxPicker.launch(new String[] {"application/gpx+xml", "application/octet-stream", "application/xml", "text/xml"});
   }
 
-  public void startMotoPlan(@Nullable MapObject start, @NonNull List<MapObject> stops, @NonNull MapObject destination,
-                            @Nullable double[] savedLine)
+  // symbols: one per stop, the map icon drawn for it (empty for the numbered pin).
+  public void startMotoPlan(@Nullable MapObject start, @NonNull List<MapObject> stops, @NonNull List<String> symbols,
+                            @NonNull MapObject destination, @Nullable double[] savedLine)
   {
     cancelMotoPending();
     mMotoPlanStops = new ArrayList<>(stops);
+    mMotoPlanSymbols = new ArrayList<>(symbols);
     mMotoPlanEnd = destination;
     mMotoPlanLine = start == null ? null : savedLine;
     if (start == null)
@@ -977,6 +979,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
   private boolean insertMotoPlanStops()
   {
     List<MapObject> stops = mMotoPlanStops;
+    List<String> symbols = mMotoPlanSymbols;
     MapObject planEnd = mMotoPlanEnd;
     double[] line = mMotoPlanLine;
     MapObject routeEnd = RoutingController.get().getEndPoint();
@@ -986,13 +989,15 @@ public class MwmActivity extends BaseMwmFragmentActivity
     if (Math.abs(routeEnd.getLat() - planEnd.getLat()) > 1e-6 || Math.abs(routeEnd.getLon() - planEnd.getLon()) > 1e-6)
       return false;
     mMotoPlanStops = null;
+    mMotoPlanSymbols = null;
     mMotoPlanEnd = null;
     mMotoPlanLine = null;
-    for (MapObject stop : stops)
+    for (int i = 0; i < stops.size(); i++)
     {
-      // No optimization: the rider chose this order.
-      if (!Framework.nativeAddRoutePoint(stop.getTitle(), stop.getSubtitle(), RouteMarkType.Intermediate, false,
-                                         stop.getLat(), stop.getLon(), false))
+      MapObject stop = stops.get(i);
+      // Added in order, never optimized: the rider chose it.
+      if (!Framework.nativeAddStopPoint(stop.getTitle(), stop.getSubtitle(), symbols.get(i), stop.getLat(),
+                                        stop.getLon()))
         break;
     }
     if (line == null)
@@ -1008,6 +1013,8 @@ public class MwmActivity extends BaseMwmFragmentActivity
 
   @Nullable
   private List<MapObject> mMotoPlanStops;
+  @Nullable
+  private List<String> mMotoPlanSymbols;
   @Nullable
   private MapObject mMotoPlanEnd;
   @Nullable
@@ -1032,6 +1039,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
   {
     mMotoPendingEnd = null;
     mMotoPlanStops = null;
+    mMotoPlanSymbols = null;
     mMotoPlanEnd = null;
     mMotoPlanLine = null;
     if (mMotoPendingListener != null)

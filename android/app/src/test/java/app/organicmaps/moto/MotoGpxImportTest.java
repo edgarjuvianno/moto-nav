@@ -6,6 +6,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import id.moto.link.protocol.Gpx;
+import id.moto.link.protocol.StopType;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -63,6 +64,26 @@ public class MotoGpxImportTest
     MotoTripPlans.Plan plan = MotoGpxImport.toPlan(track(50, ""), "Ride", NO_NAMES);
 
     assertNull(MotoGpxImport.join(plan, -6.905, 107.6));
+  }
+
+  @Test
+  public void stopTypesReachThePlanAndItsMapSymbols() throws Exception
+  {
+    String wpts = "<wpt lat=\"-6.8\" lon=\"107.6\"><name>SPBU</name><sym>Gas Station</sym></wpt>"
+                + "<wpt lat=\"-6.7\" lon=\"107.6\"><name>Warung</name></wpt>";
+    MotoTripPlans.Plan plan = MotoGpxImport.toPlan(track(50, wpts), "Ride", NO_NAMES);
+
+    MotoTripPlans.Waypoint fuel = plan.waypoints.stream().filter(w -> "SPBU".equals(w.title)).findFirst().get();
+    MotoTripPlans.Waypoint plain = plan.waypoints.stream().filter(w -> "Warung".equals(w.title)).findFirst().get();
+    MotoTripPlans.Waypoint via = plan.waypoints.stream().filter(w -> w.via).findFirst().get();
+    assertEquals(StopType.FUEL, fuel.type);
+    assertEquals(StopType.STOP, plain.type);
+    assertEquals("search-result-fuel", MotoStopTypes.symbol(fuel.type, fuel.via));
+    assertEquals("", MotoStopTypes.symbol(plain.type, plain.via));
+    assertEquals("via-dot", MotoStopTypes.symbol(via.type, via.via));
+    for (StopType t : StopType.values())
+      assertEquals(t, MotoStopTypes.fromSymbol(MotoStopTypes.symbol(t, false)));
+    assertEquals(StopType.STOP, MotoStopTypes.fromSymbol("via-dot"));
   }
 
   @Test

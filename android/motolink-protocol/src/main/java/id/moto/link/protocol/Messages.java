@@ -550,6 +550,8 @@ public final class Messages
       po.put("lo", Math.round(p.lon * 1e6) / 1e6);
       if (p.via)
         po.put("v", true);
+      if (p.type != StopType.STOP)
+        po.put("k", p.type.code);
       pts.add(po);
     }
     Map<String, Object> o = new LinkedHashMap<>();
@@ -579,7 +581,8 @@ public final class Messages
         double lon = Json.getDouble(p, "lo", Double.NaN);
         if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180))
           throw new ProtocolException("bad trip point");
-        points.add(new Gpx.Point(Json.getString(p, "n", ""), lat, lon, Json.getBoolean(p, "v", false)));
+        points.add(new Gpx.Point(Json.getString(p, "n", ""), lat, lon, Json.getBoolean(p, "v", false),
+                                 StopType.fromCode(Json.getString(p, "k", ""))));
       }
     if (points.size() < 2 || points.size() > Gpx.MAX_STOPS)
       throw new ProtocolException("trip with " + points.size() + " points");

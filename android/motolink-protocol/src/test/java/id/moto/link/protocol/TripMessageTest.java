@@ -16,7 +16,8 @@ public class TripMessageTest
   {
     List<Gpx.Point> pts = new ArrayList<>();
     for (int i = 0; i < stops; i++)
-      pts.add(new Gpx.Point("Stop with a fairly long name number " + i, -6.9 + i * 0.01, 107.6, i % 5 == 1));
+      pts.add(new Gpx.Point("Stop with a fairly long name number " + i, -6.9 + i * 0.01, 107.6, i % 5 == 1,
+                            i % 5 == 2 ? StopType.FUEL : StopType.STOP));
     // A wiggly line so simplification can't drop most of it.
     double[] line = new double[linePoints * 2];
     for (int i = 0; i < linePoints; i++)
@@ -62,6 +63,8 @@ public class TripMessageTest
     assertEquals(t.points.get(3).name, back.points.get(3).name);
     assertTrue(back.points.get(1).via);
     assertFalse(back.points.get(2).via);
+    assertEquals(StopType.FUEL, back.points.get(2).type);
+    assertEquals(StopType.STOP, back.points.get(3).type);
     assertEquals(t.points.get(2).lat, back.points.get(2).lat, 1e-6);
     assertArrayEquals(t.line, back.line, 1e-5);
     assertEquals(Math.round(t.meters), back.meters, 0);

@@ -63,6 +63,9 @@ import app.organicmaps.util.ThemeSwitcher;
 import app.organicmaps.R;
 import java.text.SimpleDateFormat;
 import app.organicmaps.sdk.sound.TtsPlayer;
+import app.organicmaps.sdk.Framework;
+import app.organicmaps.sdk.routing.RouteMarkData;
+import app.organicmaps.sdk.routing.RouteMarkType;
 import android.util.Log;
 import id.moto.link.protocol.Forecast;
 import id.moto.link.protocol.Messages;
@@ -237,6 +240,10 @@ public final class MotoBar extends LinearLayout
   private final ImageView mTurnIcon;
   private final TextView mTurnDist;
   private final TextView mNextStreet;
+  // "Next stop: SPBU · 2.1 km" with the stop type icon, while a stop is ahead.
+  private final LinearLayout mNextStop;
+  private final ImageView mNextStopIcon;
+  private final TextView mNextStopText;
   private final TextView mEta;
   private final TextView mArrive;
   private final android.widget.FrameLayout mTurnTile;
@@ -999,6 +1006,21 @@ public final class MotoBar extends LinearLayout
     turnRow.addView(turnText, turnTextLp);
     // The turn row sits centred in the space above the divider, so a taller card doesn't leave a gap under it.
     mNavBox.addView(turnRow, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+    mNextStop = new LinearLayout(activity);
+    mNextStop.setOrientation(HORIZONTAL);
+    mNextStop.setGravity(Gravity.CENTER_VERTICAL);
+    mNextStopIcon = new ImageView(activity);
+    LayoutParams nsIconLp = new LayoutParams(dp(20), dp(20));
+    nsIconLp.rightMargin = dp(8);
+    mNextStop.addView(mNextStopIcon, nsIconLp);
+    mNextStopText = text(14, false);
+    mNextStopText.setSingleLine(true);
+    mNextStopText.setEllipsize(TextUtils.TruncateAt.END);
+    mNextStop.addView(mNextStopText, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    mNextStop.setVisibility(GONE);
+    LayoutParams nsLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    nsLp.topMargin = dp(8);
+    mNavBox.addView(mNextStop, nsLp);
     mDivider = new View(activity);
     LayoutParams divLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
     divLp.topMargin = dp(8);
@@ -1900,11 +1922,40 @@ public final class MotoBar extends LinearLayout
     mNextStreet.setText(info.nextStreet == null ? "" : info.nextStreet);
     mFloatDist.setText(mTurnDist.getText());
     mFloatStreet.setText(mNextStreet.getText());
+    updateNextStop();
     int min = Math.max(0, Math.round(info.totalTimeInSeconds / 60f));
     mEtaTime.setText(min >= 60 ? (min / 60) + " h " + (min % 60) + " min" : min + " min");
     String arrive = new SimpleDateFormat("HH:mm", INDONESIA).format(new Date(System.currentTimeMillis() + info.totalTimeInSeconds * 1000L));
     mEta.setText(info.distToTarget == null ? "" : info.distToTarget.toString(getContext()));
     mArrive.setText(arrive);
+  }
+
+  // The first stop ahead that isn't a via point, before the destination.
+  private void updateNextStop()
+  {
+    RouteMarkData[] points = Framework.nativeGetRoutePoints();
+    RouteMarkData next = null;
+    if (points != null)
+      for (RouteMarkData p : points)
+        if (p.mPointType == RouteMarkType.Intermediate && !p.mIsPassed
+            && !MotoGpxImport.VIA_TITLE.equals(p.mTitle)
+            && (next == null || p.mIntermediateIndex < next.mIntermediateIndex))
+          next = p;
+    double meters = next == null ? -1 : Framework.nativeGetDistanceToStop(next.mLat, next.mLon);
+    if (meters < 0)
+    {
+      mNextStop.setVisibility(GONE);
+      return;
+    }
+    int icon = MotoStopTypes.icon(MotoStopTypes.fromSymbol(next.mSymbol));
+    mNextStopIcon.setImageResource(icon != 0 ? icon : R.drawable.ic_moto_stop_plain);
+    String name = next.mTitle == null || next.mTitle.isEmpty() ? "Stop" : next.mTitle;
+    String dist = meters < 1000 ? Math.round(meters / 10) * 10 + " m"
+                                : String.format(Locale.ROOT, meters < 10_000 ? "%.1f km" : "%.0f km", meters / 1000);
+    android.text.SpannableString line = new android.text.SpannableString("Next stop: " + name + " · " + dist);
+    line.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, 10, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    mNextStopText.setText(line);
+    mNextStop.setVisibility(VISIBLE);
   }
 
   private void updateLoader()
@@ -1997,6 +2048,7 @@ public final class MotoBar extends LinearLayout
     int text = navigating ? (dark ? 0xFFFFFFFF : 0xFF000000) : mColors.text;
     mTurnDist.setTextColor(text);
     mNextStreet.setTextColor(text);
+    mNextStopText.setTextColor(text);
     mEtaTime.setTextColor(text);
     mArrive.setTextColor(text);
     for (TextView t : mNavLabels)

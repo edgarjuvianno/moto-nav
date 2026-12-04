@@ -7,6 +7,7 @@ import androidx.annotation.Nullable;
 import app.organicmaps.sdk.routing.RouteMarkData;
 import app.organicmaps.sdk.routing.RouteMarkType;
 import id.moto.link.protocol.Geo;
+import id.moto.link.protocol.StopType;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -26,18 +27,21 @@ public final class MotoTripPlans
     public final double lon;
     // Passed silently to keep the route on an imported GPX line; not announced as a stop.
     public final boolean via;
+    @NonNull
+    public final StopType type;
 
     public Waypoint(@NonNull String title, double lat, double lon)
     {
-      this(title, lat, lon, false);
+      this(title, lat, lon, false, StopType.STOP);
     }
 
-    public Waypoint(@NonNull String title, double lat, double lon, boolean via)
+    public Waypoint(@NonNull String title, double lat, double lon, boolean via, @NonNull StopType type)
     {
       this.title = title;
       this.lat = lat;
       this.lon = lon;
       this.via = via;
+      this.type = type;
     }
   }
 
@@ -147,7 +151,8 @@ public final class MotoTripPlans
                      .thenComparingInt(p -> p.mIntermediateIndex));
     List<Waypoint> out = new ArrayList<>();
     for (RouteMarkData p : ordered)
-      out.add(new Waypoint(titleOf(p), p.mLat, p.mLon, MotoGpxImport.VIA_TITLE.equals(p.mTitle)));
+      out.add(new Waypoint(titleOf(p), p.mLat, p.mLon, MotoGpxImport.VIA_TITLE.equals(p.mTitle),
+                           MotoStopTypes.fromSymbol(p.mSymbol)));
     return out;
   }
 
@@ -172,7 +177,8 @@ public final class MotoTripPlans
         for (int j = 0; j < pts.length(); j++)
         {
           JSONObject w = pts.getJSONObject(j);
-          waypoints.add(new Waypoint(w.optString("t"), w.optDouble("la"), w.optDouble("lo"), w.optBoolean("v")));
+          waypoints.add(new Waypoint(w.optString("t"), w.optDouble("la"), w.optDouble("lo"), w.optBoolean("v"),
+                                     StopType.fromCode(w.optString("k"))));
         }
         JSONObject s = o.optJSONObject("s");
         Waypoint start = s == null ? null : new Waypoint(s.optString("t"), s.optDouble("la"), s.optDouble("lo"));
@@ -211,6 +217,8 @@ public final class MotoTripPlans
           JSONObject wo = new JSONObject().put("t", w.title).put("la", w.lat).put("lo", w.lon);
           if (w.via)
             wo.put("v", true);
+          if (w.type != StopType.STOP)
+            wo.put("k", w.type.code);
           pts.put(wo);
         }
         JSONObject o = new JSONObject().put("n", p.name).put("w", pts);

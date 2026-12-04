@@ -26,6 +26,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import androidx.annotation.DrawableRes;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import app.organicmaps.MwmActivity;
@@ -44,6 +45,7 @@ import app.organicmaps.sdk.search.SearchListener;
 import app.organicmaps.sdk.search.SearchResult;
 import app.organicmaps.sdk.util.Language;
 import java.text.SimpleDateFormat;
+import id.moto.link.protocol.StopType;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -1088,7 +1090,7 @@ final class MotoPanels implements SearchListener
     if (isTripPicking())
     {
       String title = r.name == null || r.name.isEmpty() ? type : r.name;
-      applyTripPick(new MotoTripPlans.Waypoint(title, r.lat, r.lon));
+      applyTripPick(new MotoTripPlans.Waypoint(title, r.lat, r.lon, false, MotoStopTypes.near(r.lat, r.lon)));
       return;
     }
     if (mPickStart)
@@ -1277,10 +1279,8 @@ final class MotoPanels implements SearchListener
 
   private void openImport(@NonNull id.moto.link.protocol.Gpx.Trip trip)
   {
-    MotoTripPlans.Plan plan = MotoGpxImport.toPlan(trip, MotoTripPlans.uniqueName(mActivity, trip.name), (lat, lon) -> {
-      String address = Framework.nativeGetAddress(lat, lon);
-      return address == null ? "" : address;
-    });
+    MotoTripPlans.Plan plan =
+        MotoGpxImport.toPlan(trip, MotoTripPlans.uniqueName(mActivity, trip.name), MotoGpxImport.MAP);
     cancelTripPreview();
     mImport = plan;
     mImportTrip = trip;
@@ -1435,7 +1435,8 @@ final class MotoPanels implements SearchListener
     {
       String label = "Stop " + (i + 1);
       String title = named.get(i).title;
-      stops.addView(importRow(c.accent, dp(10), title.equals(label) ? label : label + " · " + title, false));
+      stops.addView(importRow(c.accent, dp(10), MotoStopTypes.icon(named.get(i).type),
+                              title.equals(label) ? label : label + " · " + title, false));
     }
     if (named.size() > 2)
     {
@@ -1487,16 +1488,31 @@ final class MotoPanels implements SearchListener
   @NonNull
   private View importRow(int dotColor, int dotSize, @NonNull String label, boolean dim)
   {
+    return importRow(dotColor, dotSize, 0, label, dim);
+  }
+
+  @NonNull
+  private View importRow(int dotColor, int dotSize, @DrawableRes int icon, @NonNull String label, boolean dim)
+  {
     MotoColors c = mHost.colors();
     LinearLayout row = new LinearLayout(mActivity);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setMinimumHeight(dp(34));
-    View dot = new View(mActivity);
-    dot.setBackground(MotoColors.rounded(dotColor, dotSize / 2));
     FrameLayout slot = new FrameLayout(mActivity);
-    slot.addView(dot, new FrameLayout.LayoutParams(dotSize, dotSize, Gravity.CENTER));
-    row.addView(slot, new LinearLayout.LayoutParams(dp(16), dp(16)));
+    if (icon != 0)
+    {
+      ImageView i = new ImageView(mActivity);
+      i.setImageResource(icon);
+      slot.addView(i, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+    }
+    else
+    {
+      View dot = new View(mActivity);
+      dot.setBackground(MotoColors.rounded(dotColor, dotSize / 2));
+      slot.addView(dot, new FrameLayout.LayoutParams(dotSize, dotSize, Gravity.CENTER));
+    }
+    row.addView(slot, new LinearLayout.LayoutParams(dp(20), dp(20)));
     TextView t = text(dim ? SMALL_SP : BODY_SP - 1, false, dim ? c.textDim : c.text);
     t.setText(label);
     t.setSingleLine(true);
@@ -1578,11 +1594,11 @@ final class MotoPanels implements SearchListener
     LinearLayout.LayoutParams slp =
         new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     slp.topMargin = dp(2);
+    LinearLayout line = new LinearLayout(mActivity);
+    line.setOrientation(LinearLayout.HORIZONTAL);
+    line.setGravity(Gravity.CENTER_VERTICAL);
     if (plan.fresh)
     {
-      LinearLayout line = new LinearLayout(mActivity);
-      line.setOrientation(LinearLayout.HORIZONTAL);
-      line.setGravity(Gravity.CENTER_VERTICAL);
       TextView badge = text(SMALL_SP - 3, true, c.onAccent);
       badge.setText("New");
       badge.setPadding(dp(6), 0, dp(6), 0);
@@ -1591,11 +1607,24 @@ final class MotoPanels implements SearchListener
           new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
       blp.rightMargin = dp(6);
       line.addView(badge, blp);
-      line.addView(s, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-      texts.addView(line, slp);
     }
-    else
-      texts.addView(s, slp);
+    // Each kind of stop once, in riding order; a few, so the stop count still shows.
+    java.util.Set<StopType> kinds = new java.util.LinkedHashSet<>();
+    for (int i = 0; i < plan.waypoints.size() - 1 && kinds.size() < 3; i++)
+      if (!plan.waypoints.get(i).via && plan.waypoints.get(i).type != StopType.STOP)
+        kinds.add(plan.waypoints.get(i).type);
+    for (StopType k : kinds)
+    {
+      ImageView i = new ImageView(mActivity);
+      i.setImageResource(MotoStopTypes.icon(k));
+      LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(18), dp(18));
+      ilp.rightMargin = dp(4);
+      line.addView(i, ilp);
+    }
+    if (!kinds.isEmpty())
+      ((LinearLayout.LayoutParams) line.getChildAt(line.getChildCount() - 1).getLayoutParams()).rightMargin = dp(6);
+    line.addView(s, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    texts.addView(line, slp);
     row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     if (plan.route != null)
     {
@@ -1809,9 +1838,13 @@ final class MotoPanels implements SearchListener
       return;
     }
     List<MapObject> stops = new java.util.ArrayList<>();
+    List<String> symbols = new java.util.ArrayList<>();
     for (int i = 0; i < mDraft.size() - 1; i++)
+    {
       stops.add(toMapObject(mDraft.get(i)));
-    mActivity.startMotoPlan(mDraftStart == null ? null : toMapObject(mDraftStart), stops,
+      symbols.add(MotoStopTypes.symbol(mDraft.get(i).type, mDraft.get(i).via));
+    }
+    mActivity.startMotoPlan(mDraftStart == null ? null : toMapObject(mDraftStart), stops, symbols,
                             toMapObject(mDraft.get(mDraft.size() - 1)), null);
     render();
   }
@@ -1883,7 +1916,8 @@ final class MotoPanels implements SearchListener
       String dist = distanceTo(loc, p.lat, p.lon);
       mResults.addView(iconRow(app.organicmaps.R.drawable.ic_moto_star, 0xFFE8A400, p.nickname,
                                dist.isEmpty() ? "Bookmark" : "Bookmark · " + dist,
-                               () -> applyTripPick(new MotoTripPlans.Waypoint(p.nickname, p.lat, p.lon))),
+                               () -> applyTripPick(new MotoTripPlans.Waypoint(p.nickname, p.lat, p.lon, false,
+                                                                               MotoStopTypes.near(p.lat, p.lon)))),
                        rowParams());
     }
     if (mLastResults == null)
@@ -2000,7 +2034,8 @@ final class MotoPanels implements SearchListener
           mDraft.add(to - 1, w);
           pushDraft();
         }) : null;
-        points.addView(draftRow(end ? "⚑" : String.valueOf(stop), c.accent, mDraft.get(i).title, drag, () -> {
+        points.addView(draftRow(end ? "⚑" : String.valueOf(stop), c.accent,
+                                end ? 0 : MotoStopTypes.icon(mDraft.get(i).type), mDraft.get(i).title, drag, () -> {
           mDraft.remove(idx);
           if (mDraft.isEmpty())
             mTripPick = PICK_END;
@@ -2106,17 +2141,34 @@ final class MotoPanels implements SearchListener
   private View draftRow(@NonNull String badge, int badgeColor, @NonNull String name,
                         @Nullable View.OnTouchListener drag, @Nullable Runnable remove, @Nullable Runnable change)
   {
+    return draftRow(badge, badgeColor, 0, name, drag, remove, change);
+  }
+
+  // icon: a stop type's icon shown instead of the badge, 0 for the badge.
+  @NonNull
+  private View draftRow(@NonNull String badge, int badgeColor, @DrawableRes int icon, @NonNull String name,
+                        @Nullable View.OnTouchListener drag, @Nullable Runnable remove, @Nullable Runnable change)
+  {
     MotoColors c = mHost.colors();
     LinearLayout row = new LinearLayout(mActivity);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setPadding(dp(10), 0, dp(4), 0);
     row.setBackground(MotoColors.rounded(c.surfaceHigh, dp(10)));
-    TextView b = text(SMALL_SP - 1, true, 0xFFFFFFFF);
-    b.setText(badge);
-    b.setGravity(Gravity.CENTER);
-    b.setBackground(MotoColors.rounded(badgeColor, dp(11)));
-    row.addView(b, new LinearLayout.LayoutParams(dp(22), dp(22)));
+    if (icon != 0)
+    {
+      ImageView i = new ImageView(mActivity);
+      i.setImageResource(icon);
+      row.addView(i, new LinearLayout.LayoutParams(dp(22), dp(22)));
+    }
+    else
+    {
+      TextView b = text(SMALL_SP - 1, true, 0xFFFFFFFF);
+      b.setText(badge);
+      b.setGravity(Gravity.CENTER);
+      b.setBackground(MotoColors.rounded(badgeColor, dp(11)));
+      row.addView(b, new LinearLayout.LayoutParams(dp(22), dp(22)));
+    }
     TextView n = text(BODY_SP, false, c.text);
     n.setText(name);
     n.setSingleLine(true);
@@ -2559,7 +2611,8 @@ final class MotoPanels implements SearchListener
     card.addView(t);
     LinearLayout buttons = new LinearLayout(mActivity);
     buttons.setOrientation(LinearLayout.HORIZONTAL);
-    MotoTripPlans.Waypoint w = new MotoTripPlans.Waypoint(name, p.getLat(), p.getLon());
+    MotoTripPlans.Waypoint w =
+        new MotoTripPlans.Waypoint(name, p.getLat(), p.getLon(), false, MotoStopTypes.near(p.getLat(), p.getLon()));
     if (!mDraft.isEmpty() && !Framework.nativeIsRoutePointsLimitReached())
     {
       TextView stop = pill("Add as stop", true);
@@ -3012,10 +3065,15 @@ final class MotoPanels implements SearchListener
   private void startPlan(@NonNull MotoTripPlans.Plan plan)
   {
     List<MapObject> stops = new java.util.ArrayList<>();
+    List<String> symbols = new java.util.ArrayList<>();
     for (int i = 0; i < plan.waypoints.size() - 1; i++)
-      stops.add(toMapObject(plan.waypoints.get(i)));
+    {
+      MotoTripPlans.Waypoint w = plan.waypoints.get(i);
+      stops.add(toMapObject(w));
+      symbols.add(MotoStopTypes.symbol(w.type, w.via));
+    }
     mPreview = plan.start != null && plan.route != null ? plan : null;
-    mActivity.startMotoPlan(plan.start == null ? null : toMapObject(plan.start), stops,
+    mActivity.startMotoPlan(plan.start == null ? null : toMapObject(plan.start), stops, symbols,
                             toMapObject(plan.destination()), plan.route == null ? null : plan.route.line);
   }
 
