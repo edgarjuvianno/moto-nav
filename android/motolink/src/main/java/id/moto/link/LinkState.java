@@ -41,6 +41,8 @@ final class LinkState
     final int association;
     /// It refused this phone; skipped by automatic reconnects until it shows up or the rider retries.
     final boolean refused;
+    /// Protocol minor version from its last hello; 0 until a hello from RYDNEX 1.12+ was seen.
+    final int minor;
 
     HeadUnit(String address, JSONObject o)
     {
@@ -53,6 +55,7 @@ final class LinkState
       seen = o.optLong("seen", 0);
       association = o.optInt("assoc", -1);
       refused = o.optBoolean("refused", false);
+      minor = o.optInt("minor", 0);
     }
   }
 
@@ -337,12 +340,13 @@ final class LinkState
     changed();
   }
 
-  void onHello(String name, String app, int version)
+  void onHello(String name, String app, int version, int minor)
   {
     mHeadVersion = version;
     String address = address();
     put(address, "name", name);
     put(address, "app", app);
+    put(address, "minor", minor);
     put(address, "refused", null);
     changed();
   }

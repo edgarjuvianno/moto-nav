@@ -59,7 +59,7 @@ public final class Gpx
     // Points of the <rte> used, 0 when the stops come from a track or waypoints.
     public final int routePoints;
 
-    Trip(String name, List<Point> points, double[] line, double meters, int routeCount, int routePoints)
+    public Trip(String name, List<Point> points, double[] line, double meters, int routeCount, int routePoints)
     {
       this.routePoints = routePoints;
       this.name = name;

@@ -92,6 +92,32 @@ public class TripMessageTest
     assertEquals(Gpx.MAX_STOPS, back.points.size());
   }
 
+  // A recorded ride: a winding 300 km track, one point a second with elevation and time, close to the 5 MB limit.
+  @Test
+  public void multiMegabyteGpxFitsOneMessage() throws Exception
+  {
+    StringBuilder sb = new StringBuilder("<gpx><trk><name>Long ride</name><trkseg>\n");
+    int n = 40_000;
+    for (int i = 0; i < n; i++)
+    {
+      double t = i / 40.0;
+      sb.append(String.format(java.util.Locale.ROOT,
+                              "<trkpt lat=\"%.7f\" lon=\"%.7f\"><ele>%.1f</ele><time>2026-12-02T01:00:00Z</time>"
+                                  + "</trkpt>\n",
+                              -6.9 + i * 0.00006, 107.6 + 0.01 * Math.sin(t), 700 + 300 * Math.sin(t / 7)));
+    }
+    byte[] gpx = sb.append("</trkseg></trk></gpx>").toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    assertTrue(gpx.length > 3_000_000 && gpx.length < Gpx.MAX_BYTES);
+
+    Gpx.Trip parsed = Gpx.parse(new java.io.ByteArrayInputStream(gpx), "ride.gpx");
+    Message m = Messages.trip(new Messages.Trip("t1", parsed.name, parsed.points, parsed.line, parsed.meters));
+
+    assertTrue(m.payload.length <= Protocol.MAX_MESSAGE);
+    Messages.Trip back = Messages.parseTrip(m);
+    assertEquals(parsed.points.size(), back.points.size());
+    assertTrue(back.line.length > 1000);
+  }
+
   @Test
   public void badTripsAreRejected()
   {

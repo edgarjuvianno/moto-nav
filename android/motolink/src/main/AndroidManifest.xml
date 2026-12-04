@@ -67,6 +67,10 @@
       android:exported="false"/>
 
     <activity
+      android:name=".SendTripActivity"
+      android:exported="false"/>
+
+    <activity
       android:name=".FindActivity"
       android:exported="false"
       android:excludeFromRecents="true"

@@ -93,6 +93,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
   /// Bumped per share so a slow lookup can't overwrite a newer one.
   private int mShareSeq;
   private LinearLayout mPlaces;
+  private LinearLayout mTrips;
   /// Shown under Setup while notification access is missing: sideloaded apps need "restricted settings" first.
   private LinearLayout mRestricted;
   private LinearLayout mWeather;
@@ -201,6 +202,8 @@ public final class MainActivity extends Activity implements LinkState.Listener
     unitsLp.topMargin = dp(10);
     status.addView(mUnitsRow, unitsLp);
     root.addView(status);
+    mTrips = card();
+    root.addView(mTrips);
     mWeather = card();
     root.addView(mWeather);
 
@@ -584,6 +587,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
       sb.setSpan(new ForegroundColorSpan(mDim), dimFrom, sb.length(), 0);
       mNotifsDetail.setText(sb);
     }
+    renderTrips(hm);
     renderWeather(hm);
     renderPlaces(hm);
     renderSteps();
@@ -631,6 +635,51 @@ public final class MainActivity extends Activity implements LinkState.Listener
     TextView when = text(updated, 15, false, mDim);
     when.setPadding(0, dp(4), 0, 0);
     mWeather.addView(when);
+  }
+
+  /// Hidden until a head unit is paired; waiting trips can be cancelled here.
+  private void renderTrips(SimpleDateFormat hm)
+  {
+    mTrips.removeAllViews();
+    mTrips.setVisibility(mState.isPaired() ? View.VISIBLE : View.GONE);
+    TextView label = text("Trips", 12, true, mAccent);
+    label.setAllCaps(true);
+    label.setLetterSpacing(0.08f);
+    mTrips.addView(label);
+    TripQueue queue = new TripQueue(this);
+    String last = "";
+    for (TripQueue.Entry e : queue.entries())
+    {
+      if (e.sent)
+      {
+        if (last.isEmpty())
+          last = " Last: " + e.name + ", " + hm.format(new Date(e.time));
+        continue;
+      }
+      LinkState.HeadUnit unit = mState.unit(e.address);
+      LinearLayout row = new LinearLayout(this);
+      row.setOrientation(LinearLayout.HORIZONTAL);
+      row.setGravity(Gravity.CENTER_VERTICAL);
+      row.setPadding(0, dp(8), 0, dp(4));
+      LinearLayout texts = new LinearLayout(this);
+      texts.setOrientation(LinearLayout.VERTICAL);
+      TextView name = text(e.name, 16, true, mText);
+      name.setSingleLine(true);
+      name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+      texts.addView(name);
+      texts.addView(text("Waiting for " + (unit == null ? "RYDNEX" : unit.name), 14, false, mWarn));
+      row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+      String id = e.id;
+      row.addView(button("Cancel", false, v -> {
+        queue.cancel(id);
+        render();
+      }));
+      mTrips.addView(row);
+    }
+    TextView hint = text("Send a .gpx route to RYDNEX." + last, 15, false, mDim);
+    hint.setPadding(0, dp(4), 0, dp(10));
+    mTrips.addView(hint);
+    mTrips.addView(button("Send GPX to RYDNEX", true, v -> startActivity(new Intent(this, SendTripActivity.class))));
   }
 
   private void renderPlaces(SimpleDateFormat hm)
