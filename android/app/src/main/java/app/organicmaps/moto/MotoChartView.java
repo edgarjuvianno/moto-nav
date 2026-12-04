@@ -4,100 +4,181 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.util.TypedValue;
+import android.view.MotionEvent;
 import android.view.View;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.Locale;
 
-// A per-second ride chart: one bar per pixel column holding the column's range, so short peaks survive
-// squeezing a long ride into the card. Signed charts grow from a zero line, the others from the bottom.
-@SuppressLint("ViewConstructor")
+/// One per-second series of a trip as a line with a soft fill over a time axis. The peak gets a dot with its value;
+/// a finger on the chart reads the value at that moment and reports the second to the listener.
 final class MotoChartView extends View
 {
-  private final Paint mBar = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private final Paint mAxis = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private final Paint mMark = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private final Paint mTitle = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private final Paint mLabel = new Paint(Paint.ANTI_ALIAS_FLAG);
-  private final Paint mMarkLabel = new Paint(Paint.ANTI_ALIAS_FLAG);
+  interface Listener
+  {
+    /// The second under the finger, or -1 when it lifts.
+    void onScrub(int second);
+  }
 
-  private String mTitleText = "";
-  private String mUnit = "";
+  private static final int kScrub = 0xFFFFD23F;
+
+  private final Paint mLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint mFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint mGrid = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint mLabel = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint mPeak = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint mDot = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint mScrubLine = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint mScrubText = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Path mPath = new Path();
+  private final Path mArea = new Path();
+  private final SimpleDateFormat mTime = new SimpleDateFormat("HH:mm", Locale.ENGLISH);
+
   private float[] mValues = new float[0];
+  private String mUnit = "";
   private boolean mSigned;
+  private int mDecimals;
   @Nullable
   private String mTopTag;
   @Nullable
   private String mBottomTag;
-  private int mDecimals;
+  private long mStartMs;
+  private int mScrubIndex = -1;
+  @Nullable
+  private Listener mListener;
 
   MotoChartView(@NonNull Context context, @NonNull MotoColors colors)
   {
     super(context);
-    mBar.setStrokeWidth(dp(1.5f));
-    mBar.setColor(colors.textDim);
-    mAxis.setStrokeWidth(dp(1));
-    mAxis.setColor(colors.textDim);
-    mMark.setStrokeWidth(dp(1.5f));
-    mMark.setColor(colors.accent);
-    mTitle.setColor(colors.text);
-    mTitle.setTextSize(sp(16));
-    mTitle.setTypeface(Typeface.DEFAULT_BOLD);
-    mTitle.setTextAlign(Paint.Align.CENTER);
+    mLine.setStyle(Paint.Style.STROKE);
+    mLine.setStrokeWidth(dp(2.5f));
+    mLine.setStrokeJoin(Paint.Join.ROUND);
+    mLine.setColor(colors.accent);
+    mFill.setColor((colors.accent & 0x00FFFFFF) | 0x2E000000);
+    mGrid.setStrokeWidth(dp(1));
+    mGrid.setColor((colors.textDim & 0x00FFFFFF) | 0x33000000);
     mLabel.setColor(colors.textDim);
     mLabel.setTextSize(sp(12));
-    mLabel.setTextAlign(Paint.Align.RIGHT);
-    mMarkLabel.setColor(colors.accent);
-    mMarkLabel.setTextSize(sp(13));
-    mMarkLabel.setTypeface(Typeface.DEFAULT_BOLD);
+    mPeak.setColor(colors.text);
+    mPeak.setTextSize(sp(13));
+    mPeak.setTypeface(Typeface.DEFAULT_BOLD);
+    mDot.setColor(colors.text);
+    mScrubLine.setColor(kScrub);
+    mScrubLine.setStrokeWidth(dp(2));
+    mScrubText.setColor(0xFF000000);
+    mScrubText.setTextSize(sp(12));
+    mScrubText.setTypeface(Typeface.DEFAULT_BOLD);
   }
 
-  // Signed charts mark their largest swing either way; tags name the top and bottom halves (e.g. L and R).
-  void setData(@NonNull String title, @NonNull float[] values, @NonNull String unit, boolean signed, int decimals,
-               @Nullable String topTag, @Nullable String bottomTag)
+  void setListener(@Nullable Listener listener)
   {
-    mTitleText = title;
+    mListener = listener;
+  }
+
+  // Signed charts mark their largest swing each way; tags name the top and bottom halves (e.g. L and R).
+  void setData(@NonNull float[] values, @NonNull String unit, boolean signed, int decimals, @Nullable String topTag,
+               @Nullable String bottomTag, long startMs)
+  {
     mValues = values;
     mUnit = unit;
     mSigned = signed;
     mDecimals = decimals;
     mTopTag = topTag;
     mBottomTag = bottomTag;
+    mStartMs = startMs;
+    mScrubIndex = -1;
     invalidate();
+  }
+
+  private float left()
+  {
+    return dp(mSigned && mTopTag != null ? 52 : 40);
+  }
+
+  private float right()
+  {
+    return getWidth() - dp(8);
+  }
+
+  @SuppressLint("ClickableViewAccessibility")
+  @Override
+  public boolean onTouchEvent(@NonNull MotionEvent e)
+  {
+    int n = mValues.length;
+    if (n == 0)
+      return false;
+    switch (e.getActionMasked())
+    {
+    case MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE ->
+    {
+      getParent().requestDisallowInterceptTouchEvent(true);
+      float f = (e.getX() - left()) / Math.max(1f, right() - left());
+      int index = Math.max(0, Math.min(n - 1, Math.round(f * (n - 1))));
+      if (index != mScrubIndex)
+      {
+        mScrubIndex = index;
+        if (mListener != null)
+          mListener.onScrub(index);
+        invalidate();
+      }
+      return true;
+    }
+    case MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL ->
+    {
+      mScrubIndex = -1;
+      if (mListener != null)
+        mListener.onScrub(-1);
+      invalidate();
+      return true;
+    }
+    default ->
+    {
+      return true;
+    }
+    }
   }
 
   @Override
   protected void onDraw(@NonNull Canvas canvas)
   {
-    float left = dp(52);
-    float top = dp(44);
-    float right = getWidth() - dp(12);
-    float bottom = getHeight() - dp(12);
-    canvas.drawText(mTitleText, getWidth() / 2f, dp(24), mTitle);
+    float left = left();
+    float right = right();
+    float top = dp(10);
+    float bottom = getHeight() - dp(24);
     if (right <= left || bottom <= top)
       return;
 
+    int n = mValues.length;
     float min = Float.POSITIVE_INFINITY;
     float max = Float.NEGATIVE_INFINITY;
-    int markIndex = -1;
-    for (int i = 0; i < mValues.length; i++)
+    int hiIndex = -1;
+    int loIndex = -1;
+    for (int i = 0; i < n; i++)
     {
       float v = mValues[i];
       if (Float.isNaN(v))
         continue;
-      min = Math.min(min, v);
-      max = Math.max(max, v);
-      float best = markIndex < 0 ? 0 : mValues[markIndex];
-      if (markIndex < 0 || (mSigned ? Math.abs(v) > Math.abs(best) : v > best))
-        markIndex = i;
+      if (v > max)
+      {
+        max = v;
+        hiIndex = i;
+      }
+      if (v < min)
+      {
+        min = v;
+        loIndex = i;
+      }
     }
-    if (markIndex < 0)
+    if (hiIndex < 0)
     {
       mLabel.setTextAlign(Paint.Align.CENTER);
       canvas.drawText("No data", (left + right) / 2, (top + bottom) / 2, mLabel);
-      mLabel.setTextAlign(Paint.Align.RIGHT);
       return;
     }
 
@@ -105,7 +186,7 @@ final class MotoChartView extends View
     float hi;
     if (mSigned)
     {
-      hi = Math.max(1f, Math.max(Math.abs(min), Math.abs(max)));
+      hi = Math.max(1f, Math.max(Math.abs(min), Math.abs(max))) * 1.15f;
       lo = -hi;
     }
     else
@@ -113,57 +194,134 @@ final class MotoChartView extends View
       // Altitude rarely starts at sea level, so the axis hugs the ride instead of starting at zero.
       float span = Math.max(1f, max - min);
       lo = min > 0 && min > span ? min - span * 0.1f : Math.min(0, min);
-      hi = max + span * 0.1f;
+      hi = max + span * 0.15f;
     }
     float base = mSigned ? 0 : lo;
-
-    canvas.drawLine(left, top, left, bottom, mAxis);
     float baseY = y(base, lo, hi, top, bottom);
-    canvas.drawLine(left, baseY, right, baseY, mAxis);
-    canvas.drawText(format(hi), left - dp(8), top + dp(4), mLabel);
-    canvas.drawText(format(mSigned ? 0 : lo), left - dp(8), mSigned ? baseY + dp(4) : bottom, mLabel);
-    if (mSigned)
-      canvas.drawText(format(lo), left - dp(8), bottom, mLabel);
-    if (mTopTag != null)
-      canvas.drawText(mTopTag, left - dp(36), top + dp(4), mMarkLabel);
-    if (mBottomTag != null)
-      canvas.drawText(mBottomTag, left - dp(36), bottom, mMarkLabel);
 
-    int columns = Math.max(1, (int) ((right - left) / dp(2)));
-    float step = (right - left) / columns;
-    int n = mValues.length;
+    // Grid and labels: top, middle (or zero), bottom.
+    mLabel.setTextAlign(Paint.Align.RIGHT);
+    float mid = (lo + hi) / 2;
+    float[] marks = {hi, mSigned ? 0 : mid, lo};
+    for (int i = 0; i < 3; i++)
+    {
+      float my = y(marks[i], lo, hi, top, bottom);
+      canvas.drawLine(left, my, right, my, mGrid);
+      String tag = i == 0 ? mTopTag : i == 2 ? mBottomTag : null;
+      String text = mSigned ? (tag != null ? tag + " " : "") + format(Math.abs(marks[i])) : format(marks[i]);
+      canvas.drawText(text, left - dp(6), my + dp(4), mLabel);
+    }
+    // Time axis: start, middle, end.
+    float timeY = bottom + dp(18);
+    mLabel.setTextAlign(Paint.Align.LEFT);
+    canvas.drawText(time(0), left, timeY, mLabel);
+    mLabel.setTextAlign(Paint.Align.CENTER);
+    canvas.drawText(time(n / 2), (left + right) / 2, timeY, mLabel);
+    mLabel.setTextAlign(Paint.Align.RIGHT);
+    canvas.drawText(time(n - 1), right, timeY, mLabel);
+
+    // One averaged point per ~2 dp column; gaps (NaN) break the line.
+    int columns = Math.max(1, Math.min(n, (int) ((right - left) / dp(2))));
+    mPath.reset();
+    mArea.reset();
+    boolean open = false;
+    float lastX = 0;
     for (int c = 0; c < columns; c++)
     {
       int from = (int) ((long) c * n / columns);
       int to = Math.max(from + 1, (int) ((long) (c + 1) * n / columns));
-      float colLo = Float.POSITIVE_INFINITY;
-      float colHi = Float.NEGATIVE_INFINITY;
+      float sum = 0;
+      int count = 0;
       for (int i = from; i < Math.min(to, n); i++)
+        if (!Float.isNaN(mValues[i]))
+        {
+          sum += mValues[i];
+          count++;
+        }
+      float x = left + (columns == 1 ? 0.5f : c / (float) (columns - 1)) * (right - left);
+      if (count == 0)
       {
-        float v = mValues[i];
-        if (Float.isNaN(v))
-          continue;
-        colLo = Math.min(colLo, v);
-        colHi = Math.max(colHi, v);
-      }
-      if (colLo > colHi)
+        if (open)
+          mArea.lineTo(lastX, baseY);
+        open = false;
         continue;
-      float x = left + (c + 0.5f) * step;
-      float y1 = y(Math.min(colLo, base), lo, hi, top, bottom);
-      float y2 = y(Math.max(colHi, base), lo, hi, top, bottom);
-      canvas.drawLine(x, y1, x, y2, mBar);
+      }
+      float py = y(sum / count, lo, hi, top, bottom);
+      if (!open)
+      {
+        mPath.moveTo(x, py);
+        mArea.moveTo(x, baseY);
+        mArea.lineTo(x, py);
+        open = true;
+      }
+      else
+      {
+        mPath.lineTo(x, py);
+        mArea.lineTo(x, py);
+      }
+      lastX = x;
     }
+    if (open)
+      mArea.lineTo(lastX, baseY);
+    canvas.drawPath(mArea, mFill);
+    canvas.drawPath(mPath, mLine);
 
-    float markValue = mValues[markIndex];
-    float markX = left + (markIndex + 0.5f) / n * (right - left);
-    float markY = y(markValue, lo, hi, top, bottom);
-    canvas.drawLine(markX, top, markX, bottom, mMark);
-    canvas.drawLine(left, markY, right, markY, mMark);
-    String label = format(markValue) + unitSuffix(mUnit);
-    float labelWidth = mMarkLabel.measureText(label);
-    float labelX = markX + dp(6) + labelWidth > right ? markX - dp(6) - labelWidth : markX + dp(6);
-    float labelY = markY - dp(6) < top + dp(12) ? markY + dp(16) : markY - dp(6);
-    canvas.drawText(label, labelX, labelY, mMarkLabel);
+    // While reading a moment, the peak labels would collide with its pill.
+    if (mScrubIndex < 0)
+      peak(canvas, hiIndex, lo, hi, top, bottom, left, right, true);
+    if (mScrubIndex < 0 && mSigned && min < 0)
+      peak(canvas, loIndex, lo, hi, top, bottom, left, right, false);
+
+    if (mScrubIndex >= 0)
+    {
+      float x = xOf(mScrubIndex, left, right);
+      canvas.drawLine(x, top, x, bottom, mScrubLine);
+      float v = mValues[mScrubIndex];
+      String text = time(mScrubIndex) + " · " + (Float.isNaN(v) ? "–" : valueText(v));
+      float w = mScrubText.measureText(text) + dp(14);
+      float bx = Math.max(left, Math.min(right - w, x - w / 2));
+      RectF pill = new RectF(bx, top, bx + w, top + dp(20));
+      canvas.drawRoundRect(pill, dp(10), dp(10), mScrubLine);
+      canvas.drawText(text, bx + dp(7), top + dp(14), mScrubText);
+    }
+  }
+
+  private void peak(@NonNull Canvas canvas, int index, float lo, float hi, float top, float bottom, float left,
+                    float right, boolean upper)
+  {
+    float v = mValues[index];
+    float x = xOf(index, left, right);
+    float py = y(v, lo, hi, top, bottom);
+    canvas.drawCircle(x, py, dp(4.5f), mDot);
+    String label = valueText(v);
+    float w = mPeak.measureText(label);
+    // Kept inside the chart: flips left near the right edge, below near the top.
+    float lx = x + dp(8) + w > right ? x - dp(8) - w : x + dp(8);
+    float ly = upper ? (py - dp(8) < top + dp(12) ? py + dp(18) : py - dp(8)) : (py + dp(18) > bottom ? py - dp(8)
+                                                                                                         : py + dp(18));
+    canvas.drawText(label, lx, ly, mPeak);
+  }
+
+  @NonNull
+  private String valueText(float v)
+  {
+    if (!mSigned)
+      return format(v) + unitSuffix(mUnit);
+    // Signed values read as a size and a side: "32° L", or "2.3 m/s² braking" rather than a minus sign.
+    String tag = mTopTag != null ? (v >= 0 ? mTopTag : mBottomTag) : (v < 0 ? "braking" : "");
+    return format(Math.abs(v)) + unitSuffix(mUnit) + (tag == null || tag.isEmpty() ? "" : " " + tag);
+  }
+
+  private float xOf(int index, float left, float right)
+  {
+    int n = mValues.length;
+    return left + (n <= 1 ? 0.5f : index / (float) (n - 1)) * (right - left);
+  }
+
+  @NonNull
+  private String time(int second)
+  {
+    return mTime.format(new Date(mStartMs + second * 1000L));
   }
 
   // Degrees sit right against the number; other units get a space.

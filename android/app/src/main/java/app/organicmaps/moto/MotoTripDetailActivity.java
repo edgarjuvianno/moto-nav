@@ -6,7 +6,8 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
+import android.view.View;
+import androidx.appcompat.app.AlertDialog;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -63,36 +64,111 @@ public final class MotoTripDetailActivity extends AppCompatActivity
                    MotoColors.backParams(this));
     SimpleDateFormat day = new SimpleDateFormat("EEE, d MMM", Locale.ENGLISH);
     SimpleDateFormat time = new SimpleDateFormat("HH:mm", Locale.ENGLISH);
-    TextView title = text(day.format(new Date(trip.start)) + " · " + time.format(new Date(trip.start)) + " – "
-                              + time.format(new Date(trip.end)),
-                          22, true, mColors.text);
-    title.setPadding(dp(12), 0, 0, 0);
-    header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    LinearLayout titles = new LinearLayout(this);
+    titles.setOrientation(LinearLayout.VERTICAL);
+    titles.setPadding(dp(12), 0, 0, 0);
+    titles.addView(text(day.format(new Date(trip.start)) + " · " + time.format(new Date(trip.start)) + " – "
+                            + time.format(new Date(trip.end)),
+                        22, true, mColors.text));
+    String fromTo = MotoTripsActivity.fromTo(trip.path);
+    if (!fromTo.isEmpty())
+    {
+      TextView sub = text(fromTo, 13, false, mColors.textDim);
+      sub.setSingleLine(true);
+      sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+      titles.addView(sub);
+    }
+    header.addView(titles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     header.addView(new MotoHeaderStatus(this, mColors));
     root.addView(header);
 
-    ScrollView scroll = new ScrollView(this);
-    LinearLayout content = new LinearLayout(this);
-    content.setOrientation(LinearLayout.VERTICAL);
-    content.setPadding(dp(12), 0, dp(12), dp(12));
-    scroll.addView(content);
-    root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+    LinearLayout body = new LinearLayout(this);
+    body.setOrientation(LinearLayout.HORIZONTAL);
+    body.setPadding(dp(12), 0, dp(12), dp(12));
+    root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
+    MotoTrips.Trip shown = trip;
     MotoTripSamples.Series series = trips.series(trip);
+
+    // Left: the route and the trip in numbers.
+    LinearLayout left = new LinearLayout(this);
+    left.setOrientation(LinearLayout.VERTICAL);
+    android.widget.FrameLayout mapBox = new android.widget.FrameLayout(this);
+    mapBox.setBackground(MotoColors.rounded(mColors.card, dp(16)));
+    MotoRouteView map = new MotoRouteView(this, trip.path, mColors.accent, true);
+    mapBox.addView(map);
+    if (!map.hasPath())
+    {
+      TextView none = text("No route recorded", 14, false, mColors.textDim);
+      none.setGravity(Gravity.CENTER);
+      mapBox.addView(none, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                                       ViewGroup.LayoutParams.MATCH_PARENT));
+    }
+    left.addView(mapBox, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+    float leanL = series == null ? Float.NaN : max(series.leanDeg);
+    float leanR = series == null ? Float.NaN : max(negate(series.leanDeg));
+    float climb = series == null ? Float.NaN : climb(series.altitudeM);
+    left.addView(tileRow(tile("Distance", String.format(Locale.US, "%.1f", trip.meters / 1000), "km"),
+                         tile("Riding time", String.valueOf(Math.round(trip.movingMs / 60_000.0)), "min"),
+                         tile("Average", String.valueOf(Math.round(trip.avgKmh())), "km/h")));
+    left.addView(tileRow(tile("Top speed", String.valueOf(Math.round(trip.maxKmh)), "km/h"),
+                         tile("Climb", Float.isNaN(climb) ? "–" : "+" + Math.round(climb), "m"),
+                         tile("Max lean", Float.isNaN(leanL) ? "–" : Math.round(leanL) + "°",
+                              Float.isNaN(leanR) ? "" : "L · " + Math.round(leanR) + "° R")));
+    LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.4f);
+    leftLp.rightMargin = dp(8);
+    body.addView(left, leftLp);
+
+    // Right: one chart at a time.
+    LinearLayout right = new LinearLayout(this);
+    right.setOrientation(LinearLayout.VERTICAL);
+    right.setPadding(dp(12), dp(10), dp(12), dp(8));
+    right.setBackground(MotoColors.rounded(mColors.card, dp(16)));
+    LinearLayout tabs = new LinearLayout(this);
+    tabs.setGravity(Gravity.CENTER_VERTICAL);
+    right.addView(tabs);
+    MotoChartView chart = new MotoChartView(this, mColors);
+    LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+    clp.topMargin = dp(6);
     if (series == null)
     {
-      TextView none = text("Charts are recorded for trips ridden from this version on.", 16, false, mColors.textDim);
-      none.setPadding(dp(4), dp(20), dp(4), 0);
-      content.addView(none);
+      TextView none = text("Charts are recorded for trips ridden from v1.10 on.", 15, false, mColors.textDim);
+      none.setGravity(Gravity.CENTER);
+      right.addView(none, clp);
     }
     else
     {
-      content.addView(peaks(series));
-      content.addView(chartRow(chart("Speed", series.speedKmh, "km/h", false, 0, null, null),
-                               chart("Altitude", series.altitudeM, "m", false, 0, null, null)));
-      content.addView(chartRow(chart("Lean angle", series.leanDeg, "°", true, 0, "L", "R"),
-                               chart("Acceleration", series.accel, "m/s²", true, 1, null, null)));
+      right.addView(chart, clp);
+      String[] names = {"Speed", "Altitude", "Lean", "Accel"};
+      TextView[] tabViews = new TextView[names.length];
+      for (int i = 0; i < names.length; i++)
+      {
+        final int tab = i;
+        TextView t = text(names[i], 14, true, mColors.textDim);
+        t.setPadding(dp(14), dp(6), dp(14), dp(6));
+        t.setOnClickListener(v -> showTab(tab, chart, series, shown.start, tabViews));
+        LinearLayout.LayoutParams tlp =
+            new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        tlp.rightMargin = dp(6);
+        tabs.addView(t, tlp);
+        tabViews[i] = t;
+      }
+      showTab(0, chart, series, trip.start, tabViews);
+      chart.setListener(second -> map.setHighlight(pathIndexAt(shown, second)));
     }
+    tabs.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+    TextView delete = text("Delete trip", 13, true, mColors.accent);
+    delete.setPadding(dp(8), dp(6), dp(4), dp(6));
+    delete.setOnClickListener(v -> new AlertDialog.Builder(this)
+                                        .setMessage("Delete this trip?")
+                                        .setPositiveButton("Delete", (d, w) -> {
+                                          MotoTrips.get(this).delete(shown);
+                                          finish();
+                                        })
+                                        .setNegativeButton("Cancel", null)
+                                        .show());
+    tabs.addView(delete);
+    body.addView(right, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.6f));
 
     ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
       Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -111,60 +187,91 @@ public final class MotoTripDetailActivity extends AppCompatActivity
     bars.hide(WindowInsetsCompat.Type.systemBars());
   }
 
-  @NonNull
-  private LinearLayout peaks(@NonNull MotoTripSamples.Series s)
+  private void showTab(int tab, @NonNull MotoChartView chart, @NonNull MotoTripSamples.Series s, long start,
+                       @NonNull TextView[] tabs)
   {
-    LinearLayout row = new LinearLayout(this);
-    row.setOrientation(LinearLayout.HORIZONTAL);
-    row.addView(peak("Top speed", max(s.speedKmh), "km/h", 0));
-    row.addView(peak("Max acceleration", max(s.accel), "m/s²", 1));
-    row.addView(peak("Max braking", -max(negate(s.accel)), "m/s²", 1));
-    row.addView(peak("Max lean left", max(s.leanDeg), "°", 0));
-    row.addView(peak("Max lean right", max(negate(s.leanDeg)), "°", 0));
-    return row;
-  }
-
-  @NonNull
-  private LinearLayout peak(@NonNull String label, float value, @NonNull String unit, int decimals)
-  {
-    LinearLayout card = new LinearLayout(this);
-    card.setOrientation(LinearLayout.VERTICAL);
-    card.setPadding(dp(14), dp(10), dp(14), dp(10));
-    card.setBackground(MotoColors.rounded(mColors.card, dp(18)));
-    card.addView(text(label, 13, false, mColors.textDim));
-    String shown = Float.isNaN(value) ? "–"
-                 : (decimals == 0 ? String.valueOf(Math.round(value))
-                                  : String.format(Locale.US, "%." + decimals + "f", value))
-                       + MotoChartView.unitSuffix(unit);
-    card.addView(text(shown, 22, true, mColors.text));
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-    lp.setMargins(dp(4), dp(4), dp(4), dp(4));
-    card.setLayoutParams(lp);
-    return card;
-  }
-
-  @NonNull
-  private LinearLayout chartRow(@NonNull MotoChartView a, @NonNull MotoChartView b)
-  {
-    LinearLayout row = new LinearLayout(this);
-    row.setOrientation(LinearLayout.HORIZONTAL);
-    for (MotoChartView chart : new MotoChartView[] {a, b})
+    for (int i = 0; i < tabs.length; i++)
     {
-      chart.setBackground(MotoColors.rounded(mColors.card, dp(18)));
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(220), 1f);
-      lp.setMargins(dp(4), dp(4), dp(4), dp(4));
-      row.addView(chart, lp);
+      boolean on = i == tab;
+      tabs[i].setTextColor(on ? mColors.onAccent : mColors.textDim);
+      tabs[i].setBackground(MotoColors.rounded(on ? mColors.accent : mColors.surfaceHigh, dp(16)));
+    }
+    switch (tab)
+    {
+    case 0 -> chart.setData(s.speedKmh, "km/h", false, 0, null, null, start);
+    case 1 -> chart.setData(s.altitudeM, "m", false, 0, null, null, start);
+    case 2 -> chart.setData(s.leanDeg, "°", true, 0, "L", "R", start);
+    default -> chart.setData(s.accel, "m/s²", true, 1, null, null, start);
+    }
+  }
+
+  // The path point recorded closest to a second of the ride, or -1 for trips without point times.
+  private static int pathIndexAt(@NonNull MotoTrips.Trip trip, int second)
+  {
+    if (second < 0 || trip.pathSec.length == 0)
+      return -1;
+    int best = 0;
+    for (int i = 1; i < trip.pathSec.length; i++)
+      if (Math.abs(trip.pathSec[i] - second) < Math.abs(trip.pathSec[best] - second))
+        best = i;
+    return best;
+  }
+
+  // Total metres gone up, ignoring wiggles under 3 m so GPS altitude noise doesn't add up.
+  private static float climb(@NonNull float[] altitude)
+  {
+    float total = 0;
+    float ref = Float.NaN;
+    for (float a : altitude)
+    {
+      if (Float.isNaN(a))
+        continue;
+      if (Float.isNaN(ref) || a < ref)
+        ref = a;
+      else if (a - ref >= 3)
+      {
+        total += a - ref;
+        ref = a;
+      }
+    }
+    return total;
+  }
+
+  @NonNull
+  private LinearLayout tileRow(@NonNull View a, @NonNull View b, @NonNull View c)
+  {
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    for (View v : new View[] {a, b, c})
+    {
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(58), 1f);
+      lp.setMargins(v == a ? 0 : dp(3), dp(6), v == c ? 0 : dp(3), 0);
+      row.addView(v, lp);
     }
     return row;
   }
 
   @NonNull
-  private MotoChartView chart(@NonNull String title, @NonNull float[] values, @NonNull String unit, boolean signed,
-                              int decimals, @Nullable String topTag, @Nullable String bottomTag)
+  private View tile(@NonNull String label, @NonNull String value, @NonNull String unit)
   {
-    MotoChartView chart = new MotoChartView(this, mColors);
-    chart.setData(title, values, unit, signed, decimals, topTag, bottomTag);
-    return chart;
+    LinearLayout card = new LinearLayout(this);
+    card.setOrientation(LinearLayout.VERTICAL);
+    card.setPadding(dp(10), dp(6), dp(8), dp(6));
+    card.setBackground(MotoColors.rounded(mColors.card, dp(12)));
+    card.addView(text(label, 12, false, mColors.textDim));
+    android.text.SpannableStringBuilder v = new android.text.SpannableStringBuilder(value);
+    if (!unit.isEmpty())
+    {
+      int at = v.length();
+      v.append(' ').append(unit);
+      v.setSpan(new android.text.style.AbsoluteSizeSpan(12, true), at, v.length(), 0);
+      v.setSpan(new android.text.style.ForegroundColorSpan(mColors.textDim), at, v.length(), 0);
+    }
+    TextView t = text("", 19, true, mColors.text);
+    t.setText(v);
+    t.setSingleLine(true);
+    card.addView(t);
+    return card;
   }
 
   private static float max(@NonNull float[] values)

@@ -29,9 +29,14 @@ public final class MotoTrips
     // A coarse line of the ride for its thumbnail, lat/lon pairs; empty for trips recorded before it was kept.
     @NonNull
     public final double[] path;
+    // Seconds from the start for each path point; empty for trips recorded before v2.0.0.
+    @NonNull
+    public final int[] pathSec;
 
-    Trip(long start, long end, double meters, long movingMs, float maxKmh, @NonNull double[] path)
+    Trip(long start, long end, double meters, long movingMs, float maxKmh, @NonNull double[] path,
+         @NonNull int[] pathSec)
     {
+      this.pathSec = pathSec;
       this.start = start;
       this.end = end;
       this.meters = meters;
@@ -51,13 +56,17 @@ public final class MotoTrips
       JSONArray p = new JSONArray();
       for (double v : path)
         p.put(Math.round(v * 1e5));
+      JSONArray pt = new JSONArray();
+      for (int v : pathSec)
+        pt.put(v);
       return new JSONObject()
           .put("s", start)
           .put("e", end)
           .put("m", meters)
           .put("mv", movingMs)
           .put("x", maxKmh)
-          .put("p", p);
+          .put("p", p)
+          .put("pt", pt);
     }
 
     @NonNull
@@ -67,8 +76,12 @@ public final class MotoTrips
       double[] path = new double[p == null ? 0 : p.length()];
       for (int i = 0; i < path.length; i++)
         path[i] = p.optLong(i) / 1e5;
+      JSONArray pt = o.optJSONArray("pt");
+      int[] pathSec = new int[pt == null || pt.length() * 2 != path.length ? 0 : pt.length()];
+      for (int i = 0; i < pathSec.length; i++)
+        pathSec[i] = pt.optInt(i);
       return new Trip(o.optLong("s"), o.optLong("e"), o.optDouble("m"), o.optLong("mv"), (float) o.optDouble("x"),
-                      path);
+                      path, pathSec);
     }
   }
 
@@ -148,18 +161,18 @@ public final class MotoTrips
       mPathStart = mTracker.start;
     }
     if (loc.getAccuracy() <= kPathMaxAccuracyM)
-      addPathPoint(loc.getLatitude(), loc.getLongitude());
+      addPathPoint(loc.getLatitude(), loc.getLongitude(), (now - mTracker.start) / 1000.0);
     mSamples.onFix(now, loc.hasSpeed() ? loc.getSpeed() : Float.NaN,
                    loc.hasAltitude() ? (float) loc.getAltitude() : Float.NaN);
     if (now - mLastSave > SAVE_EVERY_MS)
       saveActive();
   }
 
-  // Gravity in device axes and the display rotation, for the lean chart.
-  public void onGravity(float x, float y, int rotation)
+  // Turning rate about the vertical in rad/s (positive left), for the lean chart.
+  public void onYawRate(float radPerSec)
   {
-    if (mTracker.active && mSamples != null)
-      mSamples.onGravity(System.currentTimeMillis(), x, y, rotation);
+    if (mSamples != null && mTracker.active)
+      mSamples.onYawRate(System.currentTimeMillis(), radPerSec);
   }
 
   // Chart data of a finished trip, or null for trips recorded before charts existed.
@@ -248,9 +261,9 @@ public final class MotoTrips
 
   private long mPathStart;
 
-  private void addPathPoint(double lat, double lon)
+  private void addPathPoint(double lat, double lon, double sec)
   {
-    mLastFix = new double[] {lat, lon};
+    mLastFix = new double[] {lat, lon, sec};
     if (!mPath.isEmpty())
     {
       double[] last = mPath.get(mPath.size() - 1);
@@ -297,8 +310,14 @@ public final class MotoTrips
   @NonNull
   private Trip snapshot()
   {
-    return new Trip(mTracker.start, mTracker.lastMove, mTracker.meters, mTracker.movingMs, mTracker.maxKmh,
-                    pathArray());
+    double[] path = pathArray();
+    int[] sec = new int[path.length / 2];
+    for (int i = 0; i < mPath.size() && i < sec.length; i++)
+      sec[i] = (int) mPath.get(i)[2];
+    if (sec.length > mPath.size() && mLastFix != null)
+      sec[sec.length - 1] = (int) mLastFix[2];
+    return new Trip(mTracker.start, mTracker.lastMove, mTracker.meters, mTracker.movingMs, mTracker.maxKmh, path,
+                    sec);
   }
 
   @NonNull
@@ -375,7 +394,7 @@ public final class MotoTrips
       clearPath();
       mPathStart = t.start;
       for (int i = 0; i + 1 < t.path.length; i += 2)
-        mPath.add(new double[] {t.path[i], t.path[i + 1]});
+        mPath.add(new double[] {t.path[i], t.path[i + 1], i / 2 < t.pathSec.length ? t.pathSec[i / 2] : 0});
       mPathStep = kPathStepM;
       restoreSamples(t.start);
       tick();

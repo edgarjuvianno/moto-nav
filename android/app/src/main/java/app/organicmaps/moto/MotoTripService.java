@@ -14,7 +14,6 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
-import android.hardware.display.DisplayManager;
 import android.location.LocationListener;
 import android.location.LocationManager;
 import android.os.Build;
@@ -22,8 +21,6 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.util.Log;
-import android.view.Display;
-import android.view.Surface;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
@@ -46,16 +43,31 @@ public final class MotoTripService extends Service
   private LocationManager mLocationManager;
   @Nullable
   private SensorManager mSensorManager;
-  @Nullable
-  private Display mDisplay;
 
-  // Feeds the lean chart; gravity is the sensor fusion's estimate, so engine vibration barely shows in it.
-  private final SensorEventListener mGravityListener = new SensorEventListener() {
+  // Gravity (pointing up) in device axes, to turn the gyroscope's rates into the turn about the vertical.
+  private final float[] mGravity = new float[3];
+  private boolean mHasGravity;
+
+  // Feeds the lean chart: the rate about the vertical doesn't depend on how the phone is mounted.
+  private final SensorEventListener mSensorListener = new SensorEventListener() {
     @Override
     public void onSensorChanged(SensorEvent event)
     {
-      int rotation = mDisplay == null ? Surface.ROTATION_0 : mDisplay.getRotation();
-      MotoTrips.get(MotoTripService.this).onGravity(event.values[0], event.values[1], rotation);
+      float[] v = event.values;
+      if (event.sensor.getType() == Sensor.TYPE_GRAVITY)
+      {
+        System.arraycopy(v, 0, mGravity, 0, 3);
+        mHasGravity = true;
+        return;
+      }
+      if (!mHasGravity)
+        return;
+      double g = Math.sqrt(mGravity[0] * mGravity[0] + mGravity[1] * mGravity[1] + mGravity[2] * mGravity[2]);
+      if (g < 1)
+        return;
+      // Counter-clockwise seen from above is positive: a left turn.
+      float yaw = (float) ((v[0] * mGravity[0] + v[1] * mGravity[1] + v[2] * mGravity[2]) / g);
+      MotoTrips.get(MotoTripService.this).onYawRate(yaw);
     }
 
     @Override
@@ -144,7 +156,7 @@ public final class MotoTripService extends Service
     if (mLocationManager != null)
       mLocationManager.removeUpdates(mListener);
     if (mSensorManager != null)
-      mSensorManager.unregisterListener(mGravityListener);
+      mSensorManager.unregisterListener(mSensorListener);
     sRunning = false;
     super.onDestroy();
   }
@@ -152,11 +164,12 @@ public final class MotoTripService extends Service
   private void startGravity()
   {
     mSensorManager = getSystemService(SensorManager.class);
-    DisplayManager displays = getSystemService(DisplayManager.class);
-    mDisplay = displays == null ? null : displays.getDisplay(Display.DEFAULT_DISPLAY);
     Sensor gravity = mSensorManager == null ? null : mSensorManager.getDefaultSensor(Sensor.TYPE_GRAVITY);
-    if (gravity != null)
-      mSensorManager.registerListener(mGravityListener, gravity, SensorManager.SENSOR_DELAY_UI, mHandler);
+    Sensor gyro = mSensorManager == null ? null : mSensorManager.getDefaultSensor(Sensor.TYPE_GYROSCOPE);
+    if (gravity == null || gyro == null)
+      return;
+    mSensorManager.registerListener(mSensorListener, gravity, SensorManager.SENSOR_DELAY_UI, mHandler);
+    mSensorManager.registerListener(mSensorListener, gyro, SensorManager.SENSOR_DELAY_UI, mHandler);
   }
 
   private boolean stopIfFinished()
