@@ -150,6 +150,8 @@ final class MotoPanels implements SearchListener
   private boolean mFromSearch;
   private boolean mLocalPlace;
   private boolean mResumeNav;
+  // Adding a stop from the detour preview ends guidance to rebuild the route: go on by itself once it is built.
+  private boolean mAutoContinue;
 
   @Nullable
   private EditText mQuery;
@@ -162,6 +164,13 @@ final class MotoPanels implements SearchListener
   private boolean mListening = true;
   @Nullable
   private SearchResult[] mLastResults;
+  // Add a stop while navigating: the result being previewed with its detour, else null.
+  @Nullable
+  private SearchResult mStopPick;
+  @Nullable
+  private MotoDetour mStopDetour;
+  @Nullable
+  private double[] mDetourLine;
   private final Runnable mRunSearch = this::runSearch;
   private final Runnable mCloseBehindMenu = () -> {
     if (mMode != Mode.SAVED)
@@ -307,6 +316,17 @@ final class MotoPanels implements SearchListener
     RoutingController rc = RoutingController.get();
     if (mResumeNav && !rc.isPlanning())
       mResumeNav = false;
+    if (!mResumeNav)
+      mAutoContinue = false;
+    else if (mAutoContinue && rc.isBuilt())
+    {
+      mAutoContinue = false;
+      // As if Continue was tapped: starting in the same pass as the build leaves the new route undrawn.
+      mHandler.postDelayed(() -> {
+        if (mResumeNav && RoutingController.get().isPlanning() && RoutingController.get().isBuilt())
+          startNavigation();
+      }, 500L);
+    }
     sync();
     if (mMode == Mode.ROUTE)
       render();
@@ -335,7 +355,10 @@ final class MotoPanels implements SearchListener
     }
     case SEARCH, WEATHER ->
     {
-      closeExplicit();
+      if (mStopPick != null)
+        backToStopResults();
+      else
+        closeExplicit();
       return true;
     }
     default ->
@@ -385,6 +408,7 @@ final class MotoPanels implements SearchListener
     mPickStart = false;
     mFromSearch = false;
     mSaveCandidate = null;
+    clearStopPick();
     if (wasSearch)
       stopSearch();
     sync();
@@ -623,6 +647,8 @@ final class MotoPanels implements SearchListener
   @NonNull
   private View buildSearch()
   {
+    if (mStopPick != null && mStopDetour != null)
+      return buildStopPreview(mStopPick, mStopDetour);
     MotoColors c = mHost.colors();
     LinearLayout col = column();
     LinearLayout head = new LinearLayout(mActivity);
@@ -866,6 +892,8 @@ final class MotoPanels implements SearchListener
     if (mLastResults == null)
       return;
     setStatus("");
+    if (mPickStop && renderStopResults())
+      return;
     int n = 0;
     for (int i = 0; i < mLastResults.length && n < MAX_RESULTS; i++)
     {
@@ -884,6 +912,157 @@ final class MotoPanels implements SearchListener
     }
   }
 
+  // Detour from the route ahead, or null without a route being followed.
+  @Nullable
+  private MotoDetour detourTo(double lat, double lon)
+  {
+    RoutingInfo info = RoutingController.get().getCachedRoutingInfo();
+    if (info == null || mDetourLine == null)
+      return null;
+    double done = info.completionPercent / 100;
+    return MotoDetour.estimate(mDetourLine, done, lat, lon,
+                               MotoDetour.speed(mDetourLine, done, info.totalTimeInSeconds));
+  }
+
+  // While navigating, stop candidates are sorted by detour, not distance. @return false to list them as usual.
+  private boolean renderStopResults()
+  {
+    if (!RoutingController.get().isNavigating())
+      return false;
+    if (mDetourLine == null)
+      mDetourLine = Framework.nativeGetRouteLine();
+    List<SearchResult> results = new java.util.ArrayList<>();
+    java.util.Map<SearchResult, MotoDetour> detours = new java.util.HashMap<>();
+    for (SearchResult r : mLastResults)
+    {
+      MotoDetour d = r.type == SearchResult.TYPE_RESULT ? detourTo(r.lat, r.lon) : null;
+      if (d == null)
+        continue;
+      results.add(r);
+      detours.put(r, d);
+    }
+    if (results.isEmpty())
+      return false;
+    results.sort((a, b) -> {
+      MotoDetour da = detours.get(a);
+      MotoDetour db = detours.get(b);
+      return da.minutes != db.minutes ? Integer.compare(da.minutes, db.minutes) : Double.compare(da.offM, db.offM);
+    });
+    for (int i = 0; i < results.size() && i < MAX_RESULTS; i++)
+    {
+      SearchResult r = results.get(i);
+      MotoDetour d = detours.get(r);
+      String type = r.description == null ? "" : r.description.localizedFeatureType;
+      String title = r.name == null || r.name.isEmpty() ? type : r.name;
+      mResults.addView(resultRow(title, type, d.offLabel(), "+" + d.minutes + " min", false, false,
+                                 () -> onResult(r, 0)));
+    }
+    return true;
+  }
+
+  private void clearStopPick()
+  {
+    if (mStopPick != null)
+      hideDetour();
+    mStopPick = null;
+    mStopDetour = null;
+    mDetourLine = null;
+  }
+
+  // Removes the dashed detour and follows the rider again, as before the preview framed the stop.
+  private void hideDetour()
+  {
+    Framework.nativeHideDetour();
+    if (RoutingController.get().isNavigating()
+        && app.organicmaps.sdk.location.LocationState.getMode() == app.organicmaps.sdk.location.LocationState.NOT_FOLLOW)
+      app.organicmaps.sdk.location.LocationState.nativeSwitchToNextMode();
+  }
+
+  private void backToStopResults()
+  {
+    hideDetour();
+    mStopPick = null;
+    mStopDetour = null;
+    render();
+  }
+
+  @NonNull
+  private View buildStopPreview(@NonNull SearchResult r, @NonNull MotoDetour d)
+  {
+    MotoColors c = mHost.colors();
+    LinearLayout col = column();
+    col.addView(header("Add stop", null, this::backToStopResults));
+    String type = r.description == null ? "" : r.description.localizedFeatureType;
+    String name = r.name == null || r.name.isEmpty() ? type : r.name;
+    LinearLayout body = new LinearLayout(mActivity);
+    body.setOrientation(LinearLayout.VERTICAL);
+    body.setPadding(dp(4), dp(14), dp(4), 0);
+    TextView t = text(TITLE_SP + 2, true, c.text);
+    t.setText(name);
+    t.setMaxLines(2);
+    t.setEllipsize(TextUtils.TruncateAt.END);
+    body.addView(t);
+    String sub = join(type, r.description == null ? null : r.description.region);
+    if (!sub.isEmpty())
+    {
+      TextView s = text(SMALL_SP + 1, false, c.textDim);
+      s.setText(sub);
+      s.setSingleLine(true);
+      s.setEllipsize(TextUtils.TruncateAt.END);
+      LinearLayout.LayoutParams lp =
+          new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      lp.topMargin = dp(3);
+      body.addView(s, lp);
+    }
+    LinearLayout facts = new LinearLayout(mActivity);
+    facts.setOrientation(LinearLayout.HORIZONTAL);
+    facts.addView(fact("+" + d.minutes + " min", d.onRoute() ? "detour · on route" : "detour · " + d.offLabel(),
+                       c.accent),
+                  new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    RoutingInfo info = RoutingController.get().getCachedRoutingInfo();
+    if (info != null)
+    {
+      long arrive = System.currentTimeMillis() + 1000L * (info.totalTimeInSeconds + d.minutes * 60L);
+      facts.addView(fact(new java.text.SimpleDateFormat("HH:mm", Locale.ENGLISH).format(new Date(arrive)),
+                         "new arrival", c.text),
+                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    }
+    LinearLayout.LayoutParams flp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    flp.topMargin = dp(18);
+    body.addView(facts, flp);
+    col.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+    TextView add = button("Add as next stop", true);
+    add.setOnClickListener(v -> {
+      MapObject obj = MapObject.createMapObject(MapObject.SEARCH, name, type, r.lat, r.lon);
+      RoutingController.get().addStop(obj);
+      closeExplicit();
+      mResumeNav = true;
+      mAutoContinue = true;
+      sync();
+    });
+    col.addView(add, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(BUTTON_DP)));
+    return col;
+  }
+
+  @NonNull
+  private View fact(@NonNull String big, @NonNull String small, int color)
+  {
+    MotoColors c = mHost.colors();
+    LinearLayout box = new LinearLayout(mActivity);
+    box.setOrientation(LinearLayout.VERTICAL);
+    TextView b = text(TITLE_SP + 8, true, color);
+    b.setText(big);
+    box.addView(b);
+    TextView s = text(SMALL_SP, false, c.textDim);
+    s.setText(small);
+    s.setPadding(0, dp(4), 0, 0);
+    box.addView(s);
+    return box;
+  }
+
+
   private void onResult(@NonNull SearchResult r, int index)
   {
     hideKeyboard();
@@ -900,6 +1079,20 @@ final class MotoPanels implements SearchListener
       closeExplicit();
       setStart(obj);
       return;
+    }
+    if (mPickStop && RoutingController.get().isNavigating())
+    {
+      MotoDetour d = detourTo(r.lat, r.lon);
+      if (d != null)
+      {
+        mStopPick = r;
+        mStopDetour = d;
+        Location me = MwmApplication.from(mActivity).getLocationHelper().getSavedLocation();
+        Framework.nativeShowDetour(new double[] {d.joinLat, d.joinLon, r.lat, r.lon},
+                                   me == null ? new double[0] : new double[] {me.getLatitude(), me.getLongitude()});
+        render();
+        return;
+      }
     }
     if (mPickStop)
     {
