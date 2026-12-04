@@ -49,9 +49,11 @@ final class MotoStopTypes
       case "amenity-restaurant", "amenity-fast_food", "amenity-food_court", "amenity-bbq" -> StopType.FOOD;
       case "amenity-cafe", "shop-coffee" -> StopType.COFFEE;
       case "tourism-hotel", "tourism-motel", "tourism-guest_house", "tourism-hostel", "tourism-camp_site",
-           "tourism-chalet", "tourism-apartment", "tourism-alpine_hut" -> StopType.STAY;
+          "tourism-chalet", "tourism-apartment", "tourism-alpine_hut" ->
+        StopType.STAY;
       case "tourism-viewpoint", "tourism-attraction", "tourism-museum", "tourism-theme_park", "natural-peak",
-           "natural-volcano", "waterway-waterfall" -> StopType.SIGHT;
+          "natural-volcano", "waterway-waterfall" ->
+        StopType.SIGHT;
       case "amenity-motorcycle_parking", "amenity-parking" -> StopType.PARKING;
       case "shop-motorcycle_repair", "shop-car_repair", "shop-motorcycle", "shop-tyres" -> StopType.REPAIR;
       case "amenity-toilets" -> StopType.TOILET;

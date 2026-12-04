@@ -823,7 +823,7 @@ JNIEXPORT jstring Java_app_organicmaps_sdk_Framework_nativeGetAddress(JNIEnv * e
 
 // Name of the street closest to the point within 80 m, for naming spots that have no address.
 JNIEXPORT jstring Java_app_organicmaps_sdk_Framework_nativeGetNearestStreet(JNIEnv * env, jclass, jdouble lat,
-                                                                           jdouble lon)
+                                                                            jdouble lon)
 {
   auto const pt = mercator::FromLatLon(lat, lon);
   auto & f = *frm();
@@ -1491,7 +1491,7 @@ JNIEXPORT jboolean Java_app_organicmaps_sdk_Framework_nativeAddStopPoint(JNIEnv 
 }
 
 JNIEXPORT jobjectArray Java_app_organicmaps_sdk_Framework_nativeGetPoiTypesNear(JNIEnv * env, jclass, jdouble lat,
-                                                                              jdouble lon, jdouble radiusM)
+                                                                                jdouble lon, jdouble radiusM)
 {
   auto const center = mercator::FromLatLon(lat, lon);
   std::vector<std::pair<double, std::string>> found;
@@ -1514,8 +1514,7 @@ JNIEXPORT jobjectArray Java_app_organicmaps_sdk_Framework_nativeGetPoiTypesNear(
   return jni::ToJavaStringArray(env, out);
 }
 
-JNIEXPORT jdouble Java_app_organicmaps_sdk_Framework_nativeGetDistanceToStop(JNIEnv *, jclass, jdouble lat,
-                                                                            jdouble lon)
+JNIEXPORT jdouble Java_app_organicmaps_sdk_Framework_nativeGetDistanceToStop(JNIEnv *, jclass, jdouble lat, jdouble lon)
 {
   auto const & session = frm()->GetRoutingManager().RoutingSession();
   if (!session.IsNavigable())

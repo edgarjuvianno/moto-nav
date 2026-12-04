@@ -37,10 +37,10 @@ public class MotoTripPlansTest
   @Test
   public void stopTypeComesBackFromTheMapSymbol()
   {
-    RouteMarkData[] points = {
-        point("Home", RouteMarkType.Start, 0, 1),
-        new RouteMarkData("SPBU", "", RouteMarkType.Intermediate, 0, true, false, false, 2, 107.0, "search-result-fuel"),
-        point("Lake", RouteMarkType.Finish, 0, 3)};
+    RouteMarkData[] points = {point("Home", RouteMarkType.Start, 0, 1),
+                              new RouteMarkData("SPBU", "", RouteMarkType.Intermediate, 0, true, false, false, 2, 107.0,
+                                                "search-result-fuel"),
+                              point("Lake", RouteMarkType.Finish, 0, 3)};
 
     List<MotoTripPlans.Waypoint> waypoints = MotoTripPlans.waypointsFrom(points);
 
@@ -92,8 +92,8 @@ public class MotoTripPlansTest
   public void planDestinationIsTheLastWaypoint()
   {
     MotoTripPlans.Plan plan = new MotoTripPlans.Plan(
-        "Weekend", null,
-        List.of(new MotoTripPlans.Waypoint("Coffee", 1, 2), new MotoTripPlans.Waypoint("Lake", 3, 4)), null);
+        "Weekend", null, List.of(new MotoTripPlans.Waypoint("Coffee", 1, 2), new MotoTripPlans.Waypoint("Lake", 3, 4)),
+        null);
 
     assertEquals("Lake", plan.destination().title);
     assertEquals(1, plan.stopCount());
@@ -121,13 +121,13 @@ public class MotoTripPlansTest
   public void turnsSurviveSimplification()
   {
     // North for three points, then east: the corner must stay.
-    double[] line = {-6.9, 107.6, -6.9 + STEP, 107.6, -6.9 + 2 * STEP, 107.6, -6.9 + 2 * STEP, 107.6 + STEP,
-                     -6.9 + 2 * STEP, 107.6 + 2 * STEP};
+    double[] line = {-6.9,  107.6,           -6.9 + STEP,  107.6,           -6.9 + 2 * STEP,
+                     107.6, -6.9 + 2 * STEP, 107.6 + STEP, -6.9 + 2 * STEP, 107.6 + 2 * STEP};
 
     double[] simplified = Geo.simplify(line, MotoTripPlans.LINE_TOLERANCE_M);
 
-    assertArrayEquals(new double[] {-6.9, 107.6, -6.9 + 2 * STEP, 107.6, -6.9 + 2 * STEP, 107.6 + 2 * STEP},
-                      simplified, 1e-12);
+    assertArrayEquals(new double[] {-6.9, 107.6, -6.9 + 2 * STEP, 107.6, -6.9 + 2 * STEP, 107.6 + 2 * STEP}, simplified,
+                      1e-12);
   }
 
   @Test

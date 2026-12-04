@@ -34,7 +34,8 @@ public class TripMessageTest
     double[] line = {-6.91472, 107.60981, -6.8125, 107.617, 38.5, -120.2, 40.7, -120.95};
 
     assertArrayEquals(line, Polyline.decode(Polyline.encode(line)), 1e-5);
-    assertEquals("_p~iF~ps|U_ulLnnqC_mqNvxq`@", Polyline.encode(new double[] {38.5, -120.2, 40.7, -120.95, 43.252, -126.453}));
+    assertEquals("_p~iF~ps|U_ulLnnqC_mqNvxq`@",
+                 Polyline.encode(new double[] {38.5, -120.2, 40.7, -120.95, 43.252, -126.453}));
   }
 
   @Test
@@ -46,8 +47,7 @@ public class TripMessageTest
       fail();
     }
     catch (ProtocolException expected)
-    {
-    }
+    {}
   }
 
   @Test
@@ -135,8 +135,7 @@ public class TripMessageTest
         fail(json);
       }
       catch (ProtocolException expected)
-      {
-      }
+      {}
   }
 
   @Test

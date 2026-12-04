@@ -285,8 +285,7 @@ public final class Gpx
 
   private static String stripExtension(String fileName)
   {
-    return fileName.toLowerCase(Locale.ROOT).endsWith(".gpx") ? fileName.substring(0, fileName.length() - 4)
-                                                              : fileName;
+    return fileName.toLowerCase(Locale.ROOT).endsWith(".gpx") ? fileName.substring(0, fileName.length() - 4) : fileName;
   }
 
   private static String firstNonEmpty(String... values)
@@ -337,17 +336,19 @@ public final class Gpx
       text.setLength(0);
       switch (el)
       {
-        case "rte" -> rteCount++;
-        case "trk" -> trkCount++;
-        case "rtept", "trkpt", "wpt" ->
-        {
-          lat = coord(attrs.getValue("lat"), 90);
-          lon = coord(attrs.getValue("lon"), 180);
-          pointName = "";
-          symType = StopType.STOP;
-          typeType = StopType.STOP;
-        }
-        default -> {}
+      case "rte" -> rteCount++;
+      case "trk" -> trkCount++;
+      case "rtept", "trkpt", "wpt" ->
+      {
+        lat = coord(attrs.getValue("lat"), 90);
+        lon = coord(attrs.getValue("lon"), 180);
+        pointName = "";
+        symType = StopType.STOP;
+        typeType = StopType.STOP;
+      }
+      default ->
+      {
+      }
       }
     }
 
@@ -367,11 +368,21 @@ public final class Gpx
         String n = text.toString().trim();
         switch (parent)
         {
-          case "metadata" -> metadataName = n;
-          case "rte" -> { if (rteCount == 1) rteName = n; }
-          case "trk" -> { if (trkCount == 1) trkName = n; }
-          case "rtept", "trkpt", "wpt" -> pointName = n;
-          default -> {}
+        case "metadata" -> metadataName = n;
+        case "rte" ->
+        {
+          if (rteCount == 1)
+            rteName = n;
+        }
+        case "trk" ->
+        {
+          if (trkCount == 1)
+            trkName = n;
+        }
+        case "rtept", "trkpt", "wpt" -> pointName = n;
+        default ->
+        {
+        }
         }
       }
       else if ((el.equals("sym") || el.equals("type")) && isPoint(parent))
@@ -428,7 +439,9 @@ public final class Gpx
     }
   }
 
-  private static final class TooLarge extends IOException {}
+  private static final class TooLarge extends IOException
+  {
+  }
 
   private static final class Limited extends FilterInputStream
   {

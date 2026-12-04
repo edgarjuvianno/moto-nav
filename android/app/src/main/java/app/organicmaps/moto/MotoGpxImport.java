@@ -91,8 +91,7 @@ final class MotoGpxImport
   static MotoTripPlans.Plan save(@NonNull Context context, @NonNull Gpx.Trip trip)
   {
     boolean core = app.organicmaps.MwmApplication.from(context).getOrganicMaps().arePlatformAndCoreInitialized();
-    MotoTripPlans.Plan plan =
-        toPlan(trip, MotoTripPlans.uniqueName(context, trip.name), core ? MAP : (lat, lon) -> "");
+    MotoTripPlans.Plan plan = toPlan(trip, MotoTripPlans.uniqueName(context, trip.name), core ? MAP : (lat, lon) -> "");
     MotoTripPlans.add(context, plan);
     return plan;
   }

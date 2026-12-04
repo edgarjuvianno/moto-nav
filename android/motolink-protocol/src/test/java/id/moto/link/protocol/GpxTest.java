@@ -216,7 +216,10 @@ public class GpxTest
   {
     StringBuilder sb = new StringBuilder("<gpx><rte>");
     for (int i = 0; i < 250; i++)
-      sb.append("<rtept lat=\"").append(-6.9 + i * STEP * 50).append("\" lon=\"107.6\"><name>S").append(i)
+      sb.append("<rtept lat=\"")
+          .append(-6.9 + i * STEP * 50)
+          .append("\" lon=\"107.6\"><name>S")
+          .append(i)
           .append("</name></rtept>");
     Gpx.Trip trip = parse(sb.append("</rte></gpx>").toString(), "r.gpx");
 
