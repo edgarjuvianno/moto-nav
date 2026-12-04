@@ -52,8 +52,23 @@ public class MessagesTest
     Messages.Battery b = Messages.parseBattery(m);
     assertEquals(77, b.level);
     assertTrue(b.charging);
+    assertEquals(-1, b.signal);
+    assertEquals("", b.net);
     assertThrows(ProtocolException.class,
                  () -> Messages.parseBattery(Message.json(Protocol.BATTERY, "{\"level\":101}")));
+  }
+
+  @Test
+  public void batterySignal() throws ProtocolException
+  {
+    Message m = Messages.battery(55, false, 3, "4G");
+    assertEquals("{\"level\":55,\"charging\":false,\"signal\":3,\"net\":\"4G\"}", m.text());
+    Messages.Battery b = Messages.parseBattery(m);
+    assertEquals(3, b.signal);
+    assertEquals("4G", b.net);
+    // Out of range bars read as unknown rather than failing the whole message.
+    b = Messages.parseBattery(Message.json(Protocol.BATTERY, "{\"level\":5,\"signal\":9}"));
+    assertEquals(-1, b.signal);
   }
 
   @Test

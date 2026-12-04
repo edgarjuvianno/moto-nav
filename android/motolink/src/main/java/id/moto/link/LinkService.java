@@ -26,6 +26,12 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
+import androidx.annotation.Nullable;
+import androidx.annotation.NonNull;
+import android.telephony.SignalStrength;
+import android.telephony.TelephonyCallback;
+import android.telephony.TelephonyDisplayInfo;
+import android.telephony.TelephonyManager;
 import android.util.Log;
 import id.moto.link.protocol.Message;
 import id.moto.link.protocol.Messages;
@@ -78,6 +84,61 @@ public final class LinkService extends Service implements GattClient.Callback
   private boolean mBatteryCharging;
   private int mSentBatteryLevel = -1;
   private boolean mSentBatteryCharging;
+  private int mSignal = -1;
+  private String mNet = "";
+  private int mSentSignal = -1;
+  private String mSentNet = "";
+  @Nullable
+  private TelephonyManager mTelephony;
+  // Signal bars and network type for the head unit's status line; neither listener needs a permission on API 31+.
+  private final PhoneCallback mPhoneCallback = new PhoneCallback();
+
+  private final class PhoneCallback extends TelephonyCallback
+      implements TelephonyCallback.SignalStrengthsListener, TelephonyCallback.DisplayInfoListener
+  {
+    @Override
+    public void onSignalStrengthsChanged(@NonNull SignalStrength strength)
+    {
+      mSignal = strength.getLevel();
+      sendBatteryIfChanged();
+    }
+
+    @Override
+    public void onDisplayInfoChanged(@NonNull TelephonyDisplayInfo info)
+    {
+      mNet = netLabel(info);
+      sendBatteryIfChanged();
+    }
+  }
+
+  @NonNull
+  static String netLabel(@NonNull TelephonyDisplayInfo info)
+  {
+    switch (info.getOverrideNetworkType())
+    {
+    case TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_NSA:
+    case TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_NR_ADVANCED: return "5G";
+    case TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_LTE_CA:
+    case TelephonyDisplayInfo.OVERRIDE_NETWORK_TYPE_LTE_ADVANCED_PRO: return "4G+";
+    default: break;
+    }
+    switch (info.getNetworkType())
+    {
+    case TelephonyManager.NETWORK_TYPE_NR: return "5G";
+    case TelephonyManager.NETWORK_TYPE_LTE:
+    case TelephonyManager.NETWORK_TYPE_IWLAN: return "4G";
+    case TelephonyManager.NETWORK_TYPE_UMTS:
+    case TelephonyManager.NETWORK_TYPE_HSDPA:
+    case TelephonyManager.NETWORK_TYPE_HSUPA:
+    case TelephonyManager.NETWORK_TYPE_HSPA:
+    case TelephonyManager.NETWORK_TYPE_HSPAP:
+    case TelephonyManager.NETWORK_TYPE_TD_SCDMA: return "3G";
+    case TelephonyManager.NETWORK_TYPE_EDGE:
+    case TelephonyManager.NETWORK_TYPE_GPRS:
+    case TelephonyManager.NETWORK_TYPE_GSM: return "2G";
+    default: return "";
+    }
+  }
 
   private final Runnable mPing = new Runnable() {
     @Override
@@ -207,6 +268,20 @@ public final class LinkService extends Service implements GattClient.Callback
                                       Context.RECEIVER_NOT_EXPORTED);
     if (battery != null)
       mBatteryReceiver.onReceive(this, battery);
+    mTelephony = getSystemService(TelephonyManager.class);
+    if (mTelephony != null)
+    {
+      try
+      {
+        mTelephony.registerTelephonyCallback(getMainExecutor(), mPhoneCallback);
+      }
+      catch (SecurityException e)
+      {
+        // Some ROMs still guard these listeners; the head unit then just shows no bars.
+        Log.w(TAG, "No signal updates", e);
+        mTelephony = null;
+      }
+    }
   }
 
   @Override
@@ -262,6 +337,8 @@ public final class LinkService extends Service implements GattClient.Callback
     mClient.close();
     unregisterReceiver(mAdapterReceiver);
     unregisterReceiver(mBatteryReceiver);
+    if (mTelephony != null)
+      mTelephony.unregisterTelephonyCallback(mPhoneCallback);
     LinkState.Status s = mState.status();
     if (s == LinkState.Status.CONNECTED || s == LinkState.Status.CONNECTING)
       mState.setStatus(mState.isPaired() ? LinkState.Status.WAITING : LinkState.Status.NOT_PAIRED);
@@ -438,6 +515,8 @@ public final class LinkService extends Service implements GattClient.Callback
     mHandler.removeCallbacks(mWeatherTick);
     mWeatherTick.run();
     mSentBatteryLevel = -1;
+    mSentSignal = -1;
+    mSentNet = "";
     sendBatteryIfChanged();
     mHandler.removeCallbacks(mPing);
     mHandler.postDelayed(mPing, PING_INTERVAL_MS);
@@ -496,12 +575,15 @@ public final class LinkService extends Service implements GattClient.Callback
   {
     if (!mHelloReceived || mState.status() != LinkState.Status.CONNECTED || mBatteryLevel < 0)
       return;
-    if (mBatteryLevel == mSentBatteryLevel && mBatteryCharging == mSentBatteryCharging)
+    if (mBatteryLevel == mSentBatteryLevel && mBatteryCharging == mSentBatteryCharging && mSignal == mSentSignal
+        && mNet.equals(mSentNet))
       return;
-    if (mClient.send(Messages.battery(mBatteryLevel, mBatteryCharging)))
+    if (mClient.send(Messages.battery(mBatteryLevel, mBatteryCharging, mSignal, mNet)))
     {
       mSentBatteryLevel = mBatteryLevel;
       mSentBatteryCharging = mBatteryCharging;
+      mSentSignal = mSignal;
+      mSentNet = mNet;
     }
   }
 
