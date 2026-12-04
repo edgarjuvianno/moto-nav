@@ -51,7 +51,7 @@ final class MotoWeatherCard extends FrameLayout
     mCompact = compact;
     mSky = new ImageView(context);
     mSky.setScaleType(ImageView.ScaleType.CENTER_CROP);
-    mTemp = text(compact ? 40 : 56, Typeface.NORMAL);
+    mTemp = text(compact ? 40 : 48, Typeface.NORMAL);
     mTemp.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
     mTemp.setIncludeFontPadding(false);
     mAge = text(compact ? 12 : 14, Typeface.NORMAL);
