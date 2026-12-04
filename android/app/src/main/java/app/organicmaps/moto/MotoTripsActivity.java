@@ -105,7 +105,7 @@ public final class MotoTripsActivity extends AppCompatActivity
     summary.setOrientation(LinearLayout.HORIZONTAL);
     long now = System.currentTimeMillis();
     summary.addView(summaryCard("Today", trips, startOfDay(0), now));
-    summary.addView(summaryCard("Last 7 days", trips, startOfDay(6), now));
+    summary.addView(summaryCard("This week", trips, startOfWeek(), now));
     summary.addView(summaryCard("This month", trips, startOfMonth(), now));
     summary.addView(summaryCard("All time", trips, 0, now));
     mContent.addView(summary);
@@ -264,14 +264,34 @@ public final class MotoTripsActivity extends AppCompatActivity
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(dp(16), dp(12), dp(16), dp(12));
-    row.setBackground(MotoColors.rounded(mColors.card, dp(16)));
-    TextView when = text(time(t.start) + " – " + time(t.end), 16, true, mColors.text);
-    row.addView(when, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.3f));
+    row.setPadding(dp(12), dp(10), dp(12), dp(10));
+    // Lightens while pressed, so the row reads as tappable.
+    android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
+    bg.addState(new int[] {android.R.attr.state_pressed}, MotoColors.rounded(mColors.surfaceHigh, dp(16)));
+    bg.addState(new int[0], MotoColors.rounded(mColors.card, dp(16)));
+    row.setBackground(bg);
+    LinearLayout.LayoutParams thumbLp = new LinearLayout.LayoutParams(dp(56), dp(56));
+    thumbLp.rightMargin = dp(12);
+    row.addView(new PathThumb(t.path, mColors.accent, MotoColors.rounded(mColors.surfaceHigh, dp(10))), thumbLp);
+    LinearLayout head = new LinearLayout(this);
+    head.setOrientation(LinearLayout.VERTICAL);
+    head.addView(text(time(t.start) + " – " + time(t.end), 16, true, mColors.text));
+    String fromTo = fromTo(t.path);
+    if (!fromTo.isEmpty())
+    {
+      TextView where = text(fromTo, 13, false, mColors.textDim);
+      where.setSingleLine(true);
+      where.setEllipsize(android.text.TextUtils.TruncateAt.END);
+      head.addView(where);
+    }
+    row.addView(head, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.6f));
     row.addView(stat(km(t.meters), "distance"));
     row.addView(stat(duration(t.end - t.start), "duration"));
     row.addView(stat(Math.round(t.avgKmh()) + " km/h", "average"));
     row.addView(stat(Math.round(t.maxKmh) + " km/h", "top speed"));
+    TextView chevron = text("›", 28, false, mColors.textDim);
+    chevron.setPadding(dp(8), 0, 0, dp(4));
+    row.addView(chevron);
     row.setOnClickListener(v -> startActivity(
         new android.content.Intent(this, MotoTripDetailActivity.class).putExtra(MotoTripDetailActivity.EXTRA_START,
                                                                                t.start)));
@@ -291,6 +311,80 @@ public final class MotoTripsActivity extends AppCompatActivity
     lp.setMargins(dp(4), dp(4), dp(4), dp(4));
     row.setLayoutParams(lp);
     return row;
+  }
+
+  /// "Start street → end street" of a recorded line, or empty when unknown.
+  @NonNull
+  private static String fromTo(@NonNull double[] path)
+  {
+    if (path.length < 4)
+      return "";
+    String from = app.organicmaps.sdk.Framework.nativeGetNearestStreet(path[0], path[1]);
+    String to = app.organicmaps.sdk.Framework.nativeGetNearestStreet(path[path.length - 2], path[path.length - 1]);
+    if (from == null || from.isEmpty() || to == null || to.isEmpty())
+      return "";
+    return from.equals(to) ? from : from + " → " + to;
+  }
+
+  // Mercator y in degrees, so the thumbnail keeps the map's proportions.
+  private static double latToY(double lat)
+  {
+    return Math.toDegrees(Math.log(Math.tan(Math.PI / 4 + Math.toRadians(lat) / 2)));
+  }
+
+  /// The recorded line scaled into a small rounded tile.
+  private final class PathThumb extends View
+  {
+    private final double[] mPath;
+    private final android.graphics.Paint mPaint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+    private final android.graphics.Path mLine = new android.graphics.Path();
+
+    PathThumb(@NonNull double[] path, int color, @NonNull android.graphics.drawable.Drawable bg)
+    {
+      super(MotoTripsActivity.this);
+      mPath = path;
+      setBackground(bg);
+      mPaint.setStyle(android.graphics.Paint.Style.STROKE);
+      mPaint.setStrokeWidth(dp(3));
+      mPaint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+      mPaint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+      mPaint.setColor(color);
+    }
+
+    @Override
+    protected void onDraw(@NonNull android.graphics.Canvas canvas)
+    {
+      if (mPath.length < 4)
+        return;
+      double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
+      for (int i = 0; i + 1 < mPath.length; i += 2)
+      {
+        double x = mPath[i + 1];
+        double y = latToY(mPath[i]);
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y);
+        maxY = Math.max(maxY, y);
+      }
+      float pad = dp(8);
+      float w = getWidth() - 2 * pad;
+      float h = getHeight() - 2 * pad;
+      double span = Math.max(Math.max(maxX - minX, maxY - minY), 1e-6);
+      double scale = Math.min(w, h) / span;
+      float ox = pad + (float) (w - (maxX - minX) * scale) / 2;
+      float oy = pad + (float) (h - (maxY - minY) * scale) / 2;
+      mLine.reset();
+      for (int i = 0; i + 1 < mPath.length; i += 2)
+      {
+        float x = ox + (float) ((mPath[i + 1] - minX) * scale);
+        float y = oy + (float) ((maxY - latToY(mPath[i])) * scale);
+        if (i == 0)
+          mLine.moveTo(x, y);
+        else
+          mLine.lineTo(x, y);
+      }
+      canvas.drawPath(mLine, mPaint);
+    }
   }
 
   @NonNull
@@ -333,6 +427,16 @@ public final class MotoTripsActivity extends AppCompatActivity
   private static String time(long ms)
   {
     return new SimpleDateFormat("HH:mm", Locale.ENGLISH).format(new Date(ms));
+  }
+
+  private static long startOfWeek()
+  {
+    Calendar c = Calendar.getInstance();
+    c.setTimeInMillis(startOfDay(0));
+    // Weeks start on Monday.
+    int back = (c.get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY + 7) % 7;
+    c.add(Calendar.DAY_OF_MONTH, -back);
+    return c.getTimeInMillis();
   }
 
   private static long startOfDay(int daysAgo)
