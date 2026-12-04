@@ -545,11 +545,17 @@ public final class MotoBar extends LinearLayout
     bar.mPanels.mHeader.setPadding(bar.dp(12), bar.dp(10), bar.dp(12), bar.dp(10));
     column.addView(bar.mPanels.mHeader,
                    new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    // Side column and map share the row; the rail sits beside it so the row shrinks when the rail shows.
-    LinearLayout body = new LinearLayout(activity);
-    body.setOrientation(HORIZONTAL);
-    body.addView(row, new LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
-    body.addView(bar, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    // The rail lies over the map's right side instead of beside it: showing or hiding it must not resize the map
+    // surface, which crashes the Vulkan driver mid-frame (e.g. adding a stop ends navigation and brings it back).
+    android.widget.FrameLayout body = new android.widget.FrameLayout(activity);
+    body.addView(row, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                                  ViewGroup.LayoutParams.MATCH_PARENT));
+    body.addView(bar, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                                                                  ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END));
+    bar.addOnLayoutChangeListener((v, l, t, rr, b, ol, ot, or, ob) -> {
+      if (rr - l != or - ol)
+        bar.mHandler.post(bar::applyStage);
+    });
     column.addView(body, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
     content.addView(column, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                                        ViewGroup.LayoutParams.MATCH_PARENT));
@@ -1350,6 +1356,7 @@ public final class MotoBar extends LinearLayout
       {
         boolean screen = mPanels.isScreen();
         setVisibility(screen || RoutingController.get().isNavigating() ? GONE : VISIBLE);
+        mHandler.post(MotoBar.this::applyStage);
         mPanels.mHeader.setVisibility(screen ? VISIBLE : GONE);
         updateFocus();
       }
@@ -1413,9 +1420,30 @@ public final class MotoBar extends LinearLayout
     return mMapCard == null ? 0 : Math.round(mMapCard.getWidth() * 0.36f);
   }
 
+  // Search gets a wider panel than the others: result rows need the room. Kept while the panel slides out.
+  private int mPanelWidth;
+
   private int mapLeft()
   {
-    return sideWidth() + gap();
+    return (mFocus ? mPanelWidth : sideWidth()) + gap();
+  }
+
+  // Right edge of the open panel during the slide; the map's left edge follows it.
+  private int panelRight(float f)
+  {
+    int side = sideWidth();
+    return Math.round(side + (mPanelWidth - side) * f);
+  }
+
+  // Width of the rail lying over the map card's right side, 0 while it is hidden.
+  private int railCover()
+  {
+    return getVisibility() == VISIBLE ? getWidth() : 0;
+  }
+
+  private int mapRight()
+  {
+    return mMapCard.getWidth() - railCover();
   }
 
   private void applyStage()
@@ -1423,30 +1451,36 @@ public final class MotoBar extends LinearLayout
     if (mMapCard == null || mMapCard.getWidth() == 0)
       return;
     int side = sideWidth();
+    if (mFocus || mPanelWidth == 0)
+      mPanelWidth = mFocus && mPanels.mode() == MotoPanels.Mode.SEARCH ? Math.round(mMapCard.getWidth() * 0.46f) : side;
     for (View v : new View[] {mSide, mPanels.mRoot})
     {
+      int w = v == mSide ? side : mPanelWidth;
       ViewGroup.LayoutParams lp = v.getLayoutParams();
-      if (lp != null && lp.width != side)
+      if (lp != null && lp.width != w)
       {
-        lp.width = side;
+        lp.width = w;
         v.setLayoutParams(lp);
       }
     }
     int left = mapLeft();
-    setMargins(mListen, left, 0);
-    setMargins(mLoader, left, 0);
-    setMargins(mPanels.mPopup, left, 0);
-    setMargins(mActivity.findViewById(R.id.navigation_frame), left, 0);
+    int rail = railCover();
+    setMargins(mListen, left, rail);
+    setMargins(mLoader, left, rail);
+    setMargins(mPanels.mPopup, left, rail);
+    setMargins(mActivity.findViewById(R.id.navigation_frame), left, rail);
+    setMargins(mActivity.findViewById(R.id.map_buttons), 0, rail);
+    mActivity.updateCompassOffset(-1, rail);
     setMargins(mGpsPill, left + dp(12), 0);
     setMargins(mPills, left + dp(12), 0);
     setMargins(mFloatNav, left + dp(12), 0);
     // The map download popup is centred in a RelativeLayout, where margins don't move it: shift it instead.
     View downloader = mActivity.findViewById(R.id.onmap_downloader);
     if (downloader != null)
-      downloader.setTranslationX(left / 2f);
+      downloader.setTranslationX((left - rail) / 2f);
     if (mSearchLp != null && mFuelLp != null)
     {
-      int width = Math.min(dp(SEARCH_WIDTH_DP), mMapCard.getWidth() - left - dp(12 + 10 + 54 + 12));
+      int width = Math.min(dp(SEARCH_WIDTH_DP), mapRight() - left - dp(12 + 10 + 54 + 12));
       if (mSearchLp.leftMargin != left + dp(12) || mSearchLp.width != width)
       {
         mSearchLp.leftMargin = left + dp(12);
@@ -1477,11 +1511,12 @@ public final class MotoBar extends LinearLayout
   {
     mStage = f;
     int side = sideWidth();
-    float panelLeft = side * (1f - f);
-    mMapMask.setHoles(panelLeft, f > 0f ? side : panelLeft, mapLeft(), mMapCard.getWidth());
+    int right = panelRight(f);
+    float panelLeft = right * (1f - f);
+    mMapMask.setHoles(panelLeft, f > 0f ? right : panelLeft, right + gap(), mapRight());
     mPanels.mRoot.setTranslationX(panelLeft);
     // The part of the sliding panel still over the map must not show: the map hole in the mask would reveal it.
-    int shown = Math.round(side - panelLeft);
+    int shown = Math.round(right - panelLeft);
     mPanels.mRoot.setClipBounds(f >= 1f ? null : new android.graphics.Rect(0, 0, shown, mPanels.mRoot.getHeight()));
     mSide.setTranslationX(-side * f);
     mSide.setAlpha(1f - f);
@@ -1518,7 +1553,7 @@ public final class MotoBar extends LinearLayout
     int h = mMapCard == null ? 0 : mMapCard.getHeight();
     if (h == 0)
       return;
-    app.organicmaps.sdk.Framework.nativeSetVisibleRect(mapLeft(), 0, mMapCard.getWidth(), h);
+    app.organicmaps.sdk.Framework.nativeSetVisibleRect(mapLeft(), 0, mapRight(), h);
   }
 
   // Jumps to the end of the panel slide-in instead of animating it.
@@ -1914,6 +1949,7 @@ public final class MotoBar extends LinearLayout
       return;
     mNavLayout = navigating;
     setVisibility(navigating || (mPanels != null && mPanels.isScreen()) ? GONE : VISIBLE);
+    mHandler.post(this::applyStage);
     mStatusMic.setVisibility(navigating ? VISIBLE : GONE);
     LayoutParams infoLp = (LayoutParams) mInfoCard.getLayoutParams();
     infoLp.weight = navigating ? 1.3f : kHomeInfoWeight;

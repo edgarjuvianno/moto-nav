@@ -1326,7 +1326,7 @@ public class MwmActivity extends BaseMwmFragmentActivity
     updateCompassOffset(offsetY, -1);
   }
 
-  void updateCompassOffset(int offsetY, int offsetX)
+  public void updateCompassOffset(int offsetY, int offsetX)
   {
     mMapController.updateCompassOffset(offsetX, offsetY);
 
