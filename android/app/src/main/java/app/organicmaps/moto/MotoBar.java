@@ -1523,6 +1523,13 @@ public final class MotoBar extends LinearLayout
     boolean bar = !want && !rc.isNavigating();
     mSearchBox.setVisibility(bar ? VISIBLE : GONE);
     mFuel.setVisibility(bar ? VISIBLE : GONE);
+    // Zoom and location buttons hide while a panel is open, as in the spec; navigation keeps them hidden.
+    View zoom = mActivity.findViewById(R.id.zoom_buttons_container);
+    if (zoom != null)
+      zoom.setVisibility(bar && !mRiding ? VISIBLE : GONE);
+    View myPosition = mActivity.findViewById(R.id.my_position);
+    if (myPosition != null)
+      myPosition.setVisibility(bar ? VISIBLE : GONE);
     updateGpsPill();
     if (mStageAnim != null)
       mStageAnim.cancel();
