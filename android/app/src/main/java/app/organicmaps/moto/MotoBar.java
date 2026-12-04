@@ -453,6 +453,7 @@ public final class MotoBar extends LinearLayout
     setupVoiceGuidance(activity);
     MotoIgnitionService.start(activity);
     MotoUpdater.cleanup(activity);
+    MotoUpdater.watchConnectivity(activity);
     ViewGroup content = activity.findViewById(android.R.id.content);
     View coordinator = activity.findViewById(R.id.coordinator);
     if (content == null || coordinator == null)
@@ -676,11 +677,7 @@ public final class MotoBar extends LinearLayout
     mLastUpdateCheck = now;
     if (RoutingController.get().isNavigating() || mRiding || !isUnmeteredWifi())
       return;
-    MotoUpdater.checkInBackground(mActivity, (release, error) -> {
-      if (release != null && !mRiding && !RoutingController.get().isNavigating())
-        showBanner("RYDNEX", "Update available", "Version " + release.version + " is ready to install", false, 10_000L,
-                   "Open", () -> mActivity.startActivity(new Intent(mActivity, MotoSettingsActivity.class)));
-    });
+    // RYDNEX updates are checked by MotoUpdater.watchConnectivity() whenever the head unit gets internet.
     try
     {
       if (app.organicmaps.sdk.downloader.MapManager.nativeIsDownloading())
