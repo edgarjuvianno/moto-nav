@@ -432,6 +432,32 @@ Route MakeRoute(vector<m2::PointD> const & path, vector<Segment> const & segment
   return r;
 }
 
+UNIT_TEST(Route_DistanceToCheckpoint)
+{
+  m2::PointD const start = {0, 0};
+  m2::PointD const checkpoint = {0.01, 0};
+  m2::PointD const finish = {0.02, 0};
+  vector<m2::PointD> const path = {start, checkpoint, finish};
+  vector<Segment> const segments = {{0, 0, 0, true}, {0, 0, 1, true}};
+  auto source = MakeRoute(path, segments);
+  auto const withAltitude = [](m2::PointD const & point)
+  { return geometry::PointWithAltitude(point, geometry::kDefaultAltitudeMeters); };
+  source.SetSubroutes(vector<Route::SubrouteAttrs>{{withAltitude(start), withAltitude(checkpoint), 0, 1},
+                                                   {withAltitude(checkpoint), withAltitude(finish), 1, 2}},
+                      0);
+  Route route(static_cast<RouteBase const &>(source));
+  route.MoveIterator(GetGps(0.0025, 0));
+
+  double const leg = mercator::DistanceOnEarth(start, checkpoint);
+  auto const toCheckpoint = route.GetDistanceToCheckpointMeters(checkpoint, 50);
+  TEST(toCheckpoint, ());
+  TEST_ALMOST_EQUAL_ABS(*toCheckpoint, leg * 0.75, 5.0, ());
+  auto const toFinish = route.GetDistanceToCheckpointMeters({0.0201, 0}, 50);
+  TEST(toFinish, ());
+  TEST_ALMOST_EQUAL_ABS(*toFinish, leg * 1.75, 5.0, ());
+  TEST(!route.GetDistanceToCheckpointMeters({0.015, 0}, 50), ());
+}
+
 UNIT_TEST(RouteBase_PromoteWithLeadingEmptySubroute)
 {
   m2::PointD const oldStart = {0, 0};

@@ -378,6 +378,31 @@ UNIT_TEST(RoutingManager_SaveLoadKeepsVisibleOrder)
   }
 }
 
+UNIT_TEST(RoutingManager_SaveLoadKeepsStopSymbols)
+{
+  WithSavedRoute([](RoutingManager & manager, BookmarkManager &, TestGuiThread & guiThread)
+  {
+    manager.AddRoutePoint(MakeRoutePoint(RouteMarkType::Start, 0, 1), false /* optimize */);
+    auto fuel = MakeRoutePoint(RouteMarkType::Intermediate, 0, 2);
+    fuel.m_symbol = "fuel-m";
+    manager.AddRoutePoint(std::move(fuel), false /* optimize */);
+    auto via = MakeRoutePoint(RouteMarkType::Intermediate, 1, 3);
+    via.m_symbol = RouteMarkData::kViaDotSymbol;
+    manager.AddRoutePoint(std::move(via), false /* optimize */);
+    manager.AddRoutePoint(MakeRoutePoint(RouteMarkType::Finish, 0, 4), false /* optimize */);
+    manager.SaveRoutePoints();
+    WaitForFileThread();
+    manager.RemoveRoutePoints();
+    TEST(LoadRoutePoints(manager, guiThread), ());
+
+    auto const points = manager.GetRoutePoints();
+    TEST_EQUAL(points.size(), 4, ());
+    TEST_EQUAL(points[0].m_symbol, "", ());
+    TEST_EQUAL(points[1].m_symbol, "fuel-m", ());
+    TEST_EQUAL(points[2].m_symbol, RouteMarkData::kViaDotSymbol, ());
+  });
+}
+
 UNIT_TEST(RoutingManager_UpdatingMyPositionKeepsAppendOrder)
 {
   Framework framework(FrameworkParams(false /* m_enableDiffs */));

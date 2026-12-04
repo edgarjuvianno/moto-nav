@@ -281,6 +281,18 @@ public class Framework
                                                    boolean isMyPosition, double lat, double lon,
                                                    boolean allowOptimization);
 
+  /// Adds a stop in the given order, drawn with the symbol instead of its number (empty keeps the number).
+  public static native boolean nativeAddStopPoint(String title, String subtitle, @NonNull String symbol, double lat,
+                                                  double lon);
+
+  /// Types of the map features within radiusM of the point, nearest first: one space-separated list per feature,
+  /// like "amenity-fuel building".
+  @NonNull
+  public static native String[] nativeGetPoiTypesNear(double lat, double lon, double radiusM);
+
+  /// Meters along the route being followed to the stop at the point, or -1 when it is not ahead on it.
+  public static native double nativeGetDistanceToStop(double lat, double lon);
+
   public static native void nativeReplaceRoutePoint(String title, String subtitle, @NonNull RouteMarkType markType,
                                                     int intermediateIndex, boolean isMyPosition, double lat,
                                                     double lon);

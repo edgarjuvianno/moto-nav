@@ -343,6 +343,21 @@ double Route::GetCurrentDistanceFromBeginMeters() const
   return m_poly.GetDistanceFromStartMeters();
 }
 
+std::optional<double> Route::GetDistanceToCheckpointMeters(m2::PointD const & point, double maxOffsetM) const
+{
+  ASSERT(IsValid(), ());
+  for (size_t i = GetCurrentSubrouteIdx(); i < m_subrouteAttrs.size(); ++i)
+  {
+    auto const & attrs = m_subrouteAttrs[i];
+    if (attrs.GetSize() == 0 || mercator::DistanceOnEarth(attrs.GetFinish().GetPoint(), point) > maxOffsetM)
+      continue;
+    // Route segments are the polyline segments, one to one.
+    double const end = m_poly.GetSegDistanceMeters()[attrs.GetEndSegmentIdx() - 1];
+    return std::max(0.0, end - GetCurrentDistanceFromBeginMeters());
+  }
+  return std::nullopt;
+}
+
 double Route::GetCurrentDistanceToEndMeters() const
 {
   ASSERT(IsValid(), ());

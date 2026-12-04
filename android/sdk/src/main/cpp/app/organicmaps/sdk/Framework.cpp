@@ -35,7 +35,11 @@
 #include "geometry/mercator.hpp"
 #include "geometry/point_with_altitude.hpp"
 
+#include "indexer/classificator.hpp"
+#include "indexer/feature_algo.hpp"
 #include "indexer/feature_altitude.hpp"
+#include "indexer/feature_data.hpp"
+#include "indexer/scales.hpp"
 #include "indexer/validate_and_format_contacts.hpp"
 
 #include "routing/following_info.hpp"
@@ -1475,6 +1479,50 @@ JNIEXPORT jboolean Java_app_organicmaps_sdk_Framework_nativeAddRoutePoint(JNIEnv
 
   bool const optimize = allowOptimization && routing::RoutingOptions::LoadRouteOptimizationFromSettings();
   return frm()->GetRoutingManager().AddRoutePoint(std::move(data), optimize);
+}
+
+JNIEXPORT jboolean Java_app_organicmaps_sdk_Framework_nativeAddStopPoint(JNIEnv * env, jclass, jstring title,
+                                                                         jstring subtitle, jstring symbol, jdouble lat,
+                                                                         jdouble lon)
+{
+  auto data = MakeRouteMarkData(env, title, subtitle, RouteMarkType::Intermediate, false /* isMyPosition */, lat, lon);
+  data.m_symbol = jni::ToNativeString(env, symbol);
+  return frm()->GetRoutingManager().AddRoutePoint(std::move(data), false /* optimize */);
+}
+
+JNIEXPORT jobjectArray Java_app_organicmaps_sdk_Framework_nativeGetPoiTypesNear(JNIEnv * env, jclass, jdouble lat,
+                                                                              jdouble lon, jdouble radiusM)
+{
+  auto const center = mercator::FromLatLon(lat, lon);
+  std::vector<std::pair<double, std::string>> found;
+  frm()->GetDataSource().ForEachInRect([&](FeatureType & ft)
+  {
+    if (ft.GetGeomType() == feature::GeomType::Line)
+      return;
+    double const d = mercator::DistanceOnEarth(center, feature::GetCenter(ft, scales::GetUpperScale()));
+    if (d > radiusM)
+      return;
+    std::string types;
+    for (uint32_t t : feature::TypesHolder(ft))
+      types.append(classif().GetReadableObjectName(t)).push_back(' ');
+    found.emplace_back(d, std::move(types));
+  }, mercator::RectByCenterXYAndSizeInMeters(center, radiusM), scales::GetUpperScale());
+  std::sort(found.begin(), found.end());
+  std::vector<std::string> out;
+  for (auto & f : found)
+    out.push_back(std::move(f.second));
+  return jni::ToJavaStringArray(env, out);
+}
+
+JNIEXPORT jdouble Java_app_organicmaps_sdk_Framework_nativeGetDistanceToStop(JNIEnv *, jclass, jdouble lat,
+                                                                            jdouble lon)
+{
+  auto const & session = frm()->GetRoutingManager().RoutingSession();
+  if (!session.IsNavigable())
+    return -1;
+  // A stop's checkpoint is where the road was reached, a little off the point the rider picked.
+  auto const meters = session.GetRoute()->GetDistanceToCheckpointMeters(mercator::FromLatLon(lat, lon), 300);
+  return meters ? *meters : -1;
 }
 
 JNIEXPORT jboolean Java_app_organicmaps_sdk_Framework_nativeContinueRouteToPoint(JNIEnv * env, jclass, jstring title,

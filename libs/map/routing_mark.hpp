@@ -27,6 +27,12 @@ struct RouteMarkData
   bool m_isPassed = false;
   bool m_replaceWithMyPositionAfterRestart = false;
   m2::PointD m_position;
+  // An intermediate point with a symbol shows that map symbol instead of its numbered circle (a "search-result-*" pin
+  // stands on the point); kViaDotSymbol is a small dot without titles for a point that only keeps the route on a
+  // planned line.
+  std::string m_symbol;
+
+  static constexpr char const * kViaDotSymbol = "via-dot";
 };
 
 class RouteMarkPoint : public UserMark
@@ -74,6 +80,9 @@ public:
   void SetFollowingMode(bool enabled);
 
 private:
+  bool IsViaDot() const;
+  bool HasIcon() const;
+
   RouteMarkData m_markData;
   dp::TitleDecl m_titleDecl;
   bool m_followingMode = false;
