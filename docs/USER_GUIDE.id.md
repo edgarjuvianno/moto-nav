@@ -164,8 +164,8 @@ Buka Trips dengan mengetuk kartu kecepatan, atau dari menu. Setiap perjalanan me
 Rencanakan perjalanan dengan beberapa stop, simpan, lalu mulai kapan saja. Buka menu → **Trip planner**.
 
 - **Trip baru:** tekan **+ New trip**, pilih tujuan, lalu tambah stop lewat pencarian, ketuk peta, atau dari tempat tersimpan. Geser **≡** untuk mengubah urutan stop. Tekan **Save trip**.
-- **Mulai trip:** ketuk sebuah trip, lalu **Start**. Rute langsung siap dari garis yang tersimpan bersama trip.
-- **Ubah atau hapus:** ketuk sebuah trip, lalu **Edit**, atau tombol tempat sampah.
+- **Jalankan trip:** ketuk tombol merah di sebuah trip. Ketuk trip-nya untuk melihat rutenya dulu, lalu **Ride**.
+- **Ubah atau hapus:** ketuk sebuah trip, lalu tombol pensil atau tempat sampah.
 
 ### Import file GPX
 

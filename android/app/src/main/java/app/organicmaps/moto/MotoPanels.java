@@ -1688,7 +1688,7 @@ final class MotoPanels implements SearchListener
       row.addView(d);
     }
     if (!selected)
-      row.addView(goButton("Start", () -> {
+      row.addView(goButton("Ride", () -> {
         MotoTripPlans.markSeen(mActivity, plan.name);
         rideTrip(plan);
       }), goParams());
@@ -1696,7 +1696,7 @@ final class MotoPanels implements SearchListener
     if (selected)
       addRowActions(box, iconButton(app.organicmaps.R.drawable.ic_edit, c.text, "Edit", () -> openTripEdit(plan)),
                     iconButton(app.organicmaps.R.drawable.ic_delete, c.accent, "Delete", () -> confirmDeleteTrip(plan)),
-                    textButton("Start", true, () -> {
+                    textButton("Ride", true, () -> {
                       MotoTripPlans.markSeen(mActivity, plan.name);
                       closeExplicit();
                       startNavigation();
