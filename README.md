@@ -86,7 +86,7 @@ Only official builds receive in-app updates. If you see RYDNEX being sold, pleas
 
 ## Install
 
-1. Download `MotoNav-vX.Y.Z-arm64.apk` from [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest).
+1. Download `RYDNEX-vX.Y.Z-arm64.apk` from [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest).
 2. Open it on the phone and allow installing from that source.
 3. Set RYDNEX as the default home app.
 4. In **Settings**, download:
