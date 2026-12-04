@@ -55,6 +55,7 @@ struct RoutePointJson
   double x = 0.0;
   double y = 0.0;
   bool replaceWithMyPosition = false;
+  std::string symbol;
 };
 
 RoutePointJson ToRoutePointJson(RouteMarkData const & data)
@@ -64,7 +65,8 @@ RoutePointJson ToRoutePointJson(RouteMarkData const & data)
           .subtitle = data.m_subTitle,
           .x = data.m_position.x,
           .y = data.m_position.y,
-          .replaceWithMyPosition = data.m_replaceWithMyPositionAfterRestart};
+          .replaceWithMyPosition = data.m_replaceWithMyPositionAfterRestart,
+          .symbol = data.m_symbol};
 }
 
 RouteMarkData ToRouteMarkData(RoutePointJson const & point)
@@ -75,6 +77,7 @@ RouteMarkData ToRouteMarkData(RoutePointJson const & point)
   data.m_subTitle = point.subtitle;
   data.m_position = {point.x, point.y};
   data.m_replaceWithMyPositionAfterRestart = point.replaceWithMyPosition;
+  data.m_symbol = point.symbol;
   return data;
 }
 }  // namespace route_points_json

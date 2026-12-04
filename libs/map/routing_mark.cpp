@@ -58,6 +58,11 @@ dp::Color const kRouteAltMarkBg{255, 255, 255, 255};            // white
 dp::Color const kRouteAltMarkText{34, 34, 34, 255};             // near-black
 dp::Color const kRouteAltMarkActiveOutline{36, 116, 233, 255};  // route-blue
 dp::Color const kRouteAltMarkAltOutline{160, 160, 160, 255};    // muted gray
+
+float constexpr kRouteMarkViaRadius = 4.0f;
+float constexpr kRouteMarkViaOutlineWidth = 2.0f;
+dp::Color const kRouteMarkViaOutline{255, 255, 255, 255};
+dp::Color const kRouteMarkViaColor{36, 116, 233, 255};  // route-blue
 }  // namespace
 
 RouteMarkPoint::RouteMarkPoint(m2::PointD const & ptOrg) : UserMark(ptOrg, Type::ROUTING)
@@ -76,7 +81,8 @@ RouteMarkPoint::RouteMarkPoint(m2::PointD const & ptOrg) : UserMark(ptOrg, Type:
 
 dp::Anchor RouteMarkPoint::GetAnchor() const
 {
-  if (m_markData.m_pointType == RouteMarkType::Finish)
+  // Search result symbols are pins standing on the point.
+  if (m_markData.m_pointType == RouteMarkType::Finish || (HasIcon() && m_markData.m_symbol.starts_with("search-result")))
     return dp::Bottom;
   return dp::Center;
 }
@@ -168,15 +174,25 @@ void RouteMarkPoint::SetMarkData(RouteMarkData && data)
     m_titleDecl.m_secondaryText.clear();
 }
 
+bool RouteMarkPoint::IsViaDot() const
+{
+  return m_markData.m_pointType == RouteMarkType::Intermediate && m_markData.m_symbol == RouteMarkData::kViaDotSymbol;
+}
+
+bool RouteMarkPoint::HasIcon() const
+{
+  return m_markData.m_pointType == RouteMarkType::Intermediate && !m_markData.m_symbol.empty() && !IsViaDot();
+}
+
 drape_ptr<df::UserPointMark::TitlesInfo> RouteMarkPoint::GetTitleDecl() const
 {
   bool const isIntermediate = m_markData.m_pointType == RouteMarkType::Intermediate;
-  if (m_followingMode && !isIntermediate)
+  if ((m_followingMode && !isIntermediate) || IsViaDot())
     return nullptr;
 
   auto titles = make_unique_dp<TitlesInfo>();
 
-  if (isIntermediate)
+  if (isIntermediate && !HasIcon())
   {
     dp::TitleDecl numberDecl;
     numberDecl.m_primaryText = std::to_string(m_markData.m_intermediateIndex + 1);
@@ -195,16 +211,24 @@ drape_ptr<df::UserPointMark::TitlesInfo> RouteMarkPoint::GetTitleDecl() const
 
 drape_ptr<df::UserPointMark::ColoredSymbolZoomInfo> RouteMarkPoint::GetColoredSymbols() const
 {
-  if (m_markData.m_pointType == RouteMarkType::Intermediate)
+  // An icon is drawn alone: a disc under it is batched apart and may end up on top.
+  if (m_markData.m_pointType == RouteMarkType::Intermediate && !HasIcon())
   {
     auto const vs = static_cast<float>(df::VisualParams::Instance().GetVisualScale());
 
     df::ColoredSymbolViewParams params;
-    params.m_color = df::GetColorConstant(kRouteMarkInterBg);
     params.m_shape = df::ColoredSymbolViewParams::Shape::Circle;
+    params.m_color = df::GetColorConstant(kRouteMarkInterBg);
     params.m_radiusInPixels = kRouteMarkInterRadius * vs;
     params.m_outlineColor = df::GetColorConstant(kRouteMarkInterOutline);
     params.m_outlineWidth = kRouteMarkInterOutlineWidth * vs;
+    if (IsViaDot())
+    {
+      params.m_color = kRouteMarkViaColor;
+      params.m_radiusInPixels = kRouteMarkViaRadius * vs;
+      params.m_outlineColor = kRouteMarkViaOutline;
+      params.m_outlineWidth = kRouteMarkViaOutlineWidth * vs;
+    }
 
     auto coloredSymbol = make_unique_dp<ColoredSymbolZoomInfo>();
     coloredSymbol->m_zoomInfo[1] = params;
@@ -233,7 +257,11 @@ drape_ptr<df::UserPointMark::SymbolNameZoomInfo> RouteMarkPoint::GetSymbolNames(
   {
   case RouteMarkType::Start: name = "route-point-start"; break;
   case RouteMarkType::Finish: name = "route-point-finish"; break;
-  case RouteMarkType::Intermediate: return nullptr;
+  case RouteMarkType::Intermediate:
+    if (!HasIcon())
+      return nullptr;
+    name = m_markData.m_symbol;
+    break;
   }
   auto symbol = make_unique_dp<SymbolNameZoomInfo>();
   symbol->insert(std::make_pair(1 /* zoomLevel */, name));

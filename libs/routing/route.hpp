@@ -484,6 +484,10 @@ public:
   void SetRoutingSettings(RoutingSettings const & routingSettings) { m_routingSettings = routingSettings; }
 
   double GetCurrentDistanceFromBeginMeters() const;
+
+  /// Distance along the route from the current position to the not yet passed checkpoint lying within
+  /// maxOffsetM of the point, or nullopt when there is none.
+  std::optional<double> GetDistanceToCheckpointMeters(m2::PointD const & point, double maxOffsetM) const;
   double GetCurrentDistanceToEndMeters() const;
   double GetMercatorDistanceFromBegin() const;
 
