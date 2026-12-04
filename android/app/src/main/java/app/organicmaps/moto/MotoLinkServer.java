@@ -79,6 +79,9 @@ public final class MotoLinkServer
     /// A place shared on the phone; already acknowledged, so it arrives once.
     void onPhonePlace(@NonNull Messages.Place place);
 
+    /// A trip sent from RYDNEX LINK, once per trip id.
+    void onPhoneTrip(@NonNull Messages.Trip trip);
+
     /// A forecast for the phone's position.
     void onPhoneWeather(@NonNull Messages.Weather weather);
 
@@ -149,6 +152,8 @@ public final class MotoLinkServer
   /// A place that arrived while nobody listened; handed over by {@link #setPhoneListener}.
   @Nullable
   private Messages.Place mPendingPlace;
+  @Nullable
+  private Messages.Trip mPendingTrip;
   /// Recently received place ids: an ack lost with the link makes the phone send the place again.
   private final ArrayDeque<String> mPlaceIds = new ArrayDeque<>();
   /// Icon hashes asked for on the current link, so each is requested once.
@@ -569,6 +574,12 @@ public final class MotoLinkServer
     {
       mPendingPlace = null;
       listener.onPhonePlace(place);
+    }
+    Messages.Trip trip = mPendingTrip;
+    if (listener != null && trip != null)
+    {
+      mPendingTrip = null;
+      listener.onPhoneTrip(trip);
     }
   }
 
@@ -1149,6 +1160,20 @@ public final class MotoLinkServer
           mPhoneListener.onPhonePlace(place);
         else
           mPendingPlace = place;
+        break;
+      case Protocol.TRIP:
+        Messages.Trip trip = Messages.parseTrip(m);
+        send(peer, Messages.tripAck(trip.id));
+        // Shares the place id list: an ack lost with the link makes the phone send the trip again.
+        if (mPlaceIds.contains(trip.id))
+          break;
+        mPlaceIds.addLast(trip.id);
+        if (mPlaceIds.size() > 32)
+          mPlaceIds.removeFirst();
+        if (mPhoneListener != null)
+          mPhoneListener.onPhoneTrip(trip);
+        else
+          mPendingTrip = trip;
         break;
       case Protocol.ICON:
         Messages.Icon icon = Messages.parseIcon(m);

@@ -155,6 +155,9 @@ final class MotoPanels implements SearchListener
   @Nullable
   private id.moto.link.protocol.Gpx.Trip mImportTrip;
   private boolean mImportBusy;
+  // A trip sent from the phone is saved on arrival; its review replaces that entry.
+  @Nullable
+  private String mImportSavedAs;
   private boolean mFromSearch;
   private boolean mLocalPlace;
   private boolean mResumeNav;
@@ -1281,14 +1284,31 @@ final class MotoPanels implements SearchListener
     cancelTripPreview();
     mImport = plan;
     mImportTrip = trip;
+    mImportSavedAs = null;
     startPlan(plan);
     render();
+  }
+
+  void reviewTrip(@NonNull id.moto.link.protocol.Gpx.Trip trip, @NonNull String savedName)
+  {
+    for (MotoTripPlans.Plan p : MotoTripPlans.load(mActivity))
+      if (p.name.equals(savedName))
+      {
+        cancelTripPreview();
+        mImport = p;
+        mImportTrip = trip;
+        mImportSavedAs = savedName;
+        startPlan(p);
+        render();
+        return;
+      }
   }
 
   private void cancelImport()
   {
     mImport = null;
     mImportTrip = null;
+    mImportSavedAs = null;
     cancelTripPreview();
     render();
   }
@@ -1298,6 +1318,9 @@ final class MotoPanels implements SearchListener
     MotoTripPlans.Plan p = mImport;
     if (p == null)
       return;
+    if (mImportSavedAs != null)
+      MotoTripPlans.delete(mActivity, mImportSavedAs);
+    mImportSavedAs = null;
     // Riding it now counts as opening it.
     MotoTripPlans.Plan plan = new MotoTripPlans.Plan(MotoTripPlans.uniqueName(mActivity, p.name), p.start,
                                                      p.waypoints, p.route, !ride);
@@ -1514,7 +1537,8 @@ final class MotoPanels implements SearchListener
           MotoTripPlans.Plan cur = mImport;
           if (name.isEmpty() || cur == null)
             return;
-          mImport = new MotoTripPlans.Plan(MotoTripPlans.uniqueName(mActivity, name), cur.start, cur.waypoints,
+          String unique = name.equals(mImportSavedAs) ? name : MotoTripPlans.uniqueName(mActivity, name);
+          mImport = new MotoTripPlans.Plan(unique, cur.start, cur.waypoints,
                                            cur.route, true);
           render();
         })

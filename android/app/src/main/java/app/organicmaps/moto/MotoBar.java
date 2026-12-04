@@ -3215,6 +3215,32 @@ public final class MotoBar extends LinearLayout
     bannerGlyph(R.drawable.ic_moto_pin, mColors.accent);
   }
 
+  /// Saved right away with a New label, so nothing is lost when the banner goes; Open reviews it in the trip planner.
+  @Override
+  public void onPhoneTrip(@NonNull Messages.Trip t)
+  {
+    id.moto.link.protocol.Gpx.Trip trip =
+        new id.moto.link.protocol.Gpx.Trip(t.name, t.points, t.line, t.meters, 1, 0);
+    MotoTripPlans.Plan plan = MotoGpxImport.toPlan(trip, MotoTripPlans.uniqueName(mActivity, t.name), (lat, lon) -> {
+      String address = app.organicmaps.sdk.Framework.nativeGetAddress(lat, lon);
+      return address == null ? "" : address;
+    });
+    MotoTripPlans.add(mActivity, plan);
+    int stops = plan.stopCount();
+    String phone = MotoLinkServer.get(mActivity).getPhoneName();
+    String msg = (stops == 1 ? "1 stop" : stops + " stops") + (phone == null || phone.isEmpty() ? "" : " · from " + phone);
+    if (mBannerCall)
+    {
+      toast("Trip received: " + plan.name);
+      return;
+    }
+    showBanner("Trip received", plan.name, msg, false, 30000L, "Open", () -> {
+      mPanels.openSaved(true);
+      mPanels.reviewTrip(trip, plan.name);
+    });
+    bannerGlyph(R.drawable.ic_moto_route, mColors.accent);
+  }
+
   /// Drops a named pin on the map through Organic Maps' map API (the same as an om://map link), and moves the map
   /// to it unless a route is on screen.
   private void showPin(@NonNull Messages.Place p, boolean move)

@@ -248,6 +248,22 @@ public final class LinkService extends Service implements GattClient.Callback
       start(context, "place");
   }
 
+  /// Queues a trip for one head unit and sends it now if that one is linked and knows trips.
+  /// @return true when it went out now.
+  static boolean sendTrip(Context context, Messages.Trip trip, int stops, String address)
+  {
+    Message m = Messages.trip(trip);
+    new TripQueue(context).add(trip.id, trip.name, stops, address, m);
+    LinkState state = LinkState.get(context);
+    state.notifyChanged();
+    LinkState.HeadUnit unit = state.unit(address);
+    if (address.equals(state.address()) && unit != null && Protocol.supportsTrips(unit.minor) && forward(m))
+      return true;
+    if (address.equals(state.address()))
+      start(context, "trip");
+    return false;
+  }
+
   static boolean hasPermission(Context context)
   {
     return context.checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED;
@@ -473,6 +489,10 @@ public final class LinkService extends Service implements GattClient.Callback
         if (new PlaceQueue(this).markSent(Messages.parsePlaceAck(m)))
           mState.notifyChanged();
         break;
+      case Protocol.TRIP_ACK:
+        if (new TripQueue(this).markSent(Messages.parseTripAck(m)))
+          mState.notifyChanged();
+        break;
       case Protocol.ICON_REQ:
         String hash = Messages.parseIconRequest(m);
         byte[] png = AppIcons.get(this).png(hash);
@@ -495,7 +515,7 @@ public final class LinkService extends Service implements GattClient.Callback
     mDownSince = 0;
     mBackoffMs = BACKOFF_MIN_MS;
     mState.markSeen();
-    mState.onHello(hello.name, hello.app, hello.version);
+    mState.onHello(hello.name, hello.app, hello.version, hello.minor);
     Log.i(TAG, "Hello from head unit, protocol " + hello.version + ", RYDNEX " + hello.app);
     if (!Protocol.isCompatible(hello.version))
     {
@@ -508,6 +528,9 @@ public final class LinkService extends Service implements GattClient.Callback
     sLinked = this;
     for (Messages.Place p : new PlaceQueue(this).pending())
       mClient.send(Messages.place(p));
+    if (Protocol.supportsTrips(hello.minor))
+      for (Message t : new TripQueue(this).pending(mState.address()))
+        mClient.send(t);
     // The last forecast goes out right away; a fresher one follows if it is due.
     Message weather = WeatherUpdater.stored(this);
     if (weather != null)
