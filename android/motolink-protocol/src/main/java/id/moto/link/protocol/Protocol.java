@@ -7,6 +7,9 @@ public final class Protocol
 {
   /// Major protocol version. Peers with a different version don't exchange anything but hello.
   public static final int VERSION = 1;
+  /// Minor version, sent in hello: what this side understands beyond {@link #VERSION}. Old peers send none (0).
+  /// 1: trips ({@link #TRIP}).
+  public static final int MINOR = 1;
 
   // The last six bytes spell "\0MotoL" in ASCII.
   public static final UUID SERVICE = UUID.fromString("8d3f0001-6b2a-4e1c-9b7e-004d6f746f4c");
@@ -38,6 +41,8 @@ public final class Protocol
   public static final int FIND_STATE = 0x51;
   public static final int PLACE = 0x60;
   public static final int PLACE_ACK = 0x61;
+  public static final int TRIP = 0x62;
+  public static final int TRIP_ACK = 0x63;
 
   /// App icons are square PNGs of this size, identified by an {@link #ICON_HASH_BYTES}-byte hash.
   public static final int ICON_SIZE = 64;
@@ -52,6 +57,12 @@ public final class Protocol
   public static int packetSize(int mtu)
   {
     return Math.max(DEFAULT_MTU - 3, Math.min(MAX_PACKET, mtu - 3));
+  }
+
+  /// A head unit that predates trips would drop them unseen, so the phone sends one only when this holds.
+  public static boolean supportsTrips(int minor)
+  {
+    return minor >= 1;
   }
 
   public static boolean isCompatible(int version)
@@ -77,6 +88,8 @@ public final class Protocol
     case FIND_STATE: return "find_state";
     case PLACE: return "place";
     case PLACE_ACK: return "place_ack";
+    case TRIP: return "trip";
+    case TRIP_ACK: return "trip_ack";
     default: return String.format("0x%02x", type);
     }
   }
