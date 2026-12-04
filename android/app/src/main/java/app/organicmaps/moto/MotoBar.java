@@ -980,12 +980,12 @@ public final class MotoBar extends LinearLayout
     mWxBox.setVisibility(GONE);
     mWxBox.setOnClickListener(v -> {
       if (mWeather != null && mPanels != null)
-        mPanels.openWeather(mWeather, mWxDay);
+        mPanels.openWeather(mWeather);
     });
     mWxNav = new MotoWeatherCard(activity, true);
     mWxNav.setOnClickListener(v -> {
       if (mWeather != null && mPanels != null)
-        mPanels.openWeather(mWeather, mWxDay);
+        mPanels.openWeather(mWeather);
     });
     mWxNavPage = mWxNav;
     mInfoCard.addView(new MotoFit(activity, mWxBox),
@@ -2155,8 +2155,8 @@ public final class MotoBar extends LinearLayout
   /// Home screen only: navigation has its own GPS wait indicator and a side panel covers that corner.
   private void updateGpsPill()
   {
-    // Home only: no GPS, searching with satellite counts, or the fix with its accuracy. Navigation has its own wait.
-    boolean show = !mFocus && !RoutingController.get().isNavigating();
+    // Home only, and only without a fix: "No GPS" or searching with satellite counts. Navigation has its own wait.
+    boolean show = !mFocus && !RoutingController.get().isNavigating() && mGpsLost;
     mGpsPill.setVisibility(show ? VISIBLE : GONE);
   }
 
@@ -2164,20 +2164,32 @@ public final class MotoBar extends LinearLayout
   {
     if (!mMediaAccess)
     {
+      mTitle.setCompoundDrawablesRelative(null, null, null, null);
       mTitle.setText("Media controls");
       mArtist.setText("Tap to allow notification access");
     }
     else if (title != null)
     {
+      mTitle.setCompoundDrawablesRelative(null, null, null, null);
       mTitle.setText(title);
       mArtist.setText(artist == null ? "" : artist);
     }
-    else if (mTitle.getText().length() == 0 || "Media controls".contentEquals(mTitle.getText()))
-    {
-      mTitle.setText("Music");
-      mArtist.setText("Not playing");
-    }
+    else
+      showIdleMusic();
     mPlay.setImageResource(mPlaying ? R.drawable.ic_moto_pause : R.drawable.ic_moto_play);
+  }
+
+  /// Nothing playing: the last music app and how to resume it, or how to pick one.
+  private void showIdleMusic()
+  {
+    String app = mMedia.lastAppLabel();
+    mTitle.setText(app == null ? "Music" : app);
+    android.graphics.drawable.Drawable icon = app == null ? null : mMedia.lastAppIcon();
+    if (icon != null)
+      icon.setBounds(0, 0, dp(24), dp(24));
+    mTitle.setCompoundDrawablePadding(dp(8));
+    mTitle.setCompoundDrawablesRelative(icon, null, null, null);
+    mArtist.setText(app == null ? "Tap ▶ to pick a music app" : "Tap ▶ to resume");
   }
 
   @Override
@@ -2186,11 +2198,6 @@ public final class MotoBar extends LinearLayout
     mMediaAccess = access;
     mPlaying = playing;
     post(this::sizeMediaCard);
-    if (access && title == null)
-    {
-      mTitle.setText("Music");
-      mArtist.setText("Not playing");
-    }
     updateMedia(title, artist);
     updateArt();
     tickProgress();
@@ -2906,11 +2913,6 @@ public final class MotoBar extends LinearLayout
     return false;
   }
 
-  private boolean isPhoneConnected()
-  {
-    return MotoLinkServer.get(mActivity).isLinked();
-  }
-
   private void renderNotifs()
   {
     if (mColors == null)
@@ -2918,18 +2920,23 @@ public final class MotoBar extends LinearLayout
     mNotifList.removeAllViews();
     if (mNotifs.isEmpty())
     {
-      boolean connected = isPhoneConnected();
+      MotoLinkServer link = MotoLinkServer.get(mActivity);
+      boolean connected = link.isLinked();
+      boolean paired = !connected && link.isPaired();
       TextView title = text(24, true);
       title.setTypeface(mCondensed);
       title.setTextColor(mColors.text);
-      title.setText("All caught up");
+      title.setText(paired ? "Phone not connected" : "All caught up");
       title.setPadding(0, dp(18), 0, 0);
       mNotifList.addView(title);
       TextView body = text(14, false);
       body.setTextColor(mColors.textDim);
-      body.setText(connected ? "New notifications from both phones appear here"
-                             : "Pair your phone in Settings → Phone link to see its notifications too");
-      mNotifList.addView(body);
+      if (paired)
+        body.setText("Notifications from " + link.getPhoneName() + " show here when it connects.");
+      else
+        body.setText("Pair your phone in Settings → Phone link to see its notifications too.");
+      if (!connected)
+        mNotifList.addView(body);
       return;
     }
     for (int i = 0; i < mNotifs.size(); i++)
@@ -2986,7 +2993,6 @@ public final class MotoBar extends LinearLayout
   private static final long WEATHER_FRESH_MS = 3 * 3600_000L;
 
   private static final long WEATHER_STALE_MIN = 60;
-  private boolean mWxDay = true;
 
   private static boolean isDayHour()
   {
@@ -3037,7 +3043,6 @@ public final class MotoBar extends LinearLayout
     boolean day = loc != null
                     ? app.organicmaps.sdk.Framework.nativeIsDayTime(now / 1000, loc.getLatitude(), loc.getLongitude())
                     : isDayHour();
-    mWxDay = day;
     // A forecast is refreshed every 15 minutes; its age only matters once it is over an hour old.
     long ageMin = (now - w.time * 1000) / 60_000L;
     String age = ageMin < WEATHER_STALE_MIN ? null : "updated " + (ageMin / 60) + " h ago";
