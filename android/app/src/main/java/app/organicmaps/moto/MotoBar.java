@@ -896,19 +896,19 @@ public final class MotoBar extends LinearLayout
     mStatus.setOrientation(HORIZONTAL);
     mStatus.setGravity(Gravity.CENTER_VERTICAL);
     mStatus.setPadding(dp(4), 0, dp(4), 0);
-    mStatusMic = roundButton(R.drawable.ic_moto_mic, 34);
+    mStatusMic = roundButton(R.drawable.ic_moto_mic, 42);
     mStatusMic.setOnClickListener(v -> runUnlocked(this::startVoice));
     mStatusMic.setVisibility(GONE);
-    LayoutParams statusMicLp = new LayoutParams(dp(34), dp(34));
+    LayoutParams statusMicLp = new LayoutParams(dp(42), dp(42));
     statusMicLp.rightMargin = dp(10);
     mStatus.addView(mStatusMic, statusMicLp);
-    mClock = text(27, true);
+    mClock = text(34, true);
     mClock.setSingleLine(true);
     mStatus.addView(mClock, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     LinearLayout dateCol = new LinearLayout(activity);
     dateCol.setOrientation(VERTICAL);
     dateCol.setGravity(Gravity.END);
-    mDate = text(11, false);
+    mDate = text(15, false);
     mDate.setSingleLine(true);
     dateCol.addView(mDate, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     LinearLayout battRow = new LinearLayout(activity);
@@ -916,24 +916,24 @@ public final class MotoBar extends LinearLayout
     battRow.setGravity(Gravity.CENTER_VERTICAL);
     battRow.setPadding(0, dp(3), 0, 0);
     mBatteryIcon = icon(R.drawable.ic_moto_battery);
-    battRow.addView(mBatteryIcon, new LayoutParams(dp(14), dp(14)));
-    mBatteryText = text(12, true);
+    battRow.addView(mBatteryIcon, new LayoutParams(dp(19), dp(19)));
+    mBatteryText = text(16, true);
     mBatteryText.setSingleLine(true);
     battRow.addView(mBatteryText);
     mPhoneIcon = icon(R.drawable.ic_moto_phone);
-    LayoutParams phoneLp = new LayoutParams(dp(14), dp(14));
-    phoneLp.leftMargin = dp(8);
+    LayoutParams phoneLp = new LayoutParams(dp(19), dp(19));
+    phoneLp.leftMargin = dp(10);
     battRow.addView(mPhoneIcon, phoneLp);
-    mPhoneText = text(12, true);
+    mPhoneText = text(16, true);
     mPhoneText.setSingleLine(true);
     battRow.addView(mPhoneText);
     mSignalIcon = new ImageView(activity);
     mSignalIcon.setImageDrawable(mSignal);
-    LayoutParams signalLp = new LayoutParams(dp(14), dp(12));
-    signalLp.leftMargin = dp(8);
-    signalLp.rightMargin = dp(3);
+    LayoutParams signalLp = new LayoutParams(dp(19), dp(16));
+    signalLp.leftMargin = dp(10);
+    signalLp.rightMargin = dp(4);
     battRow.addView(mSignalIcon, signalLp);
-    mSignalText = text(12, true);
+    mSignalText = text(16, true);
     mSignalText.setSingleLine(true);
     battRow.addView(mSignalText);
     dateCol.addView(battRow,
@@ -1319,7 +1319,7 @@ public final class MotoBar extends LinearLayout
     LinearLayout.LayoutParams mediaLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
     mediaLp.topMargin = gap();
     mSide.addView(mMediaCard, mediaLp);
-    LinearLayout.LayoutParams statusLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34));
+    LinearLayout.LayoutParams statusLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
     statusLp.topMargin = gap();
     mSide.addView(mStatus, statusLp);
     mWeather = MotoLinkServer.get(activity).getWeather();
@@ -1341,8 +1341,8 @@ public final class MotoBar extends LinearLayout
         runUnlocked(this::openDrawer);
     });
 
-    LayoutParams appsLp = new LayoutParams(dp(46), dp(36));
-    appsLp.topMargin = gap();
+    LayoutParams appsLp = new LayoutParams(dp(46), dp(46));
+    appsLp.topMargin = dp(12);
     addView(mApps, appsLp);
     buildDock();
 
@@ -1764,7 +1764,7 @@ public final class MotoBar extends LinearLayout
     mPlay.setBackground(MotoColors.oval(c.accent));
     mPlay.setColorFilter(c.onAccent);
     styleDock();
-    mApps.setBackground(MotoColors.rounded(c.surfaceHigh, dp(18)));
+    mApps.setBackground(MotoColors.oval(c.surfaceHigh));
     mApps.setColorFilter(c.accent);
     mMic.setBackground(MotoColors.oval(c.accent));
     mMic.setColorFilter(c.onAccent);
@@ -2000,9 +2000,9 @@ public final class MotoBar extends LinearLayout
   {
     mTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, big ? 24 : 19);
     mArtist.setTextSize(TypedValue.COMPLEX_UNIT_SP, big ? 15 : 13);
-    sizeButton(mPrev, big ? 50 : 40, 0);
-    sizeButton(mPlay, big ? 62 : 50, big ? 32 : 28);
-    sizeButton(mNext, big ? 50 : 40, big ? 32 : 28);
+    sizeButton(mPrev, big ? 46 : 40, 0);
+    sizeButton(mPlay, big ? 56 : 50, big ? 32 : 28);
+    sizeButton(mNext, big ? 46 : 40, big ? 32 : 28);
   }
 
   private void sizeButton(@NonNull ImageView b, int size, int left)

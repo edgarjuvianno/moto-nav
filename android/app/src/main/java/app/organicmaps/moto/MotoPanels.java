@@ -163,7 +163,6 @@ final class MotoPanels implements SearchListener
   private boolean mLocalPlace;
   private boolean mResumeNav;
   // Adding a stop from the detour preview ends guidance to rebuild the route: go on by itself once it is built.
-  private boolean mAutoContinue;
 
   @Nullable
   private EditText mQuery;
@@ -331,17 +330,6 @@ final class MotoPanels implements SearchListener
     RoutingController rc = RoutingController.get();
     if (mResumeNav && !rc.isPlanning())
       mResumeNav = false;
-    if (!mResumeNav)
-      mAutoContinue = false;
-    else if (mAutoContinue && rc.isBuilt())
-    {
-      mAutoContinue = false;
-      // As if Continue was tapped: starting in the same pass as the build leaves the new route undrawn.
-      mHandler.postDelayed(() -> {
-        if (mResumeNav && RoutingController.get().isPlanning() && RoutingController.get().isBuilt())
-          startNavigation();
-      }, 500L);
-    }
     sync();
     if (mMode == Mode.ROUTE)
       render();
@@ -1062,7 +1050,6 @@ final class MotoPanels implements SearchListener
       RoutingController.get().addStop(obj);
       closeExplicit();
       mResumeNav = true;
-      mAutoContinue = true;
       sync();
     });
     col.addView(add, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(BUTTON_DP)));
