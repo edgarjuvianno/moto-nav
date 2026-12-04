@@ -87,9 +87,11 @@ final class MapPreview extends View
     return (float) ((worldY(lat, mZoom) - mCy) * density() + getHeight() / 2.0);
   }
 
+  /// Screen pixels per tile pixel: less than the density, so tiles one zoom deeper stay sharp; labels are a bit
+  /// smaller than at full density but still readable.
   private float density()
   {
-    return getResources().getDisplayMetrics().density;
+    return Math.max(1f, getResources().getDisplayMetrics().density / 1.5f);
   }
 
   /// The closest zoom that fits the whole trip line with a margin, centred on it.
@@ -235,7 +237,6 @@ final class MapPreview extends View
   /// Stitches the tiles around the point into a bitmap of the view's size, or null on any failure.
   private Bitmap render(int w, int h)
   {
-    // Tiles are 256 px; draw them at the screen density so streets keep a readable size.
     float density = density();
     int zoom = mZoom;
     double left = mCx - w / 2.0 / density;
