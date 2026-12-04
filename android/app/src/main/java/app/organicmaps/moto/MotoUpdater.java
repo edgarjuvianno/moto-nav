@@ -137,6 +137,66 @@ public final class MotoUpdater
     });
   }
 
+  private static final String CHANNEL = "updates";
+  private static final int NOTIFICATION_ID = 7301;
+  private static boolean sWatching;
+
+  /// Checks for a newer release each time the head unit gets internet, and posts an alert for it. Tapping the alert
+  /// opens Settings, which installs it right away.
+  public static void watchConnectivity(@NonNull Context context)
+  {
+    if (sWatching)
+      return;
+    sWatching = true;
+    Context app = context.getApplicationContext();
+    android.net.ConnectivityManager cm = app.getSystemService(android.net.ConnectivityManager.class);
+    if (cm == null)
+      return;
+    cm.registerDefaultNetworkCallback(new android.net.ConnectivityManager.NetworkCallback() {
+      @Override
+      public void onCapabilitiesChanged(@NonNull android.net.Network network,
+                                        @NonNull android.net.NetworkCapabilities caps)
+      {
+        if (caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+          MAIN.post(() -> checkInBackground(app, (release, error) -> {
+            if (release != null)
+              notifyUpdate(app, release);
+          }));
+      }
+    });
+  }
+
+  private static void notifyUpdate(@NonNull Context context, @NonNull Release release)
+  {
+    android.app.NotificationManager nm = context.getSystemService(android.app.NotificationManager.class);
+    if (nm == null)
+      return;
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+      nm.createNotificationChannel(
+          new android.app.NotificationChannel(CHANNEL, "Updates", android.app.NotificationManager.IMPORTANCE_DEFAULT));
+    Intent open = new Intent(context, MotoSettingsActivity.class)
+                      .putExtra(MotoSettingsActivity.EXTRA_UPDATE_NOW, true)
+                      .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+    PendingIntent tap = PendingIntent.getActivity(context, NOTIFICATION_ID, open,
+                                                  PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    String size = release.size > 0 ? " · " + Math.max(1, release.size / (1024 * 1024)) + " MB" : "";
+    androidx.core.app.NotificationCompat.Builder b =
+        new androidx.core.app.NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle("RYDNEX " + release.version + " is ready")
+            .setContentText("Tap to update now" + size)
+            .setContentIntent(tap)
+            .setAutoCancel(true);
+    try
+    {
+      nm.notify(NOTIFICATION_ID, b.build());
+    }
+    catch (SecurityException e)
+    {
+      Log.w(TAG, "No notification permission", e);
+    }
+  }
+
   public static void checkInBackground(@NonNull Context context, @NonNull CheckCallback onNewer)
   {
     SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
