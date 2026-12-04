@@ -199,6 +199,9 @@ public class MwmActivity extends BaseMwmFragmentActivity
   private ActivityResultLauncher<SharingUtils.SharingIntent> mShareLauncher;
   @SuppressWarnings("NotNullFieldNotInitialized")
   private ActivityResultLauncher<Intent> mPowerSaveSettings;
+  private ActivityResultLauncher<String[]> mGpxPicker;
+  @Nullable
+  private java.util.function.Consumer<Uri> mGpxPicked;
   private boolean mPowerSaveDisclaimerShown = false;
 
   @SuppressWarnings("NotNullFieldNotInitialized")
@@ -538,6 +541,13 @@ public class MwmActivity extends BaseMwmFragmentActivity
                                                                    this::onPostNotificationPermissionResult);
     mPowerSaveSettings =
         registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), this::onPowerSaveResult);
+
+    mGpxPicker = registerForActivityResult(new ActivityResultContracts.OpenDocument(), uri -> {
+      java.util.function.Consumer<Uri> picked = mGpxPicked;
+      mGpxPicked = null;
+      if (uri != null && picked != null)
+        picked.accept(uri);
+    });
 
     mShareLauncher = SharingUtils.RegisterLauncher(this);
 
@@ -939,6 +949,13 @@ public class MwmActivity extends BaseMwmFragmentActivity
 
   // Loads a saved ride: its start (or the current position when it has none), stops in order, then the destination.
   // With a saved line the route is drawn from it and not built until the rider starts it.
+  // Pickers often label .gpx as a generic binary, so those types are offered too.
+  public void pickGpx(@NonNull java.util.function.Consumer<Uri> onPicked)
+  {
+    mGpxPicked = onPicked;
+    mGpxPicker.launch(new String[] {"application/gpx+xml", "application/octet-stream", "application/xml", "text/xml"});
+  }
+
   public void startMotoPlan(@Nullable MapObject start, @NonNull List<MapObject> stops, @NonNull MapObject destination,
                             @Nullable double[] savedLine)
   {

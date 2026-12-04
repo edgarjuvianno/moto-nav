@@ -88,6 +88,8 @@ final class MotoPanels implements SearchListener
   private static final int kForecastHours = 5;
   private static final int kRainHighlightPop = 40;
   private static final int ROW_DP = 44;
+  // Via points: small blue dots, unlike the red stops.
+  private static final int VIA_COLOR = 0xFF2F6BEB;
   private static final int BUTTON_DP = 52;
 
   private final MwmActivity mActivity;
@@ -147,6 +149,12 @@ final class MotoPanels implements SearchListener
   // A saved ride shown from its stored line; it stops being a preview once anything builds a route.
   @Nullable
   private MotoTripPlans.Plan mPreview;
+  // A GPX file under review in the trip planner, before it is saved.
+  @Nullable
+  private MotoTripPlans.Plan mImport;
+  @Nullable
+  private id.moto.link.protocol.Gpx.Trip mImportTrip;
+  private boolean mImportBusy;
   private boolean mFromSearch;
   private boolean mLocalPlace;
   private boolean mResumeNav;
@@ -262,6 +270,8 @@ final class MotoPanels implements SearchListener
       mTripPick = PICK_NONE;
       mTripCandidate = null;
       mDraft.clear();
+      mImport = null;
+      mImportTrip = null;
     }
     mExplicit = Mode.SAVED;
     boolean was = mMode == Mode.SAVED;
@@ -349,6 +359,8 @@ final class MotoPanels implements SearchListener
         closeTripPick();
       else if (mTripEdit != EDIT_NONE)
         cancelTripEdit();
+      else if (mImport != null)
+        cancelImport();
       else
         backFromSaved();
       return true;
@@ -453,7 +465,9 @@ final class MotoPanels implements SearchListener
     View content = switch (mMode)
     {
       case SEARCH -> buildSearch();
-      case SAVED -> !mSavedTrips ? buildBookmarks() : mTripEdit != EDIT_NONE ? buildTripEditor() : buildSaved();
+      case SAVED -> !mSavedTrips ? buildBookmarks() : mTripEdit != EDIT_NONE ? buildTripEditor()
+                                                 : mImport != null      ? buildImport()
+                                                                        : buildSaved();
       case PLACE -> buildPlace();
       case ROUTE -> buildRoute();
       case WEATHER -> buildWeather();
@@ -1188,10 +1202,324 @@ final class MotoPanels implements SearchListener
     return bar;
   }
 
-  // The file picker and review screen come with G3.
   private void importGpx()
   {
-    android.widget.Toast.makeText(mActivity, "GPX import is coming soon", android.widget.Toast.LENGTH_SHORT).show();
+    if (!mImportBusy)
+      mActivity.pickGpx(this::readGpx);
+  }
+
+  // Parsed off the main thread; names come from the map afterwards, which needs the main thread.
+  private void readGpx(@NonNull android.net.Uri uri)
+  {
+    mImportBusy = true;
+    android.content.ContentResolver cr = mActivity.getContentResolver();
+    new Thread(() -> {
+      String fileName = "Imported trip";
+      long size = -1;
+      try (android.database.Cursor cur = cr.query(uri, null, null, null, null))
+      {
+        if (cur != null && cur.moveToFirst())
+        {
+          int n = cur.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+          int z = cur.getColumnIndex(android.provider.OpenableColumns.SIZE);
+          if (n >= 0 && !cur.isNull(n))
+            fileName = cur.getString(n);
+          if (z >= 0 && !cur.isNull(z))
+            size = cur.getLong(z);
+        }
+      }
+      catch (RuntimeException ignored)
+      {
+        // The name is only a fallback for the trip name.
+      }
+      id.moto.link.protocol.Gpx.Trip trip = null;
+      String error;
+      if (size > id.moto.link.protocol.Gpx.MAX_BYTES)
+        error = "File too large (max 5 MB)";
+      else
+      {
+        error = null;
+        try (java.io.InputStream in = cr.openInputStream(uri))
+        {
+          if (in == null)
+            error = "Can't read this file";
+          else
+            trip = id.moto.link.protocol.Gpx.parse(new java.io.BufferedInputStream(in), fileName);
+        }
+        catch (id.moto.link.protocol.Gpx.GpxException e)
+        {
+          error = switch (e.reason)
+          {
+            case TOO_LARGE -> "File too large (max 5 MB)";
+            case BROKEN -> "This is not a GPX file";
+            case NO_ROUTE -> "No route in this file";
+          };
+        }
+        catch (java.io.IOException | RuntimeException e)
+        {
+          error = "Can't read this file";
+        }
+      }
+      id.moto.link.protocol.Gpx.Trip parsed = trip;
+      String failed = error;
+      mHandler.post(() -> {
+        mImportBusy = false;
+        if (failed != null)
+          android.widget.Toast.makeText(mActivity, failed, android.widget.Toast.LENGTH_LONG).show();
+        else if (isTrips() && mTripEdit == EDIT_NONE)
+          openImport(parsed);
+      });
+    }, "GpxImport").start();
+  }
+
+  private void openImport(@NonNull id.moto.link.protocol.Gpx.Trip trip)
+  {
+    MotoTripPlans.Plan plan = MotoGpxImport.toPlan(trip, MotoTripPlans.uniqueName(mActivity, trip.name), (lat, lon) -> {
+      String address = Framework.nativeGetAddress(lat, lon);
+      return address == null ? "" : address;
+    });
+    cancelTripPreview();
+    mImport = plan;
+    mImportTrip = trip;
+    startPlan(plan);
+    render();
+  }
+
+  private void cancelImport()
+  {
+    mImport = null;
+    mImportTrip = null;
+    cancelTripPreview();
+    render();
+  }
+
+  private void saveImport(boolean ride)
+  {
+    MotoTripPlans.Plan p = mImport;
+    if (p == null)
+      return;
+    // Riding it now counts as opening it.
+    MotoTripPlans.Plan plan = new MotoTripPlans.Plan(MotoTripPlans.uniqueName(mActivity, p.name), p.start,
+                                                     p.waypoints, p.route, !ride);
+    MotoTripPlans.add(mActivity, plan);
+    mImport = null;
+    mImportTrip = null;
+    if (!ride)
+    {
+      mSelectedTrip = plan.name;
+      render();
+      return;
+    }
+    rideTrip(plan);
+  }
+
+  // From the trip's start when the rider is near it, else joined at its nearest point; the saved trip stays whole.
+  private void rideTrip(@NonNull MotoTripPlans.Plan plan)
+  {
+    MotoGpxImport.Join join = joinFor(plan);
+    cancelTripPreview();
+    closeExplicit();
+    if (join == null)
+    {
+      startPlan(plan);
+      startNavigation();
+      return;
+    }
+    RoutingController.get().requestMotoAutoStart();
+    startPlan(new MotoTripPlans.Plan(plan.name, null, join.waypoints, null));
+  }
+
+  @Nullable
+  private MotoGpxImport.Join joinFor(@NonNull MotoTripPlans.Plan plan)
+  {
+    Location loc = MwmApplication.from(mActivity).getLocationHelper().getSavedLocation();
+    return loc == null ? null : MotoGpxImport.join(plan, loc.getLatitude(), loc.getLongitude());
+  }
+
+  @NonNull
+  private View buildImport()
+  {
+    MotoColors c = mHost.colors();
+    MotoTripPlans.Plan plan = mImport;
+    id.moto.link.protocol.Gpx.Trip trip = mImportTrip;
+    LinearLayout col = column();
+    if (plan == null || trip == null)
+      return col;
+    LinearLayout top = new LinearLayout(mActivity);
+    top.setOrientation(LinearLayout.VERTICAL);
+
+    LinearLayout nameRow = new LinearLayout(mActivity);
+    nameRow.setOrientation(LinearLayout.HORIZONTAL);
+    nameRow.setGravity(Gravity.CENTER_VERTICAL);
+    TextView name = text(BODY_SP + 2, true, c.text);
+    name.setText(plan.name);
+    name.setSingleLine(true);
+    name.setEllipsize(TextUtils.TruncateAt.END);
+    nameRow.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    android.widget.ImageView pencil = new android.widget.ImageView(mActivity);
+    pencil.setImageDrawable(tinted(app.organicmaps.R.drawable.ic_edit, c.textDim));
+    pencil.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+    pencil.setPadding(dp(8), dp(8), dp(8), dp(8));
+    pencil.setOnClickListener(v -> renameImport());
+    nameRow.addView(pencil, new LinearLayout.LayoutParams(dp(38), dp(38)));
+    nameRow.setOnClickListener(v -> renameImport());
+    top.addView(nameRow);
+
+    boolean fromTrack = trip.routePoints == 0 && plan.viaCount() > 0;
+    String sub = (fromTrack ? "from GPX track · " : "from GPX · ") + formatDistance(plan.route.meters) + " · ~"
+               + formatDuration(plan.route.seconds);
+    if (trip.routeCount > 1)
+      sub += " · 1 of " + trip.routeCount + " routes";
+    TextView subtitle = text(SMALL_SP, false, c.textDim);
+    subtitle.setText(sub);
+    top.addView(subtitle);
+
+    MotoGpxImport.Join join = joinFor(plan);
+    if (join != null)
+    {
+      TextView note = text(SMALL_SP, false, c.text);
+      boolean named = plan.start != null && !MotoGpxImport.START_TITLE.equals(plan.start.title);
+      String startAt = named ? ", in " + plan.start.title : "";
+      String joinAt = Framework.nativeGetAddress(join.lat, join.lon);
+      Location loc = MwmApplication.from(mActivity).getLocationHelper().getSavedLocation();
+      double away = loc == null || plan.start == null ? 0
+                    : id.moto.link.protocol.Geo.distance(loc.getLatitude(), loc.getLongitude(), plan.start.lat,
+                                                          plan.start.lon);
+      note.setText("This trip starts " + formatDistance(away) + " away" + startAt
+                   + ". Ride now joins it at the nearest point" + (joinAt == null || joinAt.isEmpty() ? "" : ": " + joinAt)
+                   + ", " + formatDistance(join.meters) + " from you.");
+      note.setPadding(dp(12), dp(10), dp(12), dp(10));
+      note.setBackground(MotoColors.rounded(c.surfaceHigh, dp(12)));
+      LinearLayout.LayoutParams nlp =
+          new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      nlp.topMargin = dp(10);
+      top.addView(note, nlp);
+    }
+
+    LinearLayout stops = new LinearLayout(mActivity);
+    stops.setOrientation(LinearLayout.VERTICAL);
+    if (plan.start != null)
+      stops.addView(importRow(c.ok, dp(12),
+                              fromTrack && !MotoGpxImport.START_TITLE.equals(plan.start.title)
+                                  ? "Start · " + plan.start.title
+                                  : plan.start.title,
+                              false));
+    List<MotoTripPlans.Waypoint> named = new java.util.ArrayList<>();
+    for (int i = 0; i < plan.waypoints.size() - 1; i++)
+      if (!plan.waypoints.get(i).via)
+        named.add(plan.waypoints.get(i));
+    for (int i = 0; i < Math.min(2, named.size()); i++)
+    {
+      String label = "Stop " + (i + 1);
+      String title = named.get(i).title;
+      stops.addView(importRow(c.accent, dp(10), title.equals(label) ? label : label + " · " + title, false));
+    }
+    if (named.size() > 2)
+    {
+      int more = named.size() - 2;
+      stops.addView(importRow(c.accent, dp(10), more + (more == 1 ? " more stop" : " more stops"), false));
+    }
+    int vias = plan.viaCount();
+    if (vias > 0)
+      stops.addView(importRow(VIA_COLOR, dp(8),
+                              vias + (vias == 1 ? " via point" : " via points") + (fromTrack ? " along the track" : ""),
+                              true));
+    stops.addView(importRow(c.accent, dp(12), plan.destination().title, false));
+    LinearLayout.LayoutParams stlp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    stlp.topMargin = dp(8);
+    top.addView(stops, stlp);
+
+    if (trip.routePoints > id.moto.link.protocol.Gpx.MAX_STOPS)
+      top.addView(importNote(trip.routePoints + " route points → " + named.size()
+                                 + (named.size() == 1 ? " named stop" : " named stops"),
+                             c.warn));
+    if (vias > 0)
+      top.addView(importNote("Via points keep the route on the track. They are passed silently.", c.textDim));
+
+    ScrollView scroll = new ScrollView(mActivity);
+    scroll.addView(top, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                   ViewGroup.LayoutParams.WRAP_CONTENT));
+    col.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+    LinearLayout row = new LinearLayout(mActivity);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    TextView save = pill("Save trip", false);
+    save.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+    save.setOnClickListener(v -> saveImport(false));
+    LinearLayout.LayoutParams svp = new LinearLayout.LayoutParams(0, dp(44), 1f);
+    svp.rightMargin = dp(8);
+    row.addView(save, svp);
+    TextView ride = pill(join == null ? "Ride now" : "Join route", true);
+    ride.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+    ride.setOnClickListener(v -> saveImport(true));
+    row.addView(ride, new LinearLayout.LayoutParams(0, dp(44), 1f));
+    LinearLayout.LayoutParams rlp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    rlp.topMargin = dp(10);
+    col.addView(row, rlp);
+    return col;
+  }
+
+  @NonNull
+  private View importRow(int dotColor, int dotSize, @NonNull String label, boolean dim)
+  {
+    MotoColors c = mHost.colors();
+    LinearLayout row = new LinearLayout(mActivity);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setMinimumHeight(dp(34));
+    View dot = new View(mActivity);
+    dot.setBackground(MotoColors.rounded(dotColor, dotSize / 2));
+    FrameLayout slot = new FrameLayout(mActivity);
+    slot.addView(dot, new FrameLayout.LayoutParams(dotSize, dotSize, Gravity.CENTER));
+    row.addView(slot, new LinearLayout.LayoutParams(dp(16), dp(16)));
+    TextView t = text(dim ? SMALL_SP : BODY_SP - 1, false, dim ? c.textDim : c.text);
+    t.setText(label);
+    t.setSingleLine(true);
+    t.setEllipsize(TextUtils.TruncateAt.END);
+    LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    tlp.leftMargin = dp(10);
+    row.addView(t, tlp);
+    return row;
+  }
+
+  @NonNull
+  private View importNote(@NonNull String label, int color)
+  {
+    TextView t = text(SMALL_SP, false, color);
+    t.setText(label);
+    t.setPadding(0, dp(6), 0, 0);
+    return t;
+  }
+
+  private void renameImport()
+  {
+    MotoTripPlans.Plan p = mImport;
+    if (p == null)
+      return;
+    EditText input = new EditText(mActivity);
+    input.setSingleLine(true);
+    input.setHint("Trip name");
+    input.setText(p.name);
+    input.setSelectAllOnFocus(true);
+    FrameLayout box = new FrameLayout(mActivity);
+    box.setPadding(dp(24), dp(8), dp(24), 0);
+    box.addView(input);
+    new android.app.AlertDialog.Builder(mActivity)
+        .setTitle("Trip name")
+        .setView(box)
+        .setPositiveButton("OK", (d, w) -> {
+          String name = input.getText().toString().trim();
+          MotoTripPlans.Plan cur = mImport;
+          if (name.isEmpty() || cur == null)
+            return;
+          mImport = new MotoTripPlans.Plan(MotoTripPlans.uniqueName(mActivity, name), cur.start, cur.waypoints,
+                                           cur.route, true);
+          render();
+        })
+        .setNegativeButton("Cancel", null)
+        .show();
   }
 
   @NonNull
@@ -1220,12 +1548,30 @@ final class MotoPanels implements SearchListener
     int stops = plan.stopCount();
     TextView s = text(SMALL_SP, false, c.textDim);
     s.setText((stops == 0 ? "" : stops + (stops == 1 ? " stop · " : " stops · ")) + "to " + plan.destination().title);
+
     s.setSingleLine(true);
     s.setEllipsize(TextUtils.TruncateAt.END);
     LinearLayout.LayoutParams slp =
         new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     slp.topMargin = dp(2);
-    texts.addView(s, slp);
+    if (plan.fresh)
+    {
+      LinearLayout line = new LinearLayout(mActivity);
+      line.setOrientation(LinearLayout.HORIZONTAL);
+      line.setGravity(Gravity.CENTER_VERTICAL);
+      TextView badge = text(SMALL_SP - 3, true, c.onAccent);
+      badge.setText("New");
+      badge.setPadding(dp(6), 0, dp(6), 0);
+      badge.setBackground(MotoColors.rounded(c.accent, dp(6)));
+      LinearLayout.LayoutParams blp =
+          new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      blp.rightMargin = dp(6);
+      line.addView(badge, blp);
+      line.addView(s, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+      texts.addView(line, slp);
+    }
+    else
+      texts.addView(s, slp);
     row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     if (plan.route != null)
     {
@@ -1255,6 +1601,7 @@ final class MotoPanels implements SearchListener
       gl.setText("Start");
       go.addView(gl);
       go.setOnClickListener(v -> {
+        MotoTripPlans.markSeen(mActivity, plan.name);
         closeExplicit();
         startNavigation();
       });
@@ -1343,6 +1690,7 @@ final class MotoPanels implements SearchListener
 
   private void openTripEdit(@NonNull MotoTripPlans.Plan plan)
   {
+    MotoTripPlans.markSeen(mActivity, plan.name);
     openEditor(EDIT_TRIP, plan.name, plan.start, plan.waypoints);
   }
 
@@ -1604,16 +1952,31 @@ final class MotoPanels implements SearchListener
       points.addView(draftRow("S", 0xFF1F6FE0, mDraftStart == null ? "My location" : mDraftStart.title, null, null,
                               () -> openTripPick(PICK_START)),
                      draftParams());
+      // Via points show as one removable row; rows then no longer match draft indexes, so dragging is off.
+      int vias = 0;
+      for (MotoTripPlans.Waypoint w : mDraft)
+        if (w.via)
+          vias++;
+      int stop = 0;
       for (int i = 0; i < mDraft.size(); i++)
       {
         final int idx = i;
         boolean end = i == mDraft.size() - 1;
-        View.OnTouchListener drag = last > 1 ? dragHandle(points, i + 1, last, (from, to) -> {
+        if (end && vias > 0)
+          points.addView(draftRow("·", VIA_COLOR, vias + (vias == 1 ? " via point" : " via points"), null, () -> {
+            mDraft.removeIf(w -> w.via && w != mDraft.get(mDraft.size() - 1));
+            pushDraft();
+          }, null), draftParams());
+        if (mDraft.get(i).via && !end)
+          continue;
+        if (!end)
+          stop++;
+        View.OnTouchListener drag = last > 1 && vias == 0 ? dragHandle(points, i + 1, last, (from, to) -> {
           MotoTripPlans.Waypoint w = mDraft.remove(from - 1);
           mDraft.add(to - 1, w);
           pushDraft();
         }) : null;
-        points.addView(draftRow(end ? "⚑" : String.valueOf(i + 1), c.accent, mDraft.get(i).title, drag, () -> {
+        points.addView(draftRow(end ? "⚑" : String.valueOf(stop), c.accent, mDraft.get(i).title, drag, () -> {
           mDraft.remove(idx);
           if (mDraft.isEmpty())
             mTripPick = PICK_END;
@@ -1802,12 +2165,14 @@ final class MotoPanels implements SearchListener
     back.setOnClickListener(v -> {
       if (editing)
         cancelTripEdit();
+      else if (mSavedTrips && mImport != null)
+        cancelImport();
       else
         backFromSaved();
     });
     mHeader.addView(back);
     TextView t = text(20, true, c.text);
-    t.setText(!mSavedTrips ? "Bookmarks" : mTripEdit == EDIT_TRIP ? "Edit trip"
+    t.setText(!mSavedTrips ? "Bookmarks" : mImport != null && !editing ? "Import trip" : mTripEdit == EDIT_TRIP ? "Edit trip"
               : mTripEdit == EDIT_NEW                            ? "New trip"
                                                                  : "Trip planner");
     t.setPadding(dp(16), 0, 0, 0);
@@ -2406,9 +2771,24 @@ final class MotoPanels implements SearchListener
       // Rows must sit at their route position: dragging maps a card child index straight to a route point index.
       RouteMarkData[] ordered = points.clone();
       java.util.Arrays.sort(ordered, java.util.Comparator.comparingInt(m -> routeIndex(m, count)));
+      // Via points of an imported trip show as one row; rows then no longer match route indexes, so no dragging.
+      List<Integer> vias = new java.util.ArrayList<>();
+      for (RouteMarkData m : ordered)
+        if (m.mPointType == RouteMarkType.Intermediate && MotoGpxImport.VIA_TITLE.equals(m.mTitle))
+          vias.add(m.mIntermediateIndex);
       for (RouteMarkData m : ordered)
       {
         int index = routeIndex(m, count);
+        if (m.mPointType == RouteMarkType.Finish && !vias.isEmpty())
+          card.addView(stopRow("Via", vias.size() + (vias.size() == 1 ? " via point" : " via points"), () -> {
+            // Highest first, as removing a point renumbers the ones after it.
+            for (int k = vias.size() - 1; k >= 0; k--)
+              Framework.nativeRemoveRoutePoint(RouteMarkType.Intermediate, vias.get(k));
+            RoutingController.get().checkAndBuildRoute();
+            render();
+          }, null), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ROW_DP)));
+        if (m.mPointType == RouteMarkType.Intermediate && vias.contains(m.mIntermediateIndex))
+          continue;
         String label = m.mPointType == RouteMarkType.Start    ? "From"
                      : m.mPointType == RouteMarkType.Finish ? "To"
                                                             : "Stop";
@@ -2424,7 +2804,7 @@ final class MotoPanels implements SearchListener
           };
         }
         // Only stops and the destination can be reordered; the ride always begins at the start point.
-        boolean movable = m.mPointType != RouteMarkType.Start && count > 2;
+        boolean movable = m.mPointType != RouteMarkType.Start && count > 2 && vias.isEmpty();
         Runnable change = m.mPointType == RouteMarkType.Start ? this::pickStart : null;
         card.addView(stopRow(label, name, movable ? dragHandle(card, index, count - 1) : null, remove, change),
                      new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ROW_DP)));

@@ -170,6 +170,7 @@ public class GpxTest
     // Start, two named stops, destination; ~33 km gives vias at 15 and 30 km, both more than 3 km from stops.
     List<Gpx.Point> p = trip.points;
     assertEquals(6, p.size());
+    assertEquals(300, trip.routePoints);
     assertEquals("Stop 100", p.get(1).name);
     assertTrue(p.get(2).via);
     assertEquals("Stop 200", p.get(3).name);
