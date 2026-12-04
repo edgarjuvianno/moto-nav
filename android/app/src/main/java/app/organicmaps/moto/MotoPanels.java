@@ -638,7 +638,10 @@ final class MotoPanels implements SearchListener
     if (mQuery.getParent() instanceof ViewGroup parent)
       parent.removeView(mQuery);
     // One way out, as everywhere: ← (or system Back). The keyboard's delete clears the text.
-    head.addView(backButton(this::closeExplicit, c.surfaceHigh, c.text), new LinearLayout.LayoutParams(dp(40), dp(40)));
+    // Same height as the search field beside it.
+    ImageView back = backButton(this::closeExplicit, c.surfaceHigh, c.text);
+    back.setBackground(MotoColors.rounded(c.surfaceHigh, dp(22)));
+    head.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
     LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(0, dp(44), 1f);
     qlp.leftMargin = dp(8);
     head.addView(mQuery, qlp);
