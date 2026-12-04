@@ -318,12 +318,23 @@ public final class MotoAppsActivity extends AppCompatActivity
   @NonNull
   private View feature(@NonNull String name, @NonNull String sub, @Nullable String action, @Nullable Runnable run)
   {
+    return feature(name, sub, action, run, false);
+  }
+
+  /// A primary action is solid red with a plus: the one thing to do when the widget is empty.
+  @NonNull
+  private View feature(@NonNull String name, @NonNull String sub, @Nullable String action, @Nullable Runnable run,
+                       boolean primary)
+  {
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
-    TextView n = text(name, 24, mColors.text, true);
-    n.setMaxLines(2);
-    n.setEllipsize(TextUtils.TruncateAt.END);
-    box.addView(n);
+    if (!name.isEmpty())
+    {
+      TextView n = text(name, 24, mColors.text, true);
+      n.setMaxLines(2);
+      n.setEllipsize(TextUtils.TruncateAt.END);
+      box.addView(n);
+    }
     if (!sub.isEmpty())
     {
       TextView s = text(sub, 14, mColors.textDim, false);
@@ -336,16 +347,19 @@ public final class MotoAppsActivity extends AppCompatActivity
     {
       LinearLayout b = new LinearLayout(this);
       b.setGravity(Gravity.CENTER);
-      // Tonal, not solid red: the menu's own entries should stay the focus.
-      b.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(12)));
+      // Tonal unless primary: the menu's own entries should stay the focus.
+      b.setBackground(MotoColors.rounded(primary ? mColors.accent : mColors.surfaceHigh, dp(12)));
       b.setOnClickListener(v -> run.run());
-      ImageView ic = new ImageView(this);
-      ic.setImageResource(R.drawable.ic_moto_navigate);
-      ic.setColorFilter(mColors.accent);
-      LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(17), dp(17));
-      ilp.rightMargin = dp(7);
-      b.addView(ic, ilp);
-      b.addView(text(action, 15, mColors.text, true));
+      if (!primary)
+      {
+        ImageView ic = new ImageView(this);
+        ic.setImageResource(R.drawable.ic_moto_navigate);
+        ic.setColorFilter(mColors.accent);
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(17), dp(17));
+        ilp.rightMargin = dp(7);
+        b.addView(ic, ilp);
+      }
+      b.addView(text(primary ? "+  " + action : action, 15, primary ? 0xFFFFFFFF : mColors.text, true));
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(36));
       lp.topMargin = dp(8);
       box.addView(b, lp);
@@ -367,24 +381,30 @@ public final class MotoAppsActivity extends AppCompatActivity
   {
     LinearLayout w = widget(R.drawable.ic_moto_route, "Trip planner", () -> backToMap(MotoBar.MENU_TRIPS, null));
     List<MotoTripPlans.Plan> plans = MotoTripPlans.load(this);
-    w.addView(text(plans.isEmpty() ? "No saved trips" : count(plans.size(), "saved trip"), 14, mColors.textDim, false));
-    w.addView(spacer());
     if (plans.isEmpty())
-      w.addView(feature("Plan a ride", "Search a destination, then tap Save trip", null, null));
+    {
+      TextView hint = text("No saved trips yet. Plan one, or import a GPX.", 14, mColors.textDim, false);
+      hint.setMaxLines(2);
+      w.addView(hint);
+      w.addView(spacer());
+      w.addView(feature("", "", "Plan a ride", () -> backToMap(MotoBar.MENU_TRIPS, MotoBar.MENU_NEW_TRIP), true));
+    }
     else
     {
+      w.addView(text(count(plans.size(), "saved trip"), 14, mColors.textDim, false));
+      w.addView(spacer());
       // Saving puts a trip first, so the first one is the trip worked on last.
       MotoTripPlans.Plan next = plans.get(0);
       StringBuilder sub = new StringBuilder();
       if (next.route != null)
         sub.append(km(next.route.meters)).append(" · ");
-      if (next.stopCount() > 0)
-        sub.append(count(next.stopCount(), "stop")).append(" · ");
-      sub.append("to ").append(next.destination().title);
-      w.addView(feature(next.name, sub.toString(), "Start trip", () -> backToMap(MotoBar.MENU_START_TRIP, next.name)));
+      sub.append(count(next.stopCount(), "stop"));
+      w.addView(feature(next.name, sub.toString(), "Ride", () -> backToMap(MotoBar.MENU_START_TRIP, next.name)));
     }
     return w;
   }
+
+  private static final float kHereMeters = 200;
 
   @NonNull
   private View bookmarksWidget()
@@ -400,18 +420,35 @@ public final class MotoAppsActivity extends AppCompatActivity
     }
     Location loc = MwmApplication.from(this).getLocationHelper().getSavedLocation();
     MotoPlaces.Place nearest = places.get(0);
+    MotoPlaces.Place here = null;
     float best = Float.MAX_VALUE;
     if (loc != null)
     {
+      // A place the rider is already at is no use to navigate to: show the nearest one beyond it.
       float[] out = new float[1];
+      float closest = Float.MAX_VALUE;
       for (MotoPlaces.Place p : places)
       {
         Location.distanceBetween(loc.getLatitude(), loc.getLongitude(), p.lat, p.lon, out);
-        if (out[0] < best)
+        if (out[0] < kHereMeters)
+        {
+          if (out[0] < closest)
+          {
+            closest = out[0];
+            here = p;
+          }
+        }
+        else if (out[0] < best)
         {
           best = out[0];
           nearest = p;
         }
+      }
+      if (best == Float.MAX_VALUE && here != null)
+      {
+        String where = MotoPlaces.where(here);
+        w.addView(feature("You're at " + here.nickname, where, null, null));
+        return w;
       }
     }
     MotoPlaces.Place target = nearest;
