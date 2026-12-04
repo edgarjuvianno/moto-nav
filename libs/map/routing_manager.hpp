@@ -199,6 +199,11 @@ public:
   /// Draws a line kept from an earlier build, e.g. of a saved ride, in the route style without routing.
   /// Like a built route it is removed by RemoveRoute(), so the next build or closing the route clears it.
   void ShowSavedRoute(std::vector<m2::PointD> && points);
+  /// Dashed straight lines through the points over the current route, e.g. the detour to a stop being considered,
+  /// with the map framed on them and the extra fit points. Following the position resumes by itself while routing.
+  /// Cleared by HideDetour() and by the next route build.
+  void ShowDetour(std::vector<m2::PointD> const & points, std::vector<m2::PointD> const & fit);
+  void HideDetour() { HidePreviewSegments(); }
   // @return generated turns on the route.
   std::vector<routing::turns::TurnItem> GetTurnsOnRouteForTests() const
   {

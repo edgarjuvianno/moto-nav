@@ -467,6 +467,29 @@ void RoutingManager::ShowSavedRoute(std::vector<m2::PointD> && points)
                          true /* isAnim */, true /* useVisibleViewport */);
 }
 
+void RoutingManager::ShowDetour(std::vector<m2::PointD> const & points, std::vector<m2::PointD> const & fit)
+{
+  HidePreviewSegments();
+  df::DrapeEngineLockGuard lock(m_drapeEngine);
+  if (!lock)
+    return;
+  m2::RectD rect;
+  for (size_t i = 0; i < points.size(); ++i)
+  {
+    rect.Add(points[i]);
+    if (i + 1 < points.size())
+      lock.Get()->AddRoutePreviewSegment(points[i], points[i + 1]);
+  }
+  for (auto const & p : fit)
+    rect.Add(p);
+  if (!rect.IsValid())
+    return;
+  lock.Get()->StopLocationFollow();
+  rect.Scale(kRouteScaleMultiplier);
+  lock.Get()->SetModelViewRect(rect, false /* applyRotation */, -1 /* zoom */, true /* isAnim */,
+                               true /* useVisibleViewport */);
+}
+
 void RoutingManager::OnRebuildRouteReady(RoutesResult const & result, RouterResultCode code)
 {
   HidePreviewSegments();
