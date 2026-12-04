@@ -162,8 +162,8 @@ Open Trips by tapping the speed card, or from the menu. Each trip shows its time
 Plan a ride with several stops, save it, and start it whenever you like. Open the menu → **Trip planner**.
 
 - **New trip:** tap **+ New trip**, pick the destination, then add stops by search, by tapping the map or from your saved places. Drag **≡** to reorder stops. Tap **Save trip**.
-- **Start a trip:** tap a trip, then **Start**. The route is ready at once, from the line saved with the trip.
-- **Edit or delete:** tap a trip, then **Edit**, or the bin button.
+- **Ride a trip:** tap the red button on a trip. Tap the trip itself to see its route first, then **Ride**.
+- **Edit or delete:** tap a trip, then the pencil or the bin button.
 
 ### Importing a GPX file
 
