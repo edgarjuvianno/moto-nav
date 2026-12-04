@@ -2632,6 +2632,7 @@ final class MotoPanels implements SearchListener
       {
         TextView tag = text(SMALL_SP - 2, true, c.accent);
         tag.setText("Nearest");
+        tag.setSingleLine(true);
         right.addView(tag);
       }
       if (!dist.isEmpty())

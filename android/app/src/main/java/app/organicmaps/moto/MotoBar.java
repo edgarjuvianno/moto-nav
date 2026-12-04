@@ -1912,6 +1912,26 @@ public final class MotoBar extends LinearLayout
 
   /// While navigating the music card is exactly as tall as its content and the navigation card takes the rest;
   /// layout weights alone would squeeze the controls. At home both share the column by weight.
+  // The home music card is about twice the height it has during navigation: bigger text and controls fill it.
+  private void sizeMusic(boolean big)
+  {
+    mTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, big ? 24 : 19);
+    mArtist.setTextSize(TypedValue.COMPLEX_UNIT_SP, big ? 15 : 13);
+    sizeButton(mPrev, big ? 50 : 40, 0);
+    sizeButton(mPlay, big ? 62 : 50, big ? 32 : 28);
+    sizeButton(mNext, big ? 50 : 40, big ? 32 : 28);
+  }
+
+  private void sizeButton(@NonNull ImageView b, int size, int left)
+  {
+    int pad = Math.round(dp(size) * 0.22f);
+    b.setPadding(pad, pad, pad, pad);
+    LayoutParams lp = (LayoutParams) b.getLayoutParams();
+    lp.width = lp.height = dp(size);
+    lp.leftMargin = dp(left);
+    b.setLayoutParams(lp);
+  }
+
   private void sizeMediaCard()
   {
     boolean navigating = RoutingController.get().isNavigating();
@@ -1954,6 +1974,7 @@ public final class MotoBar extends LinearLayout
     LayoutParams infoLp = (LayoutParams) mInfoCard.getLayoutParams();
     infoLp.weight = navigating ? 1.3f : kHomeInfoWeight;
     mInfoCard.setLayoutParams(infoLp);
+    sizeMusic(!navigating);
     sizeMediaCard();
     mInfoCard.setBackground(MotoColors.rounded(infoBackground(), dp(24)));
     boolean dark = Color.luminance(infoBackground()) < 0.5f;
