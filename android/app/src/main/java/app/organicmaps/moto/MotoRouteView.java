@@ -22,6 +22,8 @@ final class MotoRouteView extends View
   private final Path mDrawn = new Path();
   private final int mColor;
   private int mHighlight = -1;
+  @androidx.annotation.Nullable
+  private android.graphics.drawable.Drawable mPlaceholder;
 
   MotoRouteView(@NonNull Context context, @NonNull double[] path, int color, boolean ends)
   {
@@ -36,6 +38,19 @@ final class MotoRouteView extends View
     mLine.setColor(color);
     mEdge.setStyle(Paint.Style.STROKE);
     mEdge.setStrokeWidth(dp(2));
+  }
+
+  /// A faint route icon drawn instead of an empty box when the trip has no recorded line.
+  void setPlaceholder(int color)
+  {
+    android.graphics.drawable.Drawable d = getContext().getDrawable(app.organicmaps.R.drawable.ic_moto_route);
+    if (d != null)
+    {
+      d = d.mutate();
+      d.setTint(color);
+    }
+    mPlaceholder = d;
+    invalidate();
   }
 
   boolean hasPath()
@@ -63,7 +78,17 @@ final class MotoRouteView extends View
   protected void onDraw(@NonNull Canvas canvas)
   {
     if (!hasPath())
+    {
+      if (mPlaceholder != null)
+      {
+        int size = Math.round(Math.min(getWidth(), getHeight()) * 0.5f);
+        int l = (getWidth() - size) / 2;
+        int t = (getHeight() - size) / 2;
+        mPlaceholder.setBounds(l, t, l + size, t + size);
+        mPlaceholder.draw(canvas);
+      }
       return;
+    }
     double minX = Double.MAX_VALUE, maxX = -Double.MAX_VALUE, minY = Double.MAX_VALUE, maxY = -Double.MAX_VALUE;
     for (int i = 0; i + 1 < mPath.length; i += 2)
     {

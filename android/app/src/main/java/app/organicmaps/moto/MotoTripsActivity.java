@@ -273,6 +273,7 @@ public final class MotoTripsActivity extends AppCompatActivity
     LinearLayout.LayoutParams thumbLp = new LinearLayout.LayoutParams(dp(56), dp(56));
     thumbLp.rightMargin = dp(12);
     MotoRouteView thumb = new MotoRouteView(this, t.path, mColors.accent, false);
+    thumb.setPlaceholder((mColors.textDim & 0x00FFFFFF) | 0x80000000);
     thumb.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(10)));
     row.addView(thumb, thumbLp);
     LinearLayout head = new LinearLayout(this);
