@@ -482,8 +482,7 @@ public final class MotoBar extends LinearLayout
                                      Gravity.TOP | Gravity.END));
     android.widget.FrameLayout.LayoutParams recentreLp = new android.widget.FrameLayout.LayoutParams(
         ViewGroup.LayoutParams.WRAP_CONTENT, bar.dp(44), Gravity.BOTTOM | Gravity.END);
-    // Clear of the compass, which sits in the map's bottom right corner while the map is rotated.
-    recentreLp.rightMargin = bar.dp(76);
+    recentreLp.rightMargin = edge;
     recentreLp.bottomMargin = edge;
     mapCard.addView(bar.mRecentre, recentreLp);
     android.widget.FrameLayout.LayoutParams floatLp = new android.widget.FrameLayout.LayoutParams(
