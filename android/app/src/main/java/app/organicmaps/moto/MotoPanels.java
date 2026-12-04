@@ -77,6 +77,9 @@ final class MotoPanels implements SearchListener
                                                 {"Parking", "Parking "}, {"ATM", "ATM "},
                                                 {"Mosque", "Mosque "},   {"Hospital", "Hospital "},
                                                 {"Pharmacy", "Pharmacy "}};
+  // Adding a stop on the way: just the usual reasons to pull over.
+  private static final String[][] STOP_CATEGORIES = {{"Fuel", "Gas station "}, {"Food", "Restaurant "},
+                                                     {"Café", "Cafe "}};
   private static final int MAX_RESULTS = 40;
   private static final int TITLE_SP = 20;
   private static final int BODY_SP = 16;
@@ -445,12 +448,13 @@ final class MotoPanels implements SearchListener
   }
 
   @NonNull
-  private LinearLayout header(@NonNull String title, @Nullable String sub, @NonNull Runnable onClose)
+  private LinearLayout header(@NonNull String title, @Nullable String sub, @NonNull Runnable onBack)
   {
     MotoColors c = mHost.colors();
     LinearLayout head = new LinearLayout(mActivity);
     head.setOrientation(LinearLayout.HORIZONTAL);
     head.setGravity(Gravity.CENTER_VERTICAL);
+    head.addView(backButton(onBack, c.surfaceHigh, c.text), new LinearLayout.LayoutParams(dp(40), dp(40)));
     LinearLayout texts = new LinearLayout(mActivity);
     texts.setOrientation(LinearLayout.VERTICAL);
     TextView t = text(TITLE_SP, true, c.text);
@@ -469,10 +473,9 @@ final class MotoPanels implements SearchListener
       lp.topMargin = dp(3);
       texts.addView(s, lp);
     }
-    head.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    LinearLayout.LayoutParams xlp = new LinearLayout.LayoutParams(dp(40), dp(40));
-    xlp.leftMargin = dp(8);
-    head.addView(closeButton(onClose), xlp);
+    LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    tlp.leftMargin = dp(12);
+    head.addView(texts, tlp);
     return head;
   }
 
@@ -613,17 +616,6 @@ final class MotoPanels implements SearchListener
   }
 
   @NonNull
-  private TextView closeButton(@NonNull Runnable onClose)
-  {
-    TextView x = text(17, false, mHost.colors().text);
-    x.setText("✕");
-    x.setGravity(Gravity.CENTER);
-    x.setBackground(MotoColors.rounded(mHost.colors().surfaceHigh, dp(20)));
-    x.setOnClickListener(v -> onClose.run());
-    return x;
-  }
-
-  @NonNull
   private View buildSearch()
   {
     MotoColors c = mHost.colors();
@@ -640,17 +632,18 @@ final class MotoPanels implements SearchListener
     mQuery.setBackground(MotoColors.rounded(c.surfaceHigh, dp(22)));
     if (mQuery.getParent() instanceof ViewGroup parent)
       parent.removeView(mQuery);
-    head.addView(mQuery, new LinearLayout.LayoutParams(0, dp(44), 1f));
-    LinearLayout.LayoutParams xlp = new LinearLayout.LayoutParams(dp(40), dp(40));
-    xlp.leftMargin = dp(8);
-    head.addView(closeButton(this::closeExplicit), xlp);
+    // One way out, as everywhere: ← (or system Back). The keyboard's delete clears the text.
+    head.addView(backButton(this::closeExplicit, c.surfaceHigh, c.text), new LinearLayout.LayoutParams(dp(40), dp(40)));
+    LinearLayout.LayoutParams qlp = new LinearLayout.LayoutParams(0, dp(44), 1f);
+    qlp.leftMargin = dp(8);
+    head.addView(mQuery, qlp);
     col.addView(head);
 
     HorizontalScrollView chipScroll = new HorizontalScrollView(mActivity);
     chipScroll.setHorizontalScrollBarEnabled(false);
     LinearLayout chips = new LinearLayout(mActivity);
     chips.setOrientation(LinearLayout.HORIZONTAL);
-    for (String[] cat : CATEGORIES)
+    for (String[] cat : mPickStop ? STOP_CATEGORIES : CATEGORIES)
     {
       TextView chip = text(SMALL_SP + 1, false, c.text);
       chip.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
@@ -1453,11 +1446,11 @@ final class MotoPanels implements SearchListener
     // A new trip has nothing to fall back to until it has a destination.
     if (!mDraft.isEmpty())
     {
-      TextView x = text(BODY_SP, false, c.textDim);
-      x.setText("✕");
-      x.setGravity(Gravity.CENTER);
-      x.setOnClickListener(v -> closeTripPick());
-      box.addView(x, new LinearLayout.LayoutParams(dp(40), dp(40)));
+      TextView back = text(BODY_SP + 2, false, c.text);
+      back.setText("←");
+      back.setGravity(Gravity.CENTER);
+      back.setOnClickListener(v -> closeTripPick());
+      box.addView(back, 0, new LinearLayout.LayoutParams(dp(40), dp(40)));
     }
     return box;
   }
@@ -2675,6 +2668,8 @@ final class MotoPanels implements SearchListener
   private static int[] categoryStyle(@NonNull String type)
   {
     String t = type.toLowerCase(Locale.ROOT);
+    if (t.contains("café") || t.contains("cafe") || t.contains("coffee"))
+      return new int[] {app.organicmaps.R.drawable.ic_category_eat, 0xFF8D6E63};
     if (t.contains("fuel") || t.contains("petrol") || t.contains("gas"))
       return new int[] {app.organicmaps.R.drawable.ic_category_fuel, 0xFFF57C00};
     if (t.contains("restaurant") || t.contains("food") || t.contains("cafe") || t.contains("bakery")
