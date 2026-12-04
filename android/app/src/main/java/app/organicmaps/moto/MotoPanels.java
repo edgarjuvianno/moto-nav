@@ -1068,13 +1068,22 @@ final class MotoPanels implements SearchListener
     TextView add = button("Add as next stop", true);
     add.setOnClickListener(v -> {
       MapObject obj = MapObject.createMapObject(MapObject.SEARCH, name, type, r.lat, r.lon);
-      RoutingController.get().addStop(obj);
+      addStopAndRide(obj, RoutingController.get().isNavigating());
       closeExplicit();
-      mResumeNav = true;
       sync();
     });
     col.addView(add, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(BUTTON_DP)));
     return col;
+  }
+
+  // A stop added mid-ride rebuilds the route; guidance goes on by itself once it is built.
+  private void addStopAndRide(@NonNull MapObject stop, boolean navigating)
+  {
+    RoutingController rc = RoutingController.get();
+    rc.addStop(stop);
+    mResumeNav = navigating;
+    if (navigating)
+      rc.requestMotoAutoStart();
   }
 
   /// Where a next stop goes: You → new stop → the stop after it, if any → destination.
@@ -1163,10 +1172,8 @@ final class MotoPanels implements SearchListener
     }
     if (mPickStop)
     {
-      boolean navigating = RoutingController.get().isNavigating();
-      RoutingController.get().addStop(obj);
+      addStopAndRide(obj, RoutingController.get().isNavigating());
       closeExplicit();
-      mResumeNav = navigating;
       sync();
       return;
     }
@@ -2877,8 +2884,7 @@ final class MotoPanels implements SearchListener
       stopSearch();
       if (planning)
       {
-        mResumeNav = navigating;
-        rc.addStop(p);
+        addStopAndRide(p, navigating);
         closePlace();
       }
       else

@@ -1084,8 +1084,11 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     sw.setOnCheckedChangeListener((b, on) -> sink.set(on));
     sw.setScaleX(1.25f);
     sw.setScaleY(1.25f);
-    LinearLayout.LayoutParams swlp = new LinearLayout.LayoutParams(dp(52), dp(30));
-    swlp.leftMargin = dp(8);
+    // Room on both sides for the 1.25x scale, which draws past the view's own bounds.
+    LinearLayout.LayoutParams swlp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    swlp.leftMargin = dp(14);
+    swlp.rightMargin = dp(8);
     row.addView(sw, swlp);
     row.setOnClickListener(v -> sw.toggle());
     box.addView(row);
