@@ -15,6 +15,7 @@ import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.location.GnssStatus;
@@ -232,6 +233,17 @@ public final class MotoBar extends LinearLayout
   private final TextView mTurnDist;
   private final TextView mNextStreet;
   private final TextView mEta;
+  private final TextView mArrive;
+  private final android.widget.FrameLayout mTurnTile;
+  // While a panel covers the left column during navigation, the next turn floats on the map.
+  private final LinearLayout mFloatNav;
+  private final ImageView mFloatTurn;
+  private final TextView mFloatDist;
+  private final TextView mFloatStreet;
+  private final ImageView mStatusMic;
+  private final TextView mRecentre;
+  private android.widget.FrameLayout mEndBox;
+  private int mPositionMode = -1;
   private final ImageView mPrev;
   private final MotoPager mPager;
   private final LinearLayout mDots;
@@ -450,25 +462,41 @@ public final class MotoBar extends LinearLayout
     android.widget.FrameLayout.LayoutParams popupLp = new android.widget.FrameLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
     mapCard.addView(bar.mPanels.mPopup, popupLp);
-    android.widget.FrameLayout.LayoutParams endLp = new android.widget.FrameLayout.LayoutParams(
-        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.START);
-    endLp.leftMargin = bar.dp(14);
-    endLp.bottomMargin = bar.dp(4);
-    bar.mEndNav.setPadding(bar.dp(16), 0, bar.dp(16), 0);
-    bar.mEndNav.setElevation(bar.dp(12));
-    LinearLayout pills = new LinearLayout(activity);
-    pills.setOrientation(HORIZONTAL);
-    pills.addView(bar.mEndNav, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, bar.dp(38)));
-    bar.mSaveDest.setPadding(bar.dp(16), 0, bar.dp(16), 0);
-    bar.mSaveDest.setElevation(bar.dp(12));
-    LayoutParams saveLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, bar.dp(38));
-    saveLp.leftMargin = bar.dp(8);
-    pills.addView(bar.mSaveDest, saveLp);
-    pills.setClipToPadding(false);
-    pills.setClipChildren(false);
-    pills.setPadding(0, 0, 0, bar.dp(12));
-    mapCard.addView(pills, endLp);
-    bar.mPills = pills;
+    // Navigation: ＋ Stop top left, End top right, Re-centre bottom right; the next turn floats top left while
+    // a panel covers the left column.
+    int edge = bar.dp(12);
+    bar.mSaveDest.setPadding(bar.dp(18), 0, bar.dp(18), 0);
+    bar.mSaveDest.setElevation(bar.dp(8));
+    android.widget.FrameLayout.LayoutParams stopLp = new android.widget.FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT, bar.dp(46), Gravity.TOP | Gravity.START);
+    stopLp.topMargin = edge;
+    mapCard.addView(bar.mSaveDest, stopLp);
+    bar.mPills = bar.mSaveDest;
+    bar.mEndNav.setElevation(bar.dp(8));
+    bar.mEndBox = new android.widget.FrameLayout(activity);
+    bar.mEndBox.setClipToPadding(false);
+    bar.mEndBox.setPadding(0, edge, edge, 0);
+    bar.mEndBox.addView(bar.mEndNav, new android.widget.FrameLayout.LayoutParams(bar.dp(46), bar.dp(46)));
+    mapCard.addView(bar.mEndBox, new android.widget.FrameLayout.LayoutParams(
+                                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                                     Gravity.TOP | Gravity.END));
+    android.widget.FrameLayout.LayoutParams recentreLp = new android.widget.FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT, bar.dp(44), Gravity.BOTTOM | Gravity.END);
+    // Clear of the compass, which sits in the map's bottom right corner while the map is rotated.
+    recentreLp.rightMargin = bar.dp(76);
+    recentreLp.bottomMargin = edge;
+    mapCard.addView(bar.mRecentre, recentreLp);
+    android.widget.FrameLayout.LayoutParams floatLp = new android.widget.FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+    floatLp.topMargin = edge;
+    mapCard.addView(bar.mFloatNav, floatLp);
+    new androidx.lifecycle.ViewModelProvider(activity)
+        .get(app.organicmaps.maplayer.MapButtonsViewModel.class)
+        .getMyPositionMode()
+        .observe(activity, mode -> {
+          bar.mPositionMode = mode == null ? -1 : mode;
+          bar.updateRecentre();
+        });
     mapCard.addView(bar.mListen, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                                                              ViewGroup.LayoutParams.MATCH_PARENT));
     android.widget.FrameLayout.LayoutParams loaderLp =
@@ -843,6 +871,12 @@ public final class MotoBar extends LinearLayout
     mStatus.setOrientation(HORIZONTAL);
     mStatus.setGravity(Gravity.CENTER_VERTICAL);
     mStatus.setPadding(dp(4), 0, dp(4), 0);
+    mStatusMic = roundButton(R.drawable.ic_moto_mic, 34);
+    mStatusMic.setOnClickListener(v -> runUnlocked(this::startVoice));
+    mStatusMic.setVisibility(GONE);
+    LayoutParams statusMicLp = new LayoutParams(dp(34), dp(34));
+    statusMicLp.rightMargin = dp(10);
+    mStatus.addView(mStatusMic, statusMicLp);
     mClock = text(27, true);
     mClock.setSingleLine(true);
     mStatus.addView(mClock, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -916,55 +950,106 @@ public final class MotoBar extends LinearLayout
 
     mNavBox = new LinearLayout(activity);
     mNavBox.setOrientation(VERTICAL);
+    // Spec: turn tile 58 + distance 30 + next street 16, then speed / time left / arrival.
     LinearLayout turnRow = new LinearLayout(activity);
     turnRow.setOrientation(HORIZONTAL);
     turnRow.setGravity(Gravity.CENTER_VERTICAL);
+    mTurnTile = new android.widget.FrameLayout(activity);
+    mTurnTile.setBackground(MotoColors.rounded(kTurnTile, dp(18)));
     mTurnIcon = new ImageView(activity);
-    turnRow.setGravity(Gravity.CENTER);
-    turnRow.addView(mTurnIcon, new LayoutParams(dp(64), dp(64)));
-    mTurnDist = text(40, true);
-    mTurnDist.setPadding(dp(12), 0, 0, 0);
+    mTurnIcon.setColorFilter(0xFFFFFFFF);
+    mTurnTile.addView(mTurnIcon, new android.widget.FrameLayout.LayoutParams(dp(62), dp(62), Gravity.CENTER));
+    turnRow.addView(mTurnTile, new LayoutParams(dp(80), dp(80)));
+    LinearLayout turnText = new LinearLayout(activity);
+    turnText.setOrientation(VERTICAL);
+    mTurnDist = text(30, true);
     mTurnDist.setSingleLine(true);
-    turnRow.addView(mTurnDist, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    mNavBox.addView(turnRow);
+    turnText.addView(mTurnDist);
     mNextStreet = text(16, true);
     mNextStreet.setSingleLine(true);
     mNextStreet.setEllipsize(TextUtils.TruncateAt.END);
-    mNextStreet.setPadding(0, dp(4), 0, 0);
-    mNextStreet.setVisibility(GONE);
+    mNextStreet.setPadding(0, dp(2), 0, 0);
+    turnText.addView(mNextStreet);
+    LayoutParams turnTextLp = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    turnTextLp.leftMargin = dp(14);
+    turnRow.addView(turnText, turnTextLp);
+    // The turn row sits centred in the space above the divider, so a taller card doesn't leave a gap under it.
+    mNavBox.addView(turnRow, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
     mDivider = new View(activity);
     LayoutParams divLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-    divLp.topMargin = dp(12);
-    divLp.bottomMargin = dp(12);
+    divLp.topMargin = dp(8);
+    divLp.bottomMargin = dp(8);
     mNavBox.addView(mDivider, divLp);
     LinearLayout bottomRow = new LinearLayout(activity);
     bottomRow.setOrientation(HORIZONTAL);
     bottomRow.setGravity(Gravity.CENTER_VERTICAL);
-    LinearLayout speedCol = new LinearLayout(activity);
-    speedCol.setOrientation(VERTICAL);
-    speedCol.setGravity(Gravity.CENTER_HORIZONTAL);
-    mNavSpeed = text(26, true);
-    speedCol.addView(mNavSpeed, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    mNavSpeedUnit = text(13, true);
+    LinearLayout speedCol = navColumn(Gravity.START);
+    mNavSpeed = text(20, true);
+    speedCol.addView(mNavSpeed);
+    mNavSpeedUnit = text(12, false);
     mNavSpeedUnit.setText("km/h");
-    speedCol.addView(mNavSpeedUnit, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    speedCol.addView(mNavSpeedUnit);
     bottomRow.addView(speedCol, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    View vDiv = new View(activity);
-    mVDivider = vDiv;
-    bottomRow.addView(vDiv, new LayoutParams(dp(1), dp(48)));
-    LinearLayout etaCol = new LinearLayout(activity);
-    etaCol.setOrientation(VERTICAL);
-    etaCol.setGravity(Gravity.CENTER_HORIZONTAL);
-    mEtaTime = text(26, true);
+    mVDivider = new View(activity);
+    LinearLayout etaCol = navColumn(Gravity.CENTER_HORIZONTAL);
+    mEtaTime = text(20, true);
     mEtaTime.setSingleLine(true);
-    etaCol.addView(mEtaTime, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    mEta = text(14, false);
+    etaCol.addView(mEtaTime);
+    mEta = text(12, false);
     mEta.setSingleLine(true);
-    etaCol.addView(mEta, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    bottomRow.addView(etaCol, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.4f));
+    etaCol.addView(mEta);
+    bottomRow.addView(etaCol, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    LinearLayout arriveCol = navColumn(Gravity.END);
+    mArrive = text(20, true);
+    mArrive.setSingleLine(true);
+    arriveCol.addView(mArrive);
+    TextView arriveLabel = text(12, false);
+    arriveLabel.setText("arrival");
+    arriveCol.addView(arriveLabel);
+    mNavLabels = new TextView[] {mNavSpeedUnit, mEta, arriveLabel};
+    bottomRow.addView(arriveCol, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+    mFloatNav = new LinearLayout(activity);
+    mFloatNav.setOrientation(HORIZONTAL);
+    mFloatNav.setGravity(Gravity.CENTER_VERTICAL);
+    mFloatNav.setPadding(dp(8), dp(8), dp(14), dp(8));
+    mFloatNav.setElevation(dp(10));
+    mFloatNav.setVisibility(GONE);
+    android.widget.FrameLayout floatTile = new android.widget.FrameLayout(activity);
+    floatTile.setBackground(MotoColors.rounded(kTurnTile, dp(10)));
+    mFloatTurn = new ImageView(activity);
+    mFloatTurn.setColorFilter(0xFFFFFFFF);
+    floatTile.addView(mFloatTurn, new android.widget.FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER));
+    mFloatNav.addView(floatTile, new LayoutParams(dp(42), dp(42)));
+    LinearLayout floatText = new LinearLayout(activity);
+    floatText.setOrientation(VERTICAL);
+    mFloatDist = text(22, true);
+    mFloatDist.setSingleLine(true);
+    floatText.addView(mFloatDist);
+    mFloatStreet = text(13, true);
+    mFloatStreet.setSingleLine(true);
+    mFloatStreet.setEllipsize(TextUtils.TruncateAt.END);
+    mFloatStreet.setMaxWidth(dp(220));
+    floatText.addView(mFloatStreet);
+    LayoutParams floatTextLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    floatTextLp.leftMargin = dp(10);
+    mFloatNav.addView(floatText, floatTextLp);
+
+    mRecentre = new TextView(activity);
+    mRecentre.setText("➤  Re-centre");
+    mRecentre.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+    mRecentre.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+    mRecentre.setTextColor(0xFF1A73E8);
+    mRecentre.setGravity(Gravity.CENTER);
+    mRecentre.setPadding(dp(18), 0, dp(18), 0);
+    mRecentre.setBackground(MotoColors.rounded(0xFFFFFFFF, dp(22)));
+    mRecentre.setElevation(dp(8));
+    mRecentre.setVisibility(GONE);
+    mRecentre.setOnClickListener(v -> app.organicmaps.sdk.location.LocationState.nativeSwitchToNextMode());
     mEndNav = new TextView(activity);
-    mEndNav.setText("End");
-    mEndNav.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+    mEndNav.setText("✕");
+    mEndNav.setContentDescription("End navigation");
+    mEndNav.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
     mEndNav.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
     mEndNav.setGravity(Gravity.CENTER);
     mEndNav.setTextColor(0xFFFFFFFF);
@@ -1043,8 +1128,8 @@ public final class MotoBar extends LinearLayout
     mFuel.setContentDescription("Nearest gas station");
     mFuel.setOnClickListener(v -> searchFuel());
     mSaveDest = new TextView(activity);
-    mSaveDest.setText("+ Add stop");
-    mSaveDest.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+    mSaveDest.setText("＋ Stop");
+    mSaveDest.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
     mSaveDest.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
     mSaveDest.setGravity(Gravity.CENTER);
     mSaveDest.setTextColor(0xFFFFFFFF);
@@ -1052,8 +1137,7 @@ public final class MotoBar extends LinearLayout
     mSaveDest.setOnClickListener(v -> mPanels.openAddStop());
     mNavBox.addView(bottomRow, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     mNavBox.setVisibility(GONE);
-    mNavBox.setGravity(Gravity.CENTER_VERTICAL);
-    mInfoCard.addView(new MotoFit(activity, mNavBox),
+    mInfoCard.addView(mNavBox,
                       new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                                                   ViewGroup.LayoutParams.MATCH_PARENT));
     LinearLayout.LayoutParams infoLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.1f);
@@ -1113,6 +1197,7 @@ public final class MotoBar extends LinearLayout
     controls.addView(mNext, margins(new LayoutParams(dp(40), dp(40)), 28));
     music.addView(controls, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     mPager.addPage(music);
+    mMusicPage = music;
 
 
     android.widget.ScrollView notif = new android.widget.ScrollView(activity);
@@ -1247,7 +1332,7 @@ public final class MotoBar extends LinearLayout
       public void onPanelModeChanged()
       {
         boolean screen = mPanels.isScreen();
-        setVisibility(screen ? GONE : VISIBLE);
+        setVisibility(screen || RoutingController.get().isNavigating() ? GONE : VISIBLE);
         mPanels.mHeader.setVisibility(screen ? VISIBLE : GONE);
         updateFocus();
       }
@@ -1284,6 +1369,25 @@ public final class MotoBar extends LinearLayout
     return dp(8);
   }
 
+  private static final int kTurnTile = 0xFF2FA36B;
+  private TextView[] mNavLabels;
+
+  @NonNull
+  private LinearLayout navColumn(int gravity)
+  {
+    LinearLayout col = new LinearLayout(getContext());
+    col.setOrientation(VERTICAL);
+    col.setGravity(gravity);
+    return col;
+  }
+
+  private int infoBackground()
+  {
+    if (!RoutingController.get().isNavigating())
+      return mColors.card;
+    return Color.luminance(mColors.card) < 0.5f ? 0xFF1F3B2C : 0xFFE6F4EC;
+  }
+
   // Width of the side column (widgets, or a panel in their place), inside the map card's coordinates.
   private int sideWidth()
   {
@@ -1315,7 +1419,8 @@ public final class MotoBar extends LinearLayout
     setMargins(mPanels.mPopup, left, 0);
     setMargins(mActivity.findViewById(R.id.navigation_frame), left, 0);
     setMargins(mGpsPill, left + dp(12), 0);
-    setMargins(mPills, left + dp(14), 0);
+    setMargins(mPills, left + dp(12), 0);
+    setMargins(mFloatNav, left + dp(12), 0);
     // The map download popup is centred in a RelativeLayout, where margins don't move it: shift it instead.
     View downloader = mActivity.findViewById(R.id.onmap_downloader);
     if (downloader != null)
@@ -1362,7 +1467,11 @@ public final class MotoBar extends LinearLayout
     {
       mPills.setAlpha(1f - f);
       mPills.setVisibility(f > 0.02f ? INVISIBLE : VISIBLE);
+      mEndBox.setAlpha(1f - f);
+      mEndBox.setVisibility(f > 0.02f ? INVISIBLE : VISIBLE);
     }
+    mFloatNav.setAlpha(f);
+    mFloatNav.setVisibility(f > 0.02f && RoutingController.get().isNavigating() ? VISIBLE : GONE);
   }
 
   private void applyVisibleRect()
@@ -1522,14 +1631,13 @@ public final class MotoBar extends LinearLayout
     mDate.setTextColor(c.textDim);
     mSpeedUnit.setTextColor(c.textDim);
     mSide.setBackgroundColor(c.screen);
-    mInfoCard.setBackground(MotoColors.rounded(c.card, dp(24)));
+    mInfoCard.setBackground(MotoColors.rounded(infoBackground(), dp(24)));
     mMediaCard.setBackground(MotoColors.rounded(c.card, dp(24)));
-    mTurnIcon.setColorFilter(c.accent);
     mDivider.setBackgroundColor(c.surfaceHigh);
     mVDivider.setBackgroundColor(c.surfaceHigh);
     mNavSpeedUnit.setTextColor(c.textDim);
     mEtaTime.setTextColor(c.text);
-    mEndNav.setBackground(MotoColors.rounded(c.bad, dp(19)));
+    mEndNav.setBackground(MotoColors.oval(c.bad));
     if (mRoot != null)
       mRoot.setBackgroundColor(c.screen);
     mTurnDist.setTextColor(c.text);
@@ -1542,11 +1650,17 @@ public final class MotoBar extends LinearLayout
     mApps.setColorFilter(c.accent);
     mMic.setBackground(MotoColors.oval(c.accent));
     mMic.setColorFilter(c.onAccent);
+    mStatusMic.setBackground(MotoColors.oval(c.accent));
+    mStatusMic.setColorFilter(c.onAccent);
+    mSaveDest.setBackground(MotoColors.rounded(c.card, dp(23)));
+    mSaveDest.setTextColor(c.text);
+    mFloatNav.setBackground(MotoColors.rounded(Color.luminance(c.card) < 0.5f ? 0xF21F3B2C : 0xF2E6F4EC, dp(16)));
+    mFloatDist.setTextColor(Color.luminance(c.card) < 0.5f ? 0xFFFFFFFF : 0xFF000000);
+    mFloatStreet.setTextColor(Color.luminance(c.card) < 0.5f ? 0xFFFFFFFF : 0xFF000000);
     mSearchBox.setBackground(MotoColors.rounded(c.background, dp(27)));
     mFuel.setBackground(MotoColors.oval(c.background));
     styleBanner();
     mFuel.setColorFilter(c.accent);
-    mSaveDest.setBackground(MotoColors.rounded(0xE6202124, dp(19)));
     updatePending();
     updateBattery();
     updateSpeed();
@@ -1684,6 +1798,7 @@ public final class MotoBar extends LinearLayout
     mSaveDest.setVisibility(navigating ? VISIBLE : GONE);
     mNavBox.setVisibility(navigating ? VISIBLE : GONE);
     mEndNav.setVisibility(navigating ? VISIBLE : GONE);
+    applyNavLayout(navigating);
     View zoom = mActivity.findViewById(R.id.zoom_buttons_container);
     if (zoom != null && (navigating || mRiding))
       zoom.setVisibility(GONE);
@@ -1691,14 +1806,19 @@ public final class MotoBar extends LinearLayout
     if (info == null)
       return;
     if (info.carDirection != null)
+    {
       mTurnIcon.setImageResource(info.carDirection.getTurnRes(info.exitNum));
+      mFloatTurn.setImageResource(info.carDirection.getTurnRes(info.exitNum));
+    }
     mTurnDist.setText(info.distToTurn == null ? "" : info.distToTurn.toString(getContext()));
     mNextStreet.setText(info.nextStreet == null ? "" : info.nextStreet);
+    mFloatDist.setText(mTurnDist.getText());
+    mFloatStreet.setText(mNextStreet.getText());
     int min = Math.max(0, Math.round(info.totalTimeInSeconds / 60f));
     mEtaTime.setText(min >= 60 ? (min / 60) + " h " + (min % 60) + " min" : min + " min");
     String arrive = new SimpleDateFormat("HH:mm", INDONESIA).format(new Date(System.currentTimeMillis() + info.totalTimeInSeconds * 1000L));
-    String dist = info.distToTarget == null ? "" : info.distToTarget.toString(getContext()) + " · ";
-    mEta.setText(dist + arrive);
+    mEta.setText(info.distToTarget == null ? "" : info.distToTarget.toString(getContext()));
+    mArrive.setText(arrive);
   }
 
   private void updateLoader()
@@ -1715,6 +1835,76 @@ public final class MotoBar extends LinearLayout
     }
     mLoaderText.setText(waitingGps ? "Waiting for GPS…" : "Calculating route…");
     mLoader.setVisibility(VISIBLE);
+  }
+
+  private Boolean mNavLayout;
+  private View mMusicPage;
+
+  /// While navigating the music card is exactly as tall as its content and the navigation card takes the rest;
+  /// layout weights alone would squeeze the controls. At home both share the column by weight.
+  private void sizeMediaCard()
+  {
+    boolean navigating = RoutingController.get().isNavigating();
+    LayoutParams lp = (LayoutParams) mMediaCard.getLayoutParams();
+    int height = 0;
+    if (navigating)
+    {
+      int w = mMediaBox.getWidth() - mMediaBox.getPaddingLeft() - mMediaBox.getPaddingRight();
+      if (w <= 0)
+      {
+        post(this::sizeMediaCard);
+        return;
+      }
+      int exact = MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY);
+      int free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+      mMusicPage.measure(exact, free);
+      mDots.measure(exact, free);
+      height = mMusicPage.getMeasuredHeight() + mDots.getMeasuredHeight() + mMediaBox.getPaddingTop()
+             + mMediaBox.getPaddingBottom();
+    }
+    float weight = navigating ? 0f : 1f;
+    if (lp.height == height && lp.weight == weight)
+      return;
+    lp.height = height;
+    lp.weight = weight;
+    mMediaCard.setLayoutParams(lp);
+  }
+
+  /// Navigation hides the rail (mic moves to the status line), turns the info card green and gives it ~56% of the
+  /// column; the music card keeps a minimum height so it never gets squeezed.
+  private void applyNavLayout(boolean navigating)
+  {
+    updateRecentre();
+    if (mNavLayout != null && mNavLayout == navigating)
+      return;
+    mNavLayout = navigating;
+    setVisibility(navigating || (mPanels != null && mPanels.isScreen()) ? GONE : VISIBLE);
+    mStatusMic.setVisibility(navigating ? VISIBLE : GONE);
+    LayoutParams infoLp = (LayoutParams) mInfoCard.getLayoutParams();
+    infoLp.weight = navigating ? 1.3f : 1.1f;
+    mInfoCard.setLayoutParams(infoLp);
+    sizeMediaCard();
+    mInfoCard.setBackground(MotoColors.rounded(infoBackground(), dp(24)));
+    boolean dark = Color.luminance(infoBackground()) < 0.5f;
+    int text = navigating ? (dark ? 0xFFFFFFFF : 0xFF000000) : mColors.text;
+    mTurnDist.setTextColor(text);
+    mNextStreet.setTextColor(text);
+    mEtaTime.setTextColor(text);
+    mArrive.setTextColor(text);
+    for (TextView t : mNavLabels)
+      t.setTextColor((text & 0x00FFFFFF) | 0xBF000000);
+    mDivider.setBackgroundColor((text & 0x00FFFFFF) | 0x22000000);
+  }
+
+  private void updateRecentre()
+  {
+    boolean away = mPositionMode == app.organicmaps.sdk.location.LocationState.NOT_FOLLOW;
+    boolean navigating = RoutingController.get().isNavigating();
+    mRecentre.setVisibility(away && navigating ? VISIBLE : GONE);
+    // Re-centre replaces the core's my-position button while navigating.
+    View myPosition = mActivity.findViewById(R.id.my_position);
+    if (myPosition != null && navigating)
+      myPosition.setVisibility(GONE);
   }
 
   private void endNavigation()
@@ -1805,6 +1995,7 @@ public final class MotoBar extends LinearLayout
   {
     mMediaAccess = access;
     mPlaying = playing;
+    post(this::sizeMediaCard);
     if (access && title == null)
     {
       mTitle.setText("Music");

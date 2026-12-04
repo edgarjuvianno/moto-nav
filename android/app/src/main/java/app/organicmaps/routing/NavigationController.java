@@ -188,13 +188,12 @@ public class NavigationController implements TrafficManager.TrafficCallback, Nav
     boolean hasStreet = !TextUtils.isEmpty(info.nextStreet);
     // Sic: don't use UiUtils.showIf() here because View.GONE breaks layout
     // https://github.com/organicmaps/organicmaps/issues/3732
-    UiUtils.visibleIf(hasStreet, mStreetFrame);
+    // Moto: the navigation card already shows the next street; the bar would sit under ＋ Stop and End.
+    UiUtils.visibleIf(false, mStreetFrame);
     if (!TextUtils.isEmpty(info.nextStreet))
       mNextStreet.setText(RoadShieldUtils.createStreetTextWithShields(info.nextStreet, info.nextStreetRoadShields,
                                                                       mNextStreet.getTextSize()));
     int margin = dimen(mFrame.getContext(), R.dimen.nav_frame_padding);
-    if (hasStreet)
-      margin += mStreetFrame.getHeight();
     mMapButtonsViewModel.setTopButtonsMarginTop(margin);
   }
 
