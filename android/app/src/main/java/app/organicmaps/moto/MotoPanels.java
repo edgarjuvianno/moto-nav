@@ -22,6 +22,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -480,11 +481,15 @@ final class MotoPanels implements SearchListener
   }
 
   @NonNull
-  private TextView backButton(@NonNull Runnable onBack, int bg, int fg)
+  private ImageView backButton(@NonNull Runnable onBack, int bg, int fg)
   {
-    TextView b = text(20, false, fg);
-    b.setText("←");
-    b.setGravity(Gravity.CENTER);
+    // An icon rather than the "←" glyph, whose font metrics put it off centre.
+    ImageView b = new ImageView(mActivity);
+    b.setImageResource(app.organicmaps.R.drawable.ic_moto_back);
+    b.setColorFilter(fg);
+    b.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+    b.setPadding(dp(9), dp(9), dp(9), dp(9));
+    b.setContentDescription("Back");
     b.setBackground(MotoColors.rounded(bg, dp(20)));
     b.setOnClickListener(v -> onBack.run());
     return b;
@@ -1446,11 +1451,7 @@ final class MotoPanels implements SearchListener
     // A new trip has nothing to fall back to until it has a destination.
     if (!mDraft.isEmpty())
     {
-      TextView back = text(BODY_SP + 2, false, c.text);
-      back.setText("←");
-      back.setGravity(Gravity.CENTER);
-      back.setOnClickListener(v -> closeTripPick());
-      box.addView(back, 0, new LinearLayout.LayoutParams(dp(40), dp(40)));
+      box.addView(backButton(this::closeTripPick, 0, c.text), 0, new LinearLayout.LayoutParams(dp(40), dp(40)));
     }
     return box;
   }
