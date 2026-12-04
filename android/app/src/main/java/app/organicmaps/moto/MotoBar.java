@@ -1829,7 +1829,8 @@ public final class MotoBar extends LinearLayout
     mPhoneText.setTextColor(low ? mColors.bad : mColors.textDim);
     mPhoneText.setText(connected && level >= 0 ? level + "%" : "");
     mPhoneText.setVisibility(connected && level >= 0 ? VISIBLE : GONE);
-    int signal = link.getPhoneSignal();
+    mPhoneIcon.setVisibility(connected ? VISIBLE : GONE);
+    int signal = connected ? link.getPhoneSignal() : -1;
     mSignal.set(signal, mColors.textDim);
     mSignalIcon.setVisibility(signal >= 0 ? VISIBLE : GONE);
     mSignalText.setTextColor(mColors.textDim);

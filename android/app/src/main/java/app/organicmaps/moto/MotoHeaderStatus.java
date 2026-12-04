@@ -41,27 +41,27 @@ final class MotoHeaderStatus extends LinearLayout
     setOrientation(HORIZONTAL);
     setGravity(Gravity.CENTER_VERTICAL);
     mBatteryIcon = icon(R.drawable.ic_moto_battery);
-    mBatteryText = text(14, true);
+    mBatteryText = text(16, true);
     mPhoneIcon = icon(R.drawable.ic_moto_phone);
-    mPhoneText = text(14, true);
+    mPhoneText = text(16, true);
     addView(mBatteryIcon, iconParams(0));
     addView(mBatteryText);
     addView(mPhoneIcon, iconParams(dp(12)));
     addView(mPhoneText);
     mSignalIcon = new ImageView(context);
     mSignalIcon.setImageDrawable(mSignal);
-    LayoutParams signalLp = new LayoutParams(dp(18), dp(15));
+    LayoutParams signalLp = new LayoutParams(dp(19), dp(16));
     signalLp.leftMargin = dp(12);
     signalLp.rightMargin = dp(3);
     addView(mSignalIcon, signalLp);
-    mSignalText = text(14, true);
+    mSignalText = text(16, true);
     addView(mSignalText);
-    mClock = text(20, true);
+    mClock = text(22, true);
     mClock.setTextColor(colors.text);
     LayoutParams clp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
     clp.leftMargin = dp(16);
     addView(mClock, clp);
-    mDate = text(13, false);
+    mDate = text(15, false);
     LayoutParams dlp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
     dlp.leftMargin = dp(6);
     addView(mDate, dlp);
@@ -111,7 +111,9 @@ final class MotoHeaderStatus extends LinearLayout
     mPhoneText.setTextColor(phoneLow ? mColors.bad : mColors.textDim);
     mPhoneText.setText(connected && phone >= 0 ? phone + "%" : "");
     mPhoneText.setVisibility(connected && phone >= 0 ? VISIBLE : GONE);
-    int signal = link.getPhoneSignal();
+    // No phone, no phone icon or signal.
+    mPhoneIcon.setVisibility(connected ? VISIBLE : GONE);
+    int signal = connected ? link.getPhoneSignal() : -1;
     mSignal.set(signal, mColors.textDim);
     mSignalIcon.setVisibility(signal >= 0 ? VISIBLE : GONE);
     mSignalText.setText(link.getPhoneNet());
@@ -132,7 +134,7 @@ final class MotoHeaderStatus extends LinearLayout
   @NonNull
   private LayoutParams iconParams(int left)
   {
-    LayoutParams lp = new LayoutParams(dp(18), dp(18));
+    LayoutParams lp = new LayoutParams(dp(19), dp(19));
     lp.leftMargin = left;
     lp.rightMargin = dp(3);
     return lp;

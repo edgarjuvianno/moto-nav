@@ -86,7 +86,8 @@ public final class MotoAppsActivity extends AppCompatActivity
     header.setOrientation(LinearLayout.HORIZONTAL);
     header.setGravity(Gravity.CENTER_VERTICAL);
     header.setPadding(dp(12), dp(10), dp(12), dp(8));
-    header.addView(button("Back", v -> finish()));
+    header.addView(MotoColors.backButton(this, mColors.pill, mColors.text, v -> finish()),
+                   MotoColors.backParams(this));
     header.addView(title(picking() ? "Choose a shortcut" : "Menu"),
                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     if (picking())
@@ -320,13 +321,13 @@ public final class MotoAppsActivity extends AppCompatActivity
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
     TextView n = text(name, 24, mColors.text, true);
-    n.setSingleLine(true);
+    n.setMaxLines(2);
     n.setEllipsize(TextUtils.TruncateAt.END);
     box.addView(n);
     if (!sub.isEmpty())
     {
       TextView s = text(sub, 14, mColors.textDim, false);
-      s.setSingleLine(true);
+      s.setMaxLines(2);
       s.setEllipsize(TextUtils.TruncateAt.END);
       s.setPadding(0, dp(2), 0, 0);
       box.addView(s);
@@ -554,8 +555,8 @@ public final class MotoAppsActivity extends AppCompatActivity
   @NonNull
   private TextView title(@NonNull String s)
   {
-    TextView t = text(s, 20, mColors.text, true);
-    t.setPadding(dp(6), 0, dp(16), 0);
+    TextView t = text(s, 22, mColors.text, true);
+    t.setPadding(dp(12), 0, dp(16), 0);
     return t;
   }
 

@@ -3,6 +3,8 @@ package app.organicmaps.moto;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.drawable.GradientDrawable;
+import android.view.View;
+import android.widget.ImageView;
 import androidx.annotation.NonNull;
 
 public final class MotoColors
@@ -51,6 +53,32 @@ public final class MotoColors
     d.setShape(GradientDrawable.OVAL);
     d.setColor(color);
     return d;
+  }
+
+  /// The 44 dp round back button every screen header starts with.
+  @NonNull
+  public static ImageView backButton(@NonNull Context context, int bg, int fg, @NonNull View.OnClickListener onBack)
+  {
+    // An icon rather than the "←" glyph, whose font metrics put it off centre.
+    float density = context.getResources().getDisplayMetrics().density;
+    int pad = Math.round(9 * density);
+    ImageView b = new ImageView(context);
+    b.setImageResource(app.organicmaps.R.drawable.ic_moto_back);
+    b.setColorFilter(fg);
+    b.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+    b.setPadding(pad, pad, pad, pad);
+    b.setContentDescription("Back");
+    b.setBackground(rounded(bg, 22 * density));
+    b.setOnClickListener(onBack);
+    return b;
+  }
+
+  /// Layout params for backButton() in a horizontal header.
+  @NonNull
+  public static android.widget.LinearLayout.LayoutParams backParams(@NonNull Context context)
+  {
+    int size = Math.round(44 * context.getResources().getDisplayMetrics().density);
+    return new android.widget.LinearLayout.LayoutParams(size, size);
   }
 
   @NonNull

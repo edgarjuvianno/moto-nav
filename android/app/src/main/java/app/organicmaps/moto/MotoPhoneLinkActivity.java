@@ -81,9 +81,10 @@ public final class MotoPhoneLinkActivity extends AppCompatActivity
     header.setOrientation(LinearLayout.HORIZONTAL);
     header.setGravity(Gravity.CENTER_VERTICAL);
     header.setPadding(dp(12), dp(10), dp(12), dp(10));
-    header.addView(pill("Back", false, v -> finish()));
-    TextView title = text("Phone link", 20, true, mColors.text);
-    title.setPadding(dp(16), 0, 0, 0);
+    header.addView(MotoColors.backButton(this, mColors.surfaceHigh, mColors.text, v -> finish()),
+                   MotoColors.backParams(this));
+    TextView title = text("Phone link", 22, true, mColors.text);
+    title.setPadding(dp(12), 0, 0, 0);
     header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     mPairNew = pill("+  Pair new phone", true, v -> MotoLinkServer.get(this).openPairing());
     header.addView(mPairNew);

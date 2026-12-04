@@ -516,16 +516,7 @@ final class MotoPanels implements SearchListener
   @NonNull
   private ImageView backButton(@NonNull Runnable onBack, int bg, int fg)
   {
-    // An icon rather than the "←" glyph, whose font metrics put it off centre.
-    ImageView b = new ImageView(mActivity);
-    b.setImageResource(app.organicmaps.R.drawable.ic_moto_back);
-    b.setColorFilter(fg);
-    b.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-    b.setPadding(dp(9), dp(9), dp(9), dp(9));
-    b.setContentDescription("Back");
-    b.setBackground(MotoColors.rounded(bg, dp(22)));
-    b.setOnClickListener(v -> onBack.run());
-    return b;
+    return MotoColors.backButton(mActivity, bg, fg, v -> onBack.run());
   }
 
   /// Now (temperature, rain line, high and low) and the next hours as big rows; the first likely-rain hour is
@@ -1961,14 +1952,14 @@ final class MotoPanels implements SearchListener
     texts.setOrientation(LinearLayout.VERTICAL);
     TextView t = text(BODY_SP, false, c.text);
     t.setText(title);
-    t.setSingleLine(true);
+    t.setMaxLines(2);
     t.setEllipsize(TextUtils.TruncateAt.END);
     texts.addView(t);
     if (!sub.isEmpty())
     {
       TextView st = text(SMALL_SP, false, c.textDim);
       st.setText(sub);
-      st.setSingleLine(true);
+      st.setMaxLines(2);
       st.setEllipsize(TextUtils.TruncateAt.END);
       texts.addView(st);
     }
@@ -2233,27 +2224,32 @@ final class MotoPanels implements SearchListener
     }
     MotoColors c = mHost.colors();
     boolean editing = mSavedTrips && mTripEdit != EDIT_NONE;
-    TextView back = text(14, true, c.text);
-    back.setText(editing ? "Cancel" : "Back");
-    back.setGravity(Gravity.CENTER);
-    back.setPadding(dp(16), dp(10), dp(16), dp(10));
-    back.setBackground(MotoColors.rounded(c.pill, dp(18)));
-    back.setOnClickListener(v -> {
-      if (editing)
-        cancelTripEdit();
-      else if (mSavedTrips && mImport != null)
-        cancelImport();
-      else
-        backFromSaved();
-    });
-    mHeader.addView(back);
-    TextView t = text(20, true, c.text);
+    if (editing)
+    {
+      TextView cancel = text(14, true, c.text);
+      cancel.setText("Cancel");
+      cancel.setGravity(Gravity.CENTER);
+      cancel.setPadding(dp(16), dp(10), dp(16), dp(10));
+      cancel.setBackground(MotoColors.rounded(c.pill, dp(18)));
+      cancel.setOnClickListener(v -> cancelTripEdit());
+      mHeader.addView(cancel);
+    }
+    else
+    {
+      mHeader.addView(MotoColors.backButton(mActivity, c.pill, c.text, v -> {
+        if (mSavedTrips && mImport != null)
+          cancelImport();
+        else
+          backFromSaved();
+      }), MotoColors.backParams(mActivity));
+    }
+    TextView t = text(22, true, c.text);
     t.setText(!mSavedTrips                  ? "Bookmarks"
               : mImport != null && !editing ? "Import trip"
               : mTripEdit == EDIT_TRIP      ? "Edit trip"
               : mTripEdit == EDIT_NEW       ? "New trip"
                                             : "Trip planner");
-    t.setPadding(dp(16), 0, 0, 0);
+    t.setPadding(dp(12), 0, 0, 0);
     mHeader.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     if (editing)
     {
@@ -3255,14 +3251,14 @@ final class MotoPanels implements SearchListener
     texts.setOrientation(LinearLayout.VERTICAL);
     TextView t = text(BODY_SP, true, c.text);
     t.setText(title);
-    t.setSingleLine(true);
+    t.setMaxLines(2);
     t.setEllipsize(TextUtils.TruncateAt.END);
     texts.addView(t);
     if (!sub.isEmpty())
     {
       TextView s = text(SMALL_SP, false, c.textDim);
       s.setText(sub);
-      s.setSingleLine(true);
+      s.setMaxLines(2);
       s.setEllipsize(TextUtils.TruncateAt.END);
       LinearLayout.LayoutParams lp =
           new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -3321,7 +3317,7 @@ final class MotoPanels implements SearchListener
     TextView t = text(BODY_SP, false, c.text);
     t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
     t.setText(title);
-    t.setSingleLine(true);
+    t.setMaxLines(2);
     t.setEllipsize(TextUtils.TruncateAt.END);
     texts.addView(t);
     String sub = join(type, region);
@@ -3329,7 +3325,7 @@ final class MotoPanels implements SearchListener
     {
       TextView s = text(SMALL_SP, false, c.textDim);
       s.setText(sub);
-      s.setSingleLine(true);
+      s.setMaxLines(2);
       s.setEllipsize(TextUtils.TruncateAt.END);
       LinearLayout.LayoutParams lp =
           new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
