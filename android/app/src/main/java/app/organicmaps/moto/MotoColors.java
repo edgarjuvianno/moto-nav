@@ -23,8 +23,11 @@ public final class MotoColors
   public final int warn;
   public final int bad;
 
+  public final boolean dark;
+
   private MotoColors(boolean dark)
   {
+    this.dark = dark;
     screen = dark ? 0xFF05070A : 0xFFDCE2E9;
     card = dark ? 0xFF151A21 : 0xFFFFFFFF;
     background = dark ? 0xFF12161B : 0xFFEFF2F5;
