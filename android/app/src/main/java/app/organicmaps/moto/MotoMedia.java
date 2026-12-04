@@ -2,6 +2,7 @@ package app.organicmaps.moto;
 
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.media.AudioManager;
@@ -157,7 +158,14 @@ public final class MotoMedia
         current.unregisterCallback(mCallback);
       mController = chosen;
       if (chosen != null)
+      {
         chosen.registerCallback(mCallback, mHandler);
+        if (!chosen.getPackageName().equals(lastApp()))
+          mContext.getSharedPreferences("moto", Context.MODE_PRIVATE)
+              .edit()
+              .putString(kLastApp, chosen.getPackageName())
+              .apply();
+      }
     }
     publish();
   }
@@ -243,12 +251,52 @@ public final class MotoMedia
     mAudio.dispatchMediaKeyEvent(new KeyEvent(time, time, KeyEvent.ACTION_UP, code, 0));
   }
 
+  private static final String kLastApp = "last_music_app";
+
+  /// The package of the last app that had a media session, or null if none yet.
+  @Nullable
+  public String lastApp()
+  {
+    return mContext.getSharedPreferences("moto", Context.MODE_PRIVATE).getString(kLastApp, null);
+  }
+
+  @Nullable
+  public String lastAppLabel()
+  {
+    String app = lastApp();
+    return app == null ? null : appLabel(app);
+  }
+
+  @Nullable
+  public android.graphics.drawable.Drawable lastAppIcon()
+  {
+    String app = lastApp();
+    try
+    {
+      return app == null ? null : mContext.getPackageManager().getApplicationIcon(app);
+    }
+    catch (PackageManager.NameNotFoundException e)
+    {
+      return null;
+    }
+  }
+
   public void playPause()
   {
     MediaController c = mController;
     if (c == null)
     {
-      sendKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
+      // Nothing to resume: start the last music app, or let the rider pick one.
+      String app = lastApp();
+      if (app != null && MotoApps.launchPackage(mContext, app))
+        sendKey(KeyEvent.KEYCODE_MEDIA_PLAY);
+      else if (app == null)
+      {
+        Intent pick = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC);
+        MotoApps.start(mContext, Intent.createChooser(pick, "Music app"));
+      }
+      else
+        sendKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);
       return;
     }
     PlaybackState s = c.getPlaybackState();

@@ -87,7 +87,6 @@ final class MotoPanels implements SearchListener
   private static final int BODY_SP = 16;
   private static final int SMALL_SP = 13;
   private static final int kForecastHours = 5;
-  private static final int kRainHighlightPop = 40;
   private static final int ROW_DP = 44;
   // Via points: small blue dots, unlike the red stops.
   private static final int VIA_COLOR = 0xFF2F6BEB;
@@ -106,7 +105,6 @@ final class MotoPanels implements SearchListener
   private Mode mExplicit = Mode.NONE;
   @Nullable
   private id.moto.link.protocol.Messages.Weather mWeather;
-  private boolean mWeatherDay;
   @Nullable
   private MapObject mPlace;
   private boolean mPickStop;
@@ -229,10 +227,9 @@ final class MotoPanels implements SearchListener
   }
 
   /// The hourly forecast, opened by tapping the weather card.
-  void openWeather(@NonNull id.moto.link.protocol.Messages.Weather w, boolean day)
+  void openWeather(@NonNull id.moto.link.protocol.Messages.Weather w)
   {
     mWeather = w;
-    mWeatherDay = day;
     mExplicit = Mode.WEATHER;
     sync();
   }
@@ -556,7 +553,7 @@ final class MotoPanels implements SearchListener
     LinearLayout facts = new LinearLayout(mActivity);
     facts.setOrientation(LinearLayout.VERTICAL);
     TextView rain = text(17, true, Color.WHITE);
-    rain.setText(MotoWeatherCard.rainLine(w, mWeatherDay));
+    rain.setText(MotoWeatherCard.rainLine(w));
     rain.setMaxLines(2);
     facts.addView(rain);
     String range = MotoWeatherCard.range(w);
@@ -590,7 +587,7 @@ final class MotoPanels implements SearchListener
     for (int i = first; i <= last; ++i)
     {
       id.moto.link.protocol.Messages.Weather.Hour h = w.hours.get(i);
-      boolean hot = !marked && h.pop >= kRainHighlightPop;
+      boolean hot = !marked && h.pop >= MotoWeatherCard.kRainPop;
       marked |= hot;
       if (!hot)
       {

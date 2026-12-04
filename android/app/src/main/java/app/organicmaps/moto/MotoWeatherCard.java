@@ -31,6 +31,9 @@ import java.util.Locale;
 // card does not follow the light or dark theme.
 final class MotoWeatherCard extends FrameLayout
 {
+  /// From this chance of rain an hour counts as likely rain: "Rain from", the highlighted panel hour.
+  static final int kRainPop = 40;
+
   private final ImageView mSky;
   private final TextView mTemp;
   private final TextView mAge;
@@ -177,7 +180,7 @@ final class MotoWeatherCard extends FrameLayout
     mTemp.setText(w.temp + "°");
     mAge.setText(age);
     mAge.setVisibility(age == null ? GONE : VISIBLE);
-    mMain.setText(rainLine(w, day));
+    mMain.setText(rainLine(w));
     mRange.setText(!mCompact || w.hi == Integer.MIN_VALUE ? range(w) : "H " + w.hi + "°\nL " + w.lo + "°");
     mRange.setVisibility(w.hi == Integer.MIN_VALUE ? GONE : VISIBLE);
   }
@@ -194,7 +197,7 @@ final class MotoWeatherCard extends FrameLayout
   }
 
   @NonNull
-  static CharSequence rainLine(@NonNull Messages.Weather w, boolean day)
+  static CharSequence rainLine(@NonNull Messages.Weather w)
   {
     boolean wetNow = wetNow(w);
     String head;
@@ -211,11 +214,27 @@ final class MotoWeatherCard extends FrameLayout
     }
     else
     {
-      Messages.Weather.Hour next = Forecast.nextRain(w);
-      if (next == null)
-        return day ? "No rain today" : "No rain tonight";
-      head = String.format(Locale.ROOT, "Rain at %02d:00", next.hour);
-      tail = next.pop + "% chance";
+      // Same threshold as the weather panel's highlighted hour.
+      Messages.Weather.Hour first = null;
+      int max = 0;
+      for (Messages.Weather.Hour h : w.hours)
+      {
+        max = Math.max(max, h.pop);
+        if (first == null && h.pop >= kRainPop)
+          first = h;
+      }
+      if (first != null)
+      {
+        head = String.format(Locale.ROOT, "Rain from %02d:00", first.hour);
+        tail = first.pop + "%";
+      }
+      else if (max > 10)
+      {
+        head = "Low chance of rain";
+        tail = max + "%";
+      }
+      else
+        return "Dry next hours";
     }
     if (tail == null)
       return head;
