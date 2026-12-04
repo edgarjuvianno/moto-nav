@@ -497,7 +497,8 @@ public final class MotoBar extends LinearLayout
         .getMyPositionMode()
         .observe(activity, mode -> {
           bar.mPositionMode = mode == null ? -1 : mode;
-          bar.updateRecentre();
+          // After the core's own button update for the same mode.
+          bar.mHandler.post(bar::updateRecentre);
         });
     mapCard.addView(bar.mListen, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                                                              ViewGroup.LayoutParams.MATCH_PARENT));
@@ -1155,7 +1156,7 @@ public final class MotoBar extends LinearLayout
     mInfoCard.addView(mNavBox,
                       new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                                                   ViewGroup.LayoutParams.MATCH_PARENT));
-    LinearLayout.LayoutParams infoLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.1f);
+    LinearLayout.LayoutParams infoLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, kHomeInfoWeight);
     mSide.addView(mInfoCard, infoLp);
 
     Typeface condensed = Typeface.create("sans-serif-condensed", Typeface.BOLD);
@@ -1229,7 +1230,8 @@ public final class MotoBar extends LinearLayout
     mDots = new LinearLayout(activity);
     mDots.setOrientation(HORIZONTAL);
     mDots.setGravity(Gravity.CENTER);
-    mDots.setPadding(0, dp(4), 0, 0);
+    // Room between the controls and the page dots.
+    mDots.setPadding(0, dp(10), 0, dp(2));
     buildDots();
     mMediaBox.addView(mDots, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     mPager.setListener(new MotoPager.Listener() {
@@ -1385,6 +1387,8 @@ public final class MotoBar extends LinearLayout
   }
 
   private static final int kTurnTile = 0xFF2FA36B;
+  // Home: the weather card is a glance, so it gets a bit less than the music card.
+  private static final float kHomeInfoWeight = 0.85f;
   private TextView[] mNavLabels;
 
   @NonNull
@@ -1476,12 +1480,16 @@ public final class MotoBar extends LinearLayout
     float panelLeft = side * (1f - f);
     mMapMask.setHoles(panelLeft, f > 0f ? side : panelLeft, mapLeft(), mMapCard.getWidth());
     mPanels.mRoot.setTranslationX(panelLeft);
+    // The part of the sliding panel still over the map must not show: the map hole in the mask would reveal it.
+    int shown = Math.round(side - panelLeft);
+    mPanels.mRoot.setClipBounds(f >= 1f ? null : new android.graphics.Rect(0, 0, shown, mPanels.mRoot.getHeight()));
     mSide.setTranslationX(-side * f);
     mSide.setAlpha(1f - f);
     if (mPills != null)
     {
+      boolean navigating = RoutingController.get().isNavigating();
       mPills.setAlpha(1f - f);
-      mPills.setVisibility(f > 0.02f ? INVISIBLE : VISIBLE);
+      mPills.setVisibility(!navigating ? GONE : f > 0.02f ? INVISIBLE : VISIBLE);
       mEndBox.setAlpha(1f - f);
       mEndBox.setVisibility(f > 0.02f ? INVISIBLE : VISIBLE);
     }
@@ -1539,9 +1547,7 @@ public final class MotoBar extends LinearLayout
     View zoom = mActivity.findViewById(R.id.zoom_buttons_container);
     if (zoom != null)
       zoom.setVisibility(bar && !mRiding ? VISIBLE : GONE);
-    View myPosition = mActivity.findViewById(R.id.my_position);
-    if (myPosition != null)
-      myPosition.setVisibility(bar ? VISIBLE : GONE);
+    updatePositionButton();
     updateGpsPill();
     if (mStageAnim != null)
       mStageAnim.cancel();
@@ -1910,7 +1916,7 @@ public final class MotoBar extends LinearLayout
     setVisibility(navigating || (mPanels != null && mPanels.isScreen()) ? GONE : VISIBLE);
     mStatusMic.setVisibility(navigating ? VISIBLE : GONE);
     LayoutParams infoLp = (LayoutParams) mInfoCard.getLayoutParams();
-    infoLp.weight = navigating ? 1.3f : 1.1f;
+    infoLp.weight = navigating ? 1.3f : kHomeInfoWeight;
     mInfoCard.setLayoutParams(infoLp);
     sizeMediaCard();
     mInfoCard.setBackground(MotoColors.rounded(infoBackground(), dp(24)));
@@ -1930,10 +1936,20 @@ public final class MotoBar extends LinearLayout
     boolean away = mPositionMode == app.organicmaps.sdk.location.LocationState.NOT_FOLLOW;
     boolean navigating = RoutingController.get().isNavigating();
     mRecentre.setVisibility(away && navigating ? VISIBLE : GONE);
-    // Re-centre replaces the core's my-position button while navigating.
+    updatePositionButton();
+  }
+
+  /// The core's my-position button: hidden while navigating (Re-centre replaces it), while a panel is open, and
+  /// without a GPS fix, where it would only spin; the map centres itself once the first fix arrives.
+  private void updatePositionButton()
+  {
     View myPosition = mActivity.findViewById(R.id.my_position);
-    if (myPosition != null && navigating)
-      myPosition.setVisibility(GONE);
+    if (myPosition == null)
+      return;
+    boolean noFix = mPositionMode == app.organicmaps.sdk.location.LocationState.PENDING_POSITION
+                 || mPositionMode == app.organicmaps.sdk.location.LocationState.NOT_FOLLOW_NO_POSITION;
+    boolean show = !RoutingController.get().isNavigating() && !mFocus && !noFix;
+    myPosition.setVisibility(show ? VISIBLE : GONE);
   }
 
   private void endNavigation()
@@ -1967,8 +1983,8 @@ public final class MotoBar extends LinearLayout
     mGpsIcon.setColorFilter(tint);
     mGpsText.setTextColor(tint);
     String gps = !permission || !mProviderEnabled ? "No GPS"
-               : fresh && loc != null          ? "GPS ±" + Math.round(loc.getAccuracy()) + " m"
-                                               : "GPS searching";
+               : fresh && loc != null          ? "GPS · " + mSatsUsed + " sats · ±" + Math.round(loc.getAccuracy()) + " m"
+                                               : "GPS searching " + mSatsUsed + "/" + mSatsSeen;
     mGpsLost = !fresh;
     mGpsPill.setText(gps);
     mGpsPill.setTextColor(tint);
@@ -1995,7 +2011,8 @@ public final class MotoBar extends LinearLayout
   /// Home screen only: navigation has its own GPS wait indicator and a side panel covers that corner.
   private void updateGpsPill()
   {
-    boolean show = mGpsLost && !mFocus && !RoutingController.get().isNavigating();
+    // Home only: no GPS, searching with satellite counts, or the fix with its accuracy. Navigation has its own wait.
+    boolean show = !mFocus && !RoutingController.get().isNavigating();
     mGpsPill.setVisibility(show ? VISIBLE : GONE);
   }
 

@@ -56,7 +56,7 @@ final class MotoHeaderStatus extends LinearLayout
     addView(mSignalIcon, signalLp);
     mSignalText = text(14, true);
     addView(mSignalText);
-    mClock = text(24, true);
+    mClock = text(20, true);
     mClock.setTextColor(colors.text);
     LayoutParams clp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
     clp.leftMargin = dp(16);
