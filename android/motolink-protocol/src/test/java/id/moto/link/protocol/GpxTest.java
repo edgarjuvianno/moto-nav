@@ -69,6 +69,40 @@ public class GpxTest
   }
 
   @Test
+  public void symAndTypeGiveStopTypes() throws Exception
+  {
+    Gpx.Trip trip = parse("<gpx><rte>"
+                              + "<rtept lat=\"-6.90\" lon=\"107.6\"><name>Home</name></rtept>"
+                              + "<rtept lat=\"-6.85\" lon=\"107.6\"><sym>Gas Station</sym></rtept>"
+                              + "<rtept lat=\"-6.80\" lon=\"107.6\"><type>Restaurant</type></rtept>"
+                              + "<rtept lat=\"-6.75\" lon=\"107.6\"><sym>Scenic Area</sym><type>Food</type></rtept>"
+                              + "<rtept lat=\"-6.70\" lon=\"107.6\"><sym>Flag, Blue</sym><type>Lodging</type></rtept>"
+                              + "<rtept lat=\"-6.65\" lon=\"107.6\"><sym>Waypoint</sym></rtept>"
+                              + "</rte></gpx>",
+                          "x.gpx");
+
+    StopType[] expected = {StopType.STOP, StopType.FUEL, StopType.FOOD, StopType.SIGHT, StopType.STAY, StopType.STOP};
+    for (int i = 0; i < expected.length; i++)
+      assertEquals(expected[i], trip.points.get(i).type);
+  }
+
+  @Test
+  public void gpxWordsMapToTypes()
+  {
+    assertEquals(StopType.COFFEE, StopType.fromGpx("Coffee Shop"));
+    assertEquals(StopType.PARKING, StopType.fromGpx("Parking Area"));
+    assertEquals(StopType.REPAIR, StopType.fromGpx("Car Repair"));
+    assertEquals(StopType.TOILET, StopType.fromGpx("Restroom"));
+    assertEquals(StopType.TOILET, StopType.fromGpx("WC"));
+    assertEquals(StopType.STAY, StopType.fromGpx("Campground"));
+    assertEquals(StopType.STOP, StopType.fromGpx("Theater"));
+    assertEquals(StopType.STOP, StopType.fromGpx(null));
+    assertEquals(StopType.STOP, StopType.fromCode("rocket"));
+    for (StopType t : StopType.values())
+      assertEquals(t, StopType.fromCode(t.code));
+  }
+
+  @Test
   public void kurvigerRouteGivesStopsAndTrackGivesLine() throws Exception
   {
     Gpx.Trip trip = parseResource("kurviger-lembang.gpx");

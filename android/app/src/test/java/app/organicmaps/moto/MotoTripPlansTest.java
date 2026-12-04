@@ -7,6 +7,7 @@ import static org.junit.Assert.assertNull;
 import app.organicmaps.sdk.routing.RouteMarkData;
 import app.organicmaps.sdk.routing.RouteMarkType;
 import id.moto.link.protocol.Geo;
+import id.moto.link.protocol.StopType;
 import java.util.List;
 import org.junit.Test;
 
@@ -31,6 +32,20 @@ public class MotoTripPlansTest
     assertEquals("Second stop", waypoints.get(1).title);
     assertEquals("Home", waypoints.get(2).title);
     assertEquals(4, waypoints.get(2).lat, 0);
+  }
+
+  @Test
+  public void stopTypeComesBackFromTheMapSymbol()
+  {
+    RouteMarkData[] points = {
+        point("Home", RouteMarkType.Start, 0, 1),
+        new RouteMarkData("SPBU", "", RouteMarkType.Intermediate, 0, true, false, false, 2, 107.0, "search-result-fuel"),
+        point("Lake", RouteMarkType.Finish, 0, 3)};
+
+    List<MotoTripPlans.Waypoint> waypoints = MotoTripPlans.waypointsFrom(points);
+
+    assertEquals(StopType.FUEL, waypoints.get(0).type);
+    assertEquals(StopType.STOP, waypoints.get(1).type);
   }
 
   @Test

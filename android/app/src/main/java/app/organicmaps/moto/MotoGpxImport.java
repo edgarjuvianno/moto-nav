@@ -6,6 +6,7 @@ import androidx.annotation.Nullable;
 import id.moto.link.protocol.Geo;
 import id.moto.link.protocol.Gpx;
 import id.moto.link.protocol.Messages;
+import id.moto.link.protocol.StopType;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -27,7 +28,32 @@ final class MotoGpxImport
     // An address for the spot, or empty when none is known.
     @NonNull
     String nameAt(double lat, double lon);
+
+    // For a stop the file gives no type: the map feature there.
+    @NonNull
+    default StopType typeAt(double lat, double lon)
+    {
+      return StopType.STOP;
+    }
   }
+
+  /// Names and types from the map; needs the core up.
+  static final Namer MAP = new Namer() {
+    @NonNull
+    @Override
+    public String nameAt(double lat, double lon)
+    {
+      String address = app.organicmaps.sdk.Framework.nativeGetAddress(lat, lon);
+      return address == null ? "" : address;
+    }
+
+    @NonNull
+    @Override
+    public StopType typeAt(double lat, double lon)
+    {
+      return MotoStopTypes.near(lat, lon);
+    }
+  };
 
   private MotoGpxImport() {}
 
@@ -44,7 +70,8 @@ final class MotoGpxImport
       if (!p.via && !last)
         stop++;
       String fallback = last ? "Destination" : "Stop " + stop;
-      waypoints.add(new MotoTripPlans.Waypoint(p.via ? VIA_TITLE : title(p, namer, fallback), p.lat, p.lon, p.via));
+      waypoints.add(new MotoTripPlans.Waypoint(p.via ? VIA_TITLE : title(p, namer, fallback), p.lat, p.lon, p.via,
+                                               p.via || p.type != StopType.STOP ? p.type : namer.typeAt(p.lat, p.lon)));
     }
     Gpx.Point s = points.get(0);
     MotoTripPlans.Waypoint start = new MotoTripPlans.Waypoint(title(s, namer, START_TITLE), s.lat, s.lon);
@@ -64,10 +91,8 @@ final class MotoGpxImport
   static MotoTripPlans.Plan save(@NonNull Context context, @NonNull Gpx.Trip trip)
   {
     boolean core = app.organicmaps.MwmApplication.from(context).getOrganicMaps().arePlatformAndCoreInitialized();
-    MotoTripPlans.Plan plan = toPlan(trip, MotoTripPlans.uniqueName(context, trip.name), (lat, lon) -> {
-      String address = core ? app.organicmaps.sdk.Framework.nativeGetAddress(lat, lon) : null;
-      return address == null ? "" : address;
-    });
+    MotoTripPlans.Plan plan =
+        toPlan(trip, MotoTripPlans.uniqueName(context, trip.name), core ? MAP : (lat, lon) -> "");
     MotoTripPlans.add(context, plan);
     return plan;
   }
@@ -128,7 +153,7 @@ final class MotoGpxImport
     }
     MotoTripPlans.Waypoint next = rest.get(0);
     if (Geo.distance(bestLat, bestLon, next.lat, next.lon) > JOIN_SKIP_M)
-      rest.add(0, new MotoTripPlans.Waypoint(VIA_TITLE, bestLat, bestLon, true));
+      rest.add(0, new MotoTripPlans.Waypoint(VIA_TITLE, bestLat, bestLon, true, StopType.STOP));
     return new Join(bestLat, bestLon, me[0], rest);
   }
 

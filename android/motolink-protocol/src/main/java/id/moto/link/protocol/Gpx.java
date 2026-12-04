@@ -35,13 +35,20 @@ public final class Gpx
     public final double lon;
     // Passed silently to keep the route on the GPX line, never announced as a stop.
     public final boolean via;
+    public final StopType type;
 
     public Point(String name, double lat, double lon, boolean via)
+    {
+      this(name, lat, lon, via, StopType.STOP);
+    }
+
+    public Point(String name, double lat, double lon, boolean via, StopType type)
     {
       this.name = name;
       this.lat = lat;
       this.lon = lon;
       this.via = via;
+      this.type = type;
     }
   }
 
@@ -318,6 +325,9 @@ public final class Gpx
     private double lat = Double.NaN;
     private double lon = Double.NaN;
     private String pointName = "";
+    // <sym> wins over <type>: it is the one planners set from a fixed list.
+    private StopType symType = StopType.STOP;
+    private StopType typeType = StopType.STOP;
 
     @Override
     public void startElement(String uri, String localName, String qName, Attributes attrs)
@@ -334,6 +344,8 @@ public final class Gpx
           lat = coord(attrs.getValue("lat"), 90);
           lon = coord(attrs.getValue("lon"), 180);
           pointName = "";
+          symType = StopType.STOP;
+          typeType = StopType.STOP;
         }
         default -> {}
       }
@@ -362,16 +374,34 @@ public final class Gpx
           default -> {}
         }
       }
+      else if ((el.equals("sym") || el.equals("type")) && isPoint(parent))
+      {
+        StopType t = StopType.fromGpx(text.toString().trim());
+        if (el.equals("sym"))
+          symType = t;
+        else
+          typeType = t;
+      }
       else if (!Double.isNaN(lat) && !Double.isNaN(lon))
       {
         if (el.equals("rtept") && rteCount == 1)
-          rte.add(new Point(pointName, lat, lon, false));
+          rte.add(new Point(pointName, lat, lon, false, pointType()));
         else if (el.equals("trkpt") && trkCount == 1)
-          trk.add(new Point(pointName, lat, lon, false));
+          trk.add(new Point(pointName, lat, lon, false, pointType()));
         else if (el.equals("wpt"))
-          wpt.add(new Point(pointName, lat, lon, false));
+          wpt.add(new Point(pointName, lat, lon, false, pointType()));
       }
       path.remove(path.size() - 1);
+    }
+
+    private StopType pointType()
+    {
+      return symType != StopType.STOP ? symType : typeType;
+    }
+
+    private static boolean isPoint(String el)
+    {
+      return el.equals("rtept") || el.equals("trkpt") || el.equals("wpt");
     }
 
     private static String local(String localName, String qName)
