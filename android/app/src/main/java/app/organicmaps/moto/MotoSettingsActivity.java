@@ -371,7 +371,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     mAsrList = new LinearLayout(this);
     mAsrList.setOrientation(LinearLayout.VERTICAL);
     card.addView(mAsrList);
-    card.addView(switchRow("Intercom redial starts voice",
+    card.addView(switchRow("Intercom redial starts voice", "Redial listens instead of calling",
                            "Redial on your intercom starts listening instead of calling your last number.",
                            MotoCallRedirect.isEnabled(this), on -> {
                              MotoCallRedirect.setEnabled(this, on);
@@ -475,12 +475,12 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       if (!isFinishing())
         card.setVisibility(granted ? View.VISIBLE : View.GONE);
     });
-    card.addView(switchRow("Follow the ignition",
+    card.addView(switchRow("Follow the ignition", "Wakes and sleeps with the charger. Needs root.",
                            "Charger plugged: wake, location and Bluetooth on, airplane off. Unplugged: screen off, "
                                + "location off and airplane on after 15 s, Bluetooth off after 10 min. Bluetooth "
                                + "also goes off after 10 min with no device connected. Needs root.",
                            MotoIgnitionService.isEnabled(this), on -> MotoIgnitionService.setEnabled(this, on)));
-    card.addView(switchRow("Power off when parked",
+    card.addView(switchRow("Power off when parked", "Off after 48 h unplugged",
                            "Turns the phone off after 48 h unplugged. Most phones won't turn back on by themselves "
                                + "when the bike starts, so leave this off unless yours boots on charger.",
                            MotoIgnitionService.isAutoOffEnabled(this),
@@ -498,7 +498,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         card.setVisibility(granted ? View.VISIBLE : View.GONE);
     });
     SharedPreferences prefs = getSharedPreferences("moto", MODE_PRIVATE);
-    card.addView(switchRow("Hide system pop-ups",
+    card.addView(switchRow("Hide system pop-ups", "Keeps Android pop-ups off the map",
                            "Stops Android's notification pop-ups over the map. Notifications still show in RYDNEX "
                                + "and in the notification shade, with their sounds. Needs root.",
                            prefs.getBoolean("hide_popups", false), on -> {
@@ -523,7 +523,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     card.addView(update, lp);
     Framework.Params3dMode mode = new Framework.Params3dMode();
     Framework.nativeGet3dMode(mode);
-    card.addView(switchRow("Light map", "Flat map without 3D buildings. Less work for the phone, so it stays cooler.",
+    card.addView(switchRow("Light map", "No 3D buildings, keeps the phone cooler",
+                           "Flat map without 3D buildings. Less work for the phone, so it stays cooler.",
                            !mode.enabled && !mode.buildings, on -> Framework.nativeSet3dMode(!on, !on)));
     return card;
   }
@@ -538,33 +539,19 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     head.setOrientation(LinearLayout.HORIZONTAL);
     head.setGravity(Gravity.CENTER_VERTICAL);
     head.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    TextView action = pill("Check for updates", v -> {});
+    TextView action = pill("Check again", v -> {});
     head.addView(action, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)));
     card.addView(head);
+    TextView status = text("", 14, true, mColors.text);
+    status.setMaxLines(3);
+    status.setPadding(0, dp(8), 0, 0);
+    card.addView(status);
     TextView free = text("RYDNEX is free and not for sale. If you paid for it, ask for a refund and get the official "
                              + "build from github.com/edgarjuvianno/moto-nav. Only official builds receive updates.",
-                         13, false, mColors.textDim);
+                         12, false, mColors.textDim);
     free.setMaxLines(5);
-    free.setPadding(0, dp(6), 0, 0);
+    free.setPadding(0, dp(8), 0, 0);
     card.addView(free);
-    TextView status = text("", 13, true, mColors.text);
-    status.setMaxLines(4);
-    status.setPadding(0, dp(8), 0, 0);
-    status.setVisibility(View.GONE);
-    status.addTextChangedListener(new android.text.TextWatcher() {
-      @Override
-      public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-
-      @Override
-      public void onTextChanged(CharSequence s, int start, int before, int count) {}
-
-      @Override
-      public void afterTextChanged(android.text.Editable s)
-      {
-        status.setVisibility(s.length() == 0 ? View.GONE : View.VISIBLE);
-      }
-    });
-    card.addView(status);
     MotoUpdater.InstallCallback progress = new MotoUpdater.InstallCallback() {
       @Override
       public void onProgress(int percent)
@@ -576,7 +563,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       public void onStatus(@NonNull String message, boolean finished)
       {
         status.setText(message);
-        action.setText(finished ? "Check for updates" : "Please wait…");
+        styleAction(action, finished ? "Check again" : "Please wait…", false);
         action.setEnabled(finished);
         if (finished)
           action.setOnClickListener(v -> checkUpdate(status, action, this));
@@ -588,39 +575,65 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       action.setText("Please wait…");
       action.setEnabled(false);
     }
+    else if (getIntent().getBooleanExtra(EXTRA_UPDATE_NOW, false))
+      checkUpdate(status, action, progress, true);
+    else
+      checkUpdate(status, action, progress);
     return card;
+  }
+
+  /// Settings opened from the update alert: install the newer version right away.
+  static final String EXTRA_UPDATE_NOW = "update_now";
+
+  private void styleAction(@NonNull TextView action, @NonNull String label, boolean primary)
+  {
+    action.setText(label);
+    action.setTextColor(primary ? mColors.onAccent : mColors.text);
+    action.setBackground(MotoColors.rounded(primary ? mColors.accent : mColors.surfaceHigh, dp(18)));
   }
 
   private void checkUpdate(@NonNull TextView status, @NonNull TextView action,
                            @NonNull MotoUpdater.InstallCallback progress)
   {
+    checkUpdate(status, action, progress, false);
+  }
+
+  private void checkUpdate(@NonNull TextView status, @NonNull TextView action,
+                           @NonNull MotoUpdater.InstallCallback progress, boolean installNow)
+  {
     action.setEnabled(false);
-    action.setText("Checking…");
+    styleAction(action, "Checking…", false);
     MotoUpdater.check((release, error) -> {
       if (isFinishing())
         return;
       action.setEnabled(true);
       if (release == null)
       {
+        status.setTextColor(mColors.textDim);
         status.setText(error == null ? "Couldn't check for updates" : error);
-        action.setText("Check again");
+        styleAction(action, "Check again", false);
         return;
       }
       if (!release.isNewer())
       {
-        status.setText("You're on the latest version.");
-        action.setText("Check again");
+        status.setTextColor(mColors.ok);
+        status.setText("✓ Up to date · checked "
+                       + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ENGLISH).format(new java.util.Date()));
+        styleAction(action, "Check again", false);
         return;
       }
       String size = release.size > 0 ? " · " + Math.max(1, release.size / (1024 * 1024)) + " MB" : "";
-      String notes = release.notes.replaceAll("[#*`]", "").replaceAll("\\s+", " ").trim();
-      status.setText("Version " + release.version + " is available" + size + (notes.isEmpty() ? "" : "\n" + notes));
-      action.setText("Download and install");
-      action.setOnClickListener(v -> {
+      status.setTextColor(mColors.text);
+      status.setText("Update " + release.version + " is ready" + size);
+      styleAction(action, "Update now", true);
+      Runnable install = () -> {
         action.setEnabled(false);
-        action.setText("Downloading…");
+        styleAction(action, "Downloading…", false);
         MotoUpdater.downloadAndInstall(this, release, progress);
-      });
+      };
+      action.setOnClickListener(v -> install.run());
+      if (installNow)
+        install.run();
     });
   }
 
@@ -1023,20 +1036,62 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   @NonNull
   private View switchRow(@NonNull String title, @NonNull String desc, boolean value, @NonNull BoolSink sink)
   {
+    return switchRow(title, desc, null, value, sink);
+  }
+
+  /// A 52 dp row that toggles anywhere on it. With a full text, an info button opens it under the row.
+  @NonNull
+  private View switchRow(@NonNull String title, @NonNull String desc, @Nullable String full, boolean value,
+                         @NonNull BoolSink sink)
+  {
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(0, dp(10), 0, 0);
+    row.setMinimumHeight(dp(52));
+    row.setPadding(dp(10), dp(4), dp(10), dp(4));
+    android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
+    bg.addState(new int[] {android.R.attr.state_pressed}, MotoColors.rounded(mColors.surfaceHigh, dp(12)));
+    bg.addState(new int[0], MotoColors.rounded(0, dp(12)));
+    row.setBackground(bg);
     LinearLayout texts = new LinearLayout(this);
     texts.setOrientation(LinearLayout.VERTICAL);
-    texts.addView(text(title, 15, true, mColors.text));
-    texts.addView(text(desc, 12, false, mColors.textDim));
+    texts.addView(text(title, 16, true, mColors.text));
+    TextView line = text(desc, 13, false, mColors.textDim);
+    line.setSingleLine(true);
+    line.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    texts.addView(line);
     row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    TextView more = null;
+    if (full != null)
+    {
+      TextView fullText = text(full, 13, false, mColors.textDim);
+      fullText.setPadding(dp(10), 0, dp(10), dp(8));
+      fullText.setVisibility(View.GONE);
+      more = fullText;
+      ImageView info = new ImageView(this);
+      info.setImageResource(app.organicmaps.R.drawable.ic_moto_info);
+      info.setColorFilter(mColors.textDim);
+      info.setPadding(dp(10), dp(10), dp(10), dp(10));
+      info.setContentDescription("More");
+      info.setOnClickListener(v -> fullText.setVisibility(fullText.getVisibility() == View.VISIBLE ? View.GONE
+                                                                                                    : View.VISIBLE));
+      row.addView(info, new LinearLayout.LayoutParams(dp(40), dp(40)));
+    }
     SwitchCompat sw = new SwitchCompat(this);
     sw.setChecked(value);
     sw.setOnCheckedChangeListener((b, on) -> sink.set(on));
-    row.addView(sw);
-    return row;
+    sw.setScaleX(1.25f);
+    sw.setScaleY(1.25f);
+    LinearLayout.LayoutParams swlp = new LinearLayout.LayoutParams(dp(52), dp(30));
+    swlp.leftMargin = dp(8);
+    row.addView(sw, swlp);
+    row.setOnClickListener(v -> sw.toggle());
+    box.addView(row);
+    if (more != null)
+      box.addView(more);
+    return box;
   }
 
   @NonNull
