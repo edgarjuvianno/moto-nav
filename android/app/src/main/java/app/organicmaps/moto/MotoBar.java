@@ -121,6 +121,14 @@ public final class MotoBar extends LinearLayout
     }
   };
   private final LinearLayout mMediaBox;
+  // Music card: album art behind a scrim, then title, artist, progress and controls.
+  private final android.widget.FrameLayout mMediaCard;
+  private final View mArtScrim;
+  private final View mProgressTrack;
+  private final View mProgressFill;
+  @Nullable
+  private Bitmap mArtBitmap;
+  private final Runnable mProgressTick = this::tickProgress;
   private final LinearLayout mSide;
   private final LinearLayout mStatus;
   @Nullable
@@ -225,7 +233,6 @@ public final class MotoBar extends LinearLayout
   private final TextView mNextStreet;
   private final TextView mEta;
   private final ImageView mPrev;
-  private final ImageView mMusicIcon;
   private final MotoPager mPager;
   private final LinearLayout mDots;
   /// Top-right card while not navigating: the phone's forecast, or speed when there is none or it is stale.
@@ -1052,45 +1059,56 @@ public final class MotoBar extends LinearLayout
     mCondensed = condensed;
     mMediaBox = new LinearLayout(activity);
     mMediaBox.setOrientation(VERTICAL);
-    mMediaBox.setPadding(dp(16), dp(8), dp(16), dp(8));
+    mMediaBox.setPadding(dp(16), dp(12), dp(16), dp(8));
     mPager = new MotoPager(activity);
 
     LinearLayout music = new LinearLayout(activity);
     music.setOrientation(VERTICAL);
-    music.setGravity(Gravity.CENTER);
+    music.setPadding(dp(2), dp(4), dp(2), 0);
     mArt = new ImageView(activity);
+    mArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
     mArt.setVisibility(GONE);
-    mMusicIcon = mArt;
-    mTitle = text(24, true);
+    mArtScrim = new View(activity);
+    mArtScrim.setVisibility(GONE);
+    mTitle = text(19, true);
     mTitle.setTypeface(condensed);
-    mTitle.setGravity(Gravity.CENTER);
     mTitle.setSingleLine(true);
     mTitle.setEllipsize(TextUtils.TruncateAt.END);
-    mArtist = text(14, true);
-    mArtist.setGravity(Gravity.CENTER);
+    mArtist = text(13, false);
     mArtist.setSingleLine(true);
     mArtist.setEllipsize(TextUtils.TruncateAt.END);
+    mArtist.setPadding(0, dp(3), 0, 0);
     music.addView(mTitle, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     music.addView(mArtist, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     mTitle.setOnClickListener(v -> {
       if (!mMediaAccess)
         runUnlocked(() -> MotoApps.start(mActivity, new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
     });
+    android.widget.FrameLayout track = new android.widget.FrameLayout(activity);
+    mProgressTrack = track;
+    mProgressFill = new View(activity);
+    mProgressFill.setPivotX(0f);
+    track.addView(mProgressFill, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                                           ViewGroup.LayoutParams.MATCH_PARENT));
+    LayoutParams trackLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3));
+    trackLp.topMargin = dp(8);
+    music.addView(track, trackLp);
+    music.addView(new View(activity), new LayoutParams(1, 0, 1f));
     LinearLayout controls = new LinearLayout(activity);
     controls.setOrientation(HORIZONTAL);
     controls.setGravity(Gravity.CENTER);
-    controls.setPadding(0, dp(4), 0, 0);
+    controls.setPadding(0, dp(6), 0, 0);
     mPrev = roundButton(R.drawable.ic_moto_prev, 40);
     mPrev.setOnClickListener(v -> mMedia.previous());
     controls.addView(mPrev, new LayoutParams(dp(40), dp(40)));
-    mPlay = roundButton(R.drawable.ic_moto_play, 48);
+    mPlay = roundButton(R.drawable.ic_moto_play, 50);
     mPlay.setOnClickListener(v -> mMedia.playPause());
-    controls.addView(mPlay, margins(new LayoutParams(dp(48), dp(48)), 18));
+    controls.addView(mPlay, margins(new LayoutParams(dp(50), dp(50)), 28));
     mNext = roundButton(R.drawable.ic_moto_next, 40);
     mNext.setOnClickListener(v -> mMedia.next());
-    controls.addView(mNext, margins(new LayoutParams(dp(40), dp(40)), 18));
+    controls.addView(mNext, margins(new LayoutParams(dp(40), dp(40)), 28));
     music.addView(controls, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    mPager.addPage(new MotoFit(activity, music));
+    mPager.addPage(music);
 
 
     android.widget.ScrollView notif = new android.widget.ScrollView(activity);
@@ -1117,6 +1135,7 @@ public final class MotoBar extends LinearLayout
         if (mPager.getChildAt(page) == mNotifScroll)
           mNotifScroll.scrollTo(0, 0);
         updateDots();
+        updateArt();
         touchPager();
       }
 
@@ -1126,9 +1145,16 @@ public final class MotoBar extends LinearLayout
         touchPager();
       }
     });
+    mMediaCard = new android.widget.FrameLayout(activity);
+    mMediaCard.setClipToOutline(true);
+    android.widget.FrameLayout.LayoutParams fill = new android.widget.FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+    mMediaCard.addView(mArt, fill);
+    mMediaCard.addView(mArtScrim, new android.widget.FrameLayout.LayoutParams(fill));
+    mMediaCard.addView(mMediaBox, new android.widget.FrameLayout.LayoutParams(fill));
     LinearLayout.LayoutParams mediaLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
     mediaLp.topMargin = gap();
-    mSide.addView(mMediaBox, mediaLp);
+    mSide.addView(mMediaCard, mediaLp);
     LinearLayout.LayoutParams statusLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34));
     statusLp.topMargin = gap();
     mSide.addView(mStatus, statusLp);
@@ -1491,12 +1517,9 @@ public final class MotoBar extends LinearLayout
     mClock.setTextColor(c.text);
     mDate.setTextColor(c.textDim);
     mSpeedUnit.setTextColor(c.textDim);
-    mTitle.setTextColor(c.text);
-    mArtist.setTextColor(c.textDim);
-    mMusicIcon.setColorFilter(c.accent);
     mSide.setBackgroundColor(c.screen);
     mInfoCard.setBackground(MotoColors.rounded(c.card, dp(24)));
-    mMediaBox.setBackground(MotoColors.rounded(c.card, dp(24)));
+    mMediaCard.setBackground(MotoColors.rounded(c.card, dp(24)));
     mTurnIcon.setColorFilter(c.accent);
     mDivider.setBackgroundColor(c.surfaceHigh);
     mVDivider.setBackgroundColor(c.surfaceHigh);
@@ -1508,12 +1531,8 @@ public final class MotoBar extends LinearLayout
     mTurnDist.setTextColor(c.text);
     mNextStreet.setTextColor(c.text);
     mEta.setTextColor(c.textDim);
-    mPrev.setBackground(MotoColors.oval(c.surfaceHigh));
-    mPrev.setColorFilter(c.text);
     mPlay.setBackground(MotoColors.oval(c.accent));
     mPlay.setColorFilter(c.onAccent);
-    mNext.setBackground(MotoColors.oval(c.surfaceHigh));
-    mNext.setColorFilter(c.text);
     styleDock();
     mApps.setBackground(MotoColors.rounded(c.surfaceHigh, dp(18)));
     mApps.setColorFilter(c.accent);
@@ -1528,6 +1547,7 @@ public final class MotoBar extends LinearLayout
     updateBattery();
     updateSpeed();
     updateMedia(null, null);
+    updateArt();
   }
 
   @Override
@@ -1787,6 +1807,86 @@ public final class MotoBar extends LinearLayout
       mArtist.setText("Not playing");
     }
     updateMedia(title, artist);
+    updateArt();
+    tickProgress();
+  }
+
+  // Album art fills the music card; text stays white on it, so the scrim darkens bright covers enough.
+  private void updateArt()
+  {
+    if (mColors == null)
+      return;
+    Bitmap art = mMediaAccess ? mMedia.art() : null;
+    if (art != mArtBitmap)
+    {
+      mArtBitmap = art;
+      mArt.setImageBitmap(art);
+      mArtScrim.setBackground(art == null ? null : artScrim(art));
+    }
+    boolean show = art != null && mPager.getPage() == 0;
+    mArt.setVisibility(show ? VISIBLE : GONE);
+    mArtScrim.setVisibility(show ? VISIBLE : GONE);
+    int fg = show ? 0xFFFFFFFF : mColors.text;
+    mTitle.setTextColor(fg);
+    mArtist.setTextColor(show ? 0xD9FFFFFF : mColors.textDim);
+    for (ImageView b : new ImageView[] {mPrev, mNext})
+    {
+      b.setBackground(MotoColors.oval(show ? 0x33FFFFFF : mColors.surfaceHigh));
+      b.setColorFilter(fg);
+    }
+    mProgressTrack.setBackground(MotoColors.rounded((fg & 0x00FFFFFF) | 0x33000000, dp(2)));
+    mProgressFill.setBackground(MotoColors.rounded(fg, dp(2)));
+    updateDots();
+  }
+
+  @NonNull
+  private static android.graphics.drawable.GradientDrawable artScrim(@NonNull Bitmap art)
+  {
+    double sum = 0;
+    try
+    {
+      Bitmap small = Bitmap.createScaledBitmap(art, 16, 16, true);
+      // The text sits on the upper half of the card.
+      for (int y = 0; y < 9; y++)
+        for (int x = 0; x < 16; x++)
+          sum += luminance(small.getPixel(x, y));
+      sum /= 16 * 9;
+    }
+    catch (RuntimeException e)
+    {
+      sum = 1;
+    }
+    // White text reaches 4.5:1 once the background under it is at most ~0.18 relative luminance.
+    double top = Math.max(0.45, Math.min(0.85, 1 - 0.18 / Math.max(sum, 0.01)));
+    double bottom = Math.min(0.9, top + 0.15);
+    return new android.graphics.drawable.GradientDrawable(
+        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+        new int[] {(int) Math.round(top * 255) << 24, (int) Math.round(bottom * 255) << 24});
+  }
+
+  private static double luminance(int color)
+  {
+    double r = channel((color >> 16) & 0xFF);
+    double g = channel((color >> 8) & 0xFF);
+    double b = channel(color & 0xFF);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
+  private static double channel(int c)
+  {
+    double v = c / 255.0;
+    return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+  }
+
+  private void tickProgress()
+  {
+    mHandler.removeCallbacks(mProgressTick);
+    float p = mMediaAccess ? mMedia.progress() : -1f;
+    mProgressTrack.setVisibility(p < 0 ? INVISIBLE : VISIBLE);
+    if (p >= 0)
+      mProgressFill.setScaleX(p);
+    if (mPlaying && p >= 0 && isAttachedToWindow())
+      mHandler.postDelayed(mProgressTick, 1000);
   }
 
   @Nullable
@@ -2069,6 +2169,7 @@ public final class MotoBar extends LinearLayout
   @Override
   public void onStop(@NonNull LifecycleOwner owner)
   {
+    mHandler.removeCallbacks(mProgressTick);
     mHandler.removeCallbacks(mTicker);
     mHandler.removeCallbacks(mLoaderPoll);
     getContext().unregisterReceiver(mBatteryReceiver);
@@ -2378,7 +2479,8 @@ public final class MotoBar extends LinearLayout
     for (int i = 0; i < mDots.getChildCount(); i++)
     {
       boolean on = i == mPager.getPage();
-      mDots.getChildAt(i).setBackground(MotoColors.oval(on ? mColors.text : (mColors.text & 0x00FFFFFF) | 0x40000000));
+      int fg = mArt.getVisibility() == VISIBLE ? 0xFFFFFFFF : mColors.text;
+      mDots.getChildAt(i).setBackground(MotoColors.oval(on ? fg : (fg & 0x00FFFFFF) | 0x40000000));
     }
   }
 

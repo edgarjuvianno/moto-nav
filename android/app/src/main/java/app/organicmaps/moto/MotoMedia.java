@@ -3,6 +3,7 @@ package app.organicmaps.moto;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
@@ -190,6 +191,35 @@ public final class MotoMedia
     if (artist == null || artist.isEmpty())
       artist = appLabel(c.getPackageName());
     listener.onMediaChanged(mAccess, title, artist, playing);
+  }
+
+  // Cover of the current track, if the player shares one.
+  @Nullable
+  public Bitmap art()
+  {
+    MediaController c = mController;
+    MediaMetadata md = c == null ? null : c.getMetadata();
+    if (md == null)
+      return null;
+    Bitmap b = md.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+    if (b == null)
+      b = md.getBitmap(MediaMetadata.METADATA_KEY_ART);
+    return b != null ? b : md.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+  }
+
+  // Share of the current track played, 0..1, or -1 when the player doesn't tell.
+  public float progress()
+  {
+    MediaController c = mController;
+    MediaMetadata md = c == null ? null : c.getMetadata();
+    PlaybackState s = c == null ? null : c.getPlaybackState();
+    long duration = md == null ? 0 : md.getLong(MediaMetadata.METADATA_KEY_DURATION);
+    if (s == null || duration <= 0)
+      return -1f;
+    long pos = s.getPosition();
+    if (s.getState() == PlaybackState.STATE_PLAYING)
+      pos += (long) ((SystemClock.elapsedRealtime() - s.getLastPositionUpdateTime()) * s.getPlaybackSpeed());
+    return Math.max(0f, Math.min(1f, pos / (float) duration));
   }
 
   @NonNull
