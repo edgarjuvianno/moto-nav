@@ -87,9 +87,14 @@ public final class MotoAppsActivity extends AppCompatActivity
     header.setGravity(Gravity.CENTER_VERTICAL);
     header.setPadding(dp(12), dp(10), dp(12), dp(8));
     header.addView(button("Back", v -> finish()));
-    header.addView(title(picking() ? "Choose a shortcut" : "Menu"));
+    header.addView(title(picking() ? "Choose a shortcut" : "Menu"),
+                   new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     if (picking())
       header.addView(button("Bluetooth", v -> pick(MotoApps.BLUETOOTH)));
+    LinearLayout.LayoutParams slp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    slp.leftMargin = dp(20);
+    header.addView(new MotoHeaderStatus(this, mColors), slp);
     root.addView(header);
 
     RecyclerView pages = new RecyclerView(this);

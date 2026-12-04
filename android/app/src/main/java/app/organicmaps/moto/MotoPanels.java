@@ -1592,6 +1592,10 @@ final class MotoPanels implements SearchListener
       hint.setText("Tap a spot on the map to save it");
       mHeader.addView(hint);
     }
+    LinearLayout.LayoutParams slp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    slp.leftMargin = dp(20);
+    mHeader.addView(new MotoHeaderStatus(mActivity, c), slp);
     mHeader.setVisibility(View.VISIBLE);
   }
 

@@ -62,7 +62,8 @@ public final class MotoTripsActivity extends AppCompatActivity
     header.addView(back, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(52)));
     TextView title = text("Trips", 20, true, mColors.text);
     title.setPadding(dp(16), 0, 0, 0);
-    header.addView(title);
+    header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    header.addView(new MotoHeaderStatus(this, mColors));
     root.addView(header);
 
     ScrollView scroll = new ScrollView(this);
