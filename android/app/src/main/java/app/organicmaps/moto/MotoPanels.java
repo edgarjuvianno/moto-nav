@@ -2,6 +2,7 @@ package app.organicmaps.moto;
 
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.location.Location;
 import android.os.Handler;
@@ -54,7 +55,8 @@ final class MotoPanels implements SearchListener
     SEARCH,
     SAVED,
     PLACE,
-    ROUTE
+    ROUTE,
+    WEATHER
   }
 
   interface Host
@@ -79,6 +81,8 @@ final class MotoPanels implements SearchListener
   private static final int TITLE_SP = 20;
   private static final int BODY_SP = 16;
   private static final int SMALL_SP = 13;
+  private static final int kForecastHours = 5;
+  private static final int kRainHighlightPop = 40;
   private static final int ROW_DP = 44;
   private static final int BUTTON_DP = 52;
 
@@ -93,6 +97,9 @@ final class MotoPanels implements SearchListener
 
   private Mode mMode = Mode.NONE;
   private Mode mExplicit = Mode.NONE;
+  @Nullable
+  private id.moto.link.protocol.Messages.Weather mWeather;
+  private boolean mWeatherDay;
   @Nullable
   private MapObject mPlace;
   private boolean mPickStop;
@@ -194,6 +201,15 @@ final class MotoPanels implements SearchListener
   boolean isOpen()
   {
     return mMode != Mode.NONE;
+  }
+
+  /// The hourly forecast, opened by tapping the weather card.
+  void openWeather(@NonNull id.moto.link.protocol.Messages.Weather w, boolean day)
+  {
+    mWeather = w;
+    mWeatherDay = day;
+    mExplicit = Mode.WEATHER;
+    sync();
   }
 
   void openSearch(@Nullable String query)
@@ -313,7 +329,7 @@ final class MotoPanels implements SearchListener
         backFromSaved();
       return true;
     }
-    case SEARCH ->
+    case SEARCH, WEATHER ->
     {
       closeExplicit();
       return true;
@@ -412,6 +428,7 @@ final class MotoPanels implements SearchListener
       case SAVED -> !mSavedTrips ? buildBookmarks() : mTripEdit != EDIT_NONE ? buildTripEditor() : buildSaved();
       case PLACE -> buildPlace();
       case ROUTE -> buildRoute();
+      case WEATHER -> buildWeather();
       default -> new View(mActivity);
     };
     mRoot.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -457,6 +474,142 @@ final class MotoPanels implements SearchListener
     xlp.leftMargin = dp(8);
     head.addView(closeButton(onClose), xlp);
     return head;
+  }
+
+  @NonNull
+  private TextView backButton(@NonNull Runnable onBack, int bg, int fg)
+  {
+    TextView b = text(20, false, fg);
+    b.setText("←");
+    b.setGravity(Gravity.CENTER);
+    b.setBackground(MotoColors.rounded(bg, dp(20)));
+    b.setOnClickListener(v -> onBack.run());
+    return b;
+  }
+
+  /// Now (temperature, rain line, high and low) and the next hours as big rows; the first likely-rain hour is
+  /// highlighted. Same sky gradient as the spec's weather panel, so it reads as the card opened up.
+  @NonNull
+  private View buildWeather()
+  {
+    id.moto.link.protocol.Messages.Weather w = mWeather;
+    boolean dark = Color.luminance(mHost.colors().card) < 0.5f;
+    android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable(
+        android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+        dark ? new int[] {0xFF3B4A72, 0xFF2A3350} : new int[] {0xFF3F78C4, 0xFF6E9BD6});
+    mRoot.setBackground(bg);
+    LinearLayout col = column();
+    LinearLayout head = new LinearLayout(mActivity);
+    head.setOrientation(LinearLayout.HORIZONTAL);
+    head.setGravity(Gravity.CENTER_VERTICAL);
+    head.addView(backButton(this::closeExplicit, 0x2EFFFFFF, Color.WHITE), new LinearLayout.LayoutParams(dp(40), dp(40)));
+    TextView title = text(TITLE_SP, true, Color.WHITE);
+    title.setText("Weather");
+    LinearLayout.LayoutParams tlp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    tlp.leftMargin = dp(12);
+    head.addView(title, tlp);
+    col.addView(head);
+    if (w == null)
+      return col;
+
+    LinearLayout now = new LinearLayout(mActivity);
+    now.setOrientation(LinearLayout.HORIZONTAL);
+    now.setGravity(Gravity.CENTER_VERTICAL);
+    TextView temp = text(44, false, Color.WHITE);
+    temp.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    temp.setText(w.temp + "°");
+    now.addView(temp);
+    LinearLayout facts = new LinearLayout(mActivity);
+    facts.setOrientation(LinearLayout.VERTICAL);
+    TextView rain = text(17, true, Color.WHITE);
+    rain.setText(MotoWeatherCard.rainLine(w, mWeatherDay));
+    rain.setMaxLines(2);
+    facts.addView(rain);
+    String range = MotoWeatherCard.range(w);
+    if (!range.isEmpty())
+    {
+      TextView r = text(SMALL_SP, false, 0xCCFFFFFF);
+      r.setText(range);
+      r.setPadding(0, dp(4), 0, 0);
+      facts.addView(r);
+    }
+    LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    flp.leftMargin = dp(14);
+    now.addView(facts, flp);
+    LinearLayout.LayoutParams nlp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    nlp.topMargin = dp(12);
+    nlp.bottomMargin = dp(8);
+    col.addView(now, nlp);
+
+    // The list starts at the hour the forecast was fetched, which may be a while ago: rows start after this hour.
+    int nowHour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY);
+    int first = 1;
+    for (int i = 0; i < w.hours.size(); ++i)
+      if (w.hours.get(i).hour == nowHour)
+      {
+        first = i + 1;
+        break;
+      }
+    int last = Math.min(w.hours.size() - 1, first + kForecastHours - 1);
+    boolean marked = false;
+    for (int i = first; i <= last; ++i)
+    {
+      id.moto.link.protocol.Messages.Weather.Hour h = w.hours.get(i);
+      boolean hot = !marked && h.pop >= kRainHighlightPop;
+      marked |= hot;
+      if (!hot)
+      {
+        View rule = new View(mActivity);
+        rule.setBackgroundColor(0x1FFFFFFF);
+        col.addView(rule, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
+      }
+      col.addView(hourRow(h, hot, dark), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+    }
+    return col;
+  }
+
+  @NonNull
+  private View hourRow(@NonNull id.moto.link.protocol.Messages.Weather.Hour h, boolean hot, boolean dark)
+  {
+    LinearLayout row = new LinearLayout(mActivity);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setPadding(dp(6), 0, dp(8), 0);
+    if (hot)
+      row.setBackground(MotoColors.rounded(dark ? 0x2E4AA3FF : 0x40FFFFFF, dp(10)));
+    TextView time = text(17, false, Color.WHITE);
+    time.setText(String.format(Locale.ROOT, "%02d:00", h.hour));
+    row.addView(time, new LinearLayout.LayoutParams(dp(64), ViewGroup.LayoutParams.WRAP_CONTENT));
+    TextView icon = text(19, false, Color.WHITE);
+    icon.setText(hourIcon(h));
+    row.addView(icon, new LinearLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.WRAP_CONTENT));
+    TextView temp = text(18, true, Color.WHITE);
+    temp.setText(h.temp + "°");
+    row.addView(temp, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    int dropColor = hot ? (dark ? 0xFFBFE0FF : 0xFF0B3D91) : 0xD9FFFFFF;
+    TextView pop = text(16, hot, dropColor);
+    android.graphics.drawable.Drawable drop = mActivity.getDrawable(app.organicmaps.R.drawable.moto_wx_drop).mutate();
+    drop.setTint(dropColor);
+    int size = dp(14);
+    drop.setBounds(0, 0, size, size);
+    pop.setCompoundDrawables(drop, null, null, null);
+    pop.setCompoundDrawablePadding(dp(4));
+    pop.setText(h.pop + "%");
+    row.addView(pop);
+    return row;
+  }
+
+  @NonNull
+  private static String hourIcon(@NonNull id.moto.link.protocol.Messages.Weather.Hour h)
+  {
+    if (id.moto.link.protocol.Forecast.isWet(h))
+      return "🌧";
+    boolean day = h.hour >= 6 && h.hour < 18;
+    if (h.code <= 1)
+      return day ? "☀️" : "🌙";
+    return "☁️";
   }
 
   @NonNull

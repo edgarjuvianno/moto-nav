@@ -904,6 +904,10 @@ public final class MotoBar extends LinearLayout
 
     mWxBox = new MotoWeatherCard(activity);
     mWxBox.setVisibility(GONE);
+    mWxBox.setOnClickListener(v -> {
+      if (mWeather != null && mPanels != null)
+        mPanels.openWeather(mWeather, mWxDay);
+    });
     mWxNav = new MotoWeatherCard(activity);
     mWxNavPage = new MotoFit(activity, mWxNav);
     mInfoCard.addView(new MotoFit(activity, mWxBox),
@@ -2586,7 +2590,8 @@ public final class MotoBar extends LinearLayout
   /// Forecasts older than this give the card back to the speed readout.
   private static final long WEATHER_FRESH_MS = 3 * 3600_000L;
 
-  private static final long WEATHER_STALE_MIN = 30;
+  private static final long WEATHER_STALE_MIN = 60;
+  private boolean mWxDay = true;
 
   private static boolean isDayHour()
   {
@@ -2637,11 +2642,10 @@ public final class MotoBar extends LinearLayout
     boolean day = loc != null ? app.organicmaps.sdk.Framework.nativeIsDayTime(now / 1000, loc.getLatitude(),
                                                                                loc.getLongitude())
                               : isDayHour();
-    // A forecast is refreshed every 15 minutes; one older than that could not be, so its age is shown.
+    mWxDay = day;
+    // A forecast is refreshed every 15 minutes; its age only matters once it is over an hour old.
     long ageMin = (now - w.time * 1000) / 60_000L;
-    String age = ageMin < WEATHER_STALE_MIN ? null
-               : ageMin < 60               ? "updated " + ageMin + " min ago"
-                                           : "updated " + (ageMin / 60) + " h ago";
+    String age = ageMin < WEATHER_STALE_MIN ? null : "updated " + (ageMin / 60) + " h ago";
     mWxBox.render(w, day, age);
     mWxNav.render(w, day, age);
     updateIdleCard(RoutingController.get().isNavigating());
