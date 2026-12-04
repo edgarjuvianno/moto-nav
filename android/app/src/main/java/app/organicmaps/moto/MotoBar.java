@@ -1212,8 +1212,10 @@ public final class MotoBar extends LinearLayout
     mNavBox.addView(bottomRow,
                     new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     mNavBox.setVisibility(GONE);
-    mInfoCard.addView(mNavBox, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                                                                           ViewGroup.LayoutParams.MATCH_PARENT));
+    // Shrinks evenly when the next-stop line leaves too little room for the turn row.
+    mInfoCard.addView(new MotoFit(activity, mNavBox),
+                      new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                                  ViewGroup.LayoutParams.MATCH_PARENT));
     LinearLayout.LayoutParams infoLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, kHomeInfoWeight);
     mSide.addView(mInfoCard, infoLp);
 
