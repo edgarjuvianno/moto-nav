@@ -19,12 +19,20 @@ public final class Messages
   public static final class Hello
   {
     public final int version;
+    /// See {@link Protocol#MINOR}.
+    public final int minor;
     public final String app;
     public final String name;
 
     public Hello(int version, String app, String name)
     {
+      this(version, 0, app, name);
+    }
+
+    public Hello(int version, int minor, String app, String name)
+    {
       this.version = version;
+      this.minor = minor;
       this.app = app;
       this.name = name;
     }
@@ -133,6 +141,26 @@ public final class Messages
     }
   }
 
+  /// A trip sent from the phone, already parsed from GPX there: start first, destination last.
+  public static final class Trip
+  {
+    public final String id;
+    public final String name;
+    public final List<Gpx.Point> points;
+    /// Flat [lat0, lon0, ...] for the map.
+    public final double[] line;
+    public final double meters;
+
+    public Trip(String id, String name, List<Gpx.Point> points, double[] line, double meters)
+    {
+      this.id = id;
+      this.name = name;
+      this.points = points;
+      this.line = line;
+      this.meters = meters;
+    }
+  }
+
   /// Forecast for the phone's position. Codes are WMO weather codes.
   public static final class Weather
   {
@@ -183,6 +211,7 @@ public final class Messages
   {
     Map<String, Object> o = new LinkedHashMap<>();
     o.put("v", Protocol.VERSION);
+    o.put("m", Protocol.MINOR);
     o.put("app", app);
     o.put("name", name);
     return Message.json(Protocol.HELLO, Json.write(o));
@@ -194,7 +223,7 @@ public final class Messages
     int v = Json.getInt(o, "v", -1);
     if (v < 0)
       throw new ProtocolException("hello without version");
-    return new Hello(v, Json.getString(o, "app", ""), Json.getString(o, "name", ""));
+    return new Hello(v, Json.getInt(o, "m", 0), Json.getString(o, "app", ""), Json.getString(o, "name", ""));
   }
 
   public static Message battery(int level, boolean charging)
@@ -493,6 +522,87 @@ public final class Messages
     if (m.type != Protocol.PING && m.type != Protocol.PONG)
       throw new ProtocolException("not a ping/pong: " + m);
     return Json.getLong(Json.parseObject(m.text()), "t", 0);
+  }
+
+  /// The line is simplified further until the message fits {@link Protocol#MAX_MESSAGE}.
+  public static Message trip(Trip t)
+  {
+    double[] line = t.line;
+    double tolerance = Gpx.LINE_TOLERANCE_M;
+    while (true)
+    {
+      Message m = trip(t, line);
+      if (m.payload.length <= Protocol.MAX_MESSAGE || line.length <= 4)
+        return m;
+      tolerance *= 2;
+      line = Geo.simplify(t.line, tolerance);
+    }
+  }
+
+  private static Message trip(Trip t, double[] line)
+  {
+    List<Object> pts = new ArrayList<>();
+    for (Gpx.Point p : t.points)
+    {
+      Map<String, Object> po = new LinkedHashMap<>();
+      po.put("n", cut(p.name, Protocol.MAX_TITLE));
+      po.put("la", Math.round(p.lat * 1e6) / 1e6);
+      po.put("lo", Math.round(p.lon * 1e6) / 1e6);
+      if (p.via)
+        po.put("v", true);
+      pts.add(po);
+    }
+    Map<String, Object> o = new LinkedHashMap<>();
+    o.put("id", t.id);
+    o.put("name", cut(t.name, Protocol.MAX_TITLE));
+    o.put("m", Math.round(t.meters));
+    o.put("pts", pts);
+    o.put("line", Polyline.encode(line));
+    return Message.json(Protocol.TRIP, Json.write(o));
+  }
+
+  @SuppressWarnings("unchecked")
+  public static Trip parseTrip(Message m) throws ProtocolException
+  {
+    Map<String, Object> o = object(m, Protocol.TRIP);
+    String id = Json.getString(o, "id", "");
+    if (id.isEmpty())
+      throw new ProtocolException("trip without id");
+    List<Gpx.Point> points = new ArrayList<>();
+    if (o.get("pts") instanceof List<?> list)
+      for (Object item : list)
+      {
+        if (!(item instanceof Map))
+          throw new ProtocolException("bad trip point");
+        Map<String, Object> p = (Map<String, Object>) item;
+        double lat = Json.getDouble(p, "la", Double.NaN);
+        double lon = Json.getDouble(p, "lo", Double.NaN);
+        if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180))
+          throw new ProtocolException("bad trip point");
+        points.add(new Gpx.Point(Json.getString(p, "n", ""), lat, lon, Json.getBoolean(p, "v", false)));
+      }
+    if (points.size() < 2 || points.size() > Gpx.MAX_STOPS)
+      throw new ProtocolException("trip with " + points.size() + " points");
+    double[] line = Polyline.decode(Json.getString(o, "line", ""));
+    return new Trip(id, Json.getString(o, "name", ""), points, line, Json.getDouble(o, "m", Geo.lengthMeters(line)));
+  }
+
+  public static Message tripAck(String id)
+  {
+    return Message.json(Protocol.TRIP_ACK, Json.write(Collections.singletonMap("id", id)));
+  }
+
+  public static String parseTripAck(Message m) throws ProtocolException
+  {
+    String id = Json.getString(object(m, Protocol.TRIP_ACK), "id", "");
+    if (id.isEmpty())
+      throw new ProtocolException("trip_ack without id");
+    return id;
+  }
+
+  private static String cut(String s, int max)
+  {
+    return s.length() <= max ? s : s.substring(0, max);
   }
 
   private static Map<String, Object> object(Message m, int type) throws ProtocolException
