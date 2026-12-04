@@ -36,16 +36,30 @@ public final class MotoUpdater
     public final String notes;
     public final String apkUrl;
     public final long size;
-    @Nullable
+    /// GitHub's SHA-256 of the asset; the download must match it.
+    @NonNull
     public final String sha256;
 
-    Release(@NonNull String version, @NonNull String notes, @NonNull String apkUrl, long size, @Nullable String sha256)
+    Release(@NonNull String version, @NonNull String notes, @NonNull String apkUrl, long size, @NonNull String sha256)
     {
       this.version = version;
       this.notes = notes;
       this.apkUrl = apkUrl;
       this.size = size;
       this.sha256 = sha256;
+    }
+
+    /// The head unit's own APK: MotoNav-vX.Y.Z-arm64.apk, or RYDNEX-vX.Y.Z-arm64.apk after the rename. Releases also
+    /// carry RYDNEX-LINK-vX.Y.Z.apk for the phone, which must never match.
+    static boolean isHeadUnitApk(@NonNull String name)
+    {
+      String lower = name.toLowerCase(Locale.ROOT);
+      if (!lower.endsWith(".apk"))
+        return false;
+      if (lower.startsWith("motonav-"))
+        return true;
+      else
+        return lower.startsWith("rydnex-v");
     }
 
     public boolean isNewer()
@@ -165,15 +179,15 @@ public final class MotoUpdater
     for (int i = 0; i < assets.length(); i++)
     {
       JSONObject a = assets.getJSONObject(i);
-      String name = a.optString("name", "");
-      // Releases also carry the RYDNEX LINK phone app; only the head unit's own APK counts.
-      String lower = name.toLowerCase(Locale.ROOT);
-      if (!lower.endsWith(".apk") || !lower.startsWith("motonav-"))
+      if (!Release.isHeadUnitApk(a.optString("name", "")))
         continue;
       String digest = a.optString("digest", "");
-      String sha = digest.startsWith("sha256:") ? digest.substring(7).toLowerCase(Locale.ROOT) : null;
-      return new Release(tag.replaceFirst("^[vV]", ""), json.optString("body", ""),
-                         a.getString("browser_download_url"), a.optLong("size", 0), sha);
+      // Without GitHub's checksum the download can't be checked, so it isn't offered.
+      if (!digest.startsWith("sha256:"))
+        return null;
+      String sha = digest.substring(7).toLowerCase(Locale.ROOT);
+      return new Release(tag.replaceFirst("^[vV]", ""), json.optString("body", ""), a.getString("browser_download_url"),
+                         a.optLong("size", 0), sha);
     }
     return null;
   }
@@ -197,7 +211,7 @@ public final class MotoUpdater
             if (!f.equals(apk))
               f.delete();
         download(release, apk, callback);
-        if (release.sha256 != null && !release.sha256.equals(sha256(apk)))
+        if (!release.sha256.equals(sha256(apk)))
           throw new IllegalStateException("Checksum mismatch");
         post(callback, "Installing…", false);
         install(app, apk, callback);
@@ -258,7 +272,8 @@ public final class MotoUpdater
 
   private static void installWithRoot(@NonNull File apk, @NonNull InstallCallback callback)
   {
-    String out = MotoRoot.runSync("pm install -r -i " + BuildConfig.APPLICATION_ID + " \"" + apk.getAbsolutePath() + "\"");
+    String out =
+        MotoRoot.runSync("pm install -r -i " + BuildConfig.APPLICATION_ID + " \"" + apk.getAbsolutePath() + "\"");
     sBusy = false;
     apk.delete();
     post(callback, out.contains("Success") ? "Updated, restarting…" : "Update failed: " + out.trim(), true);
@@ -277,7 +292,8 @@ public final class MotoUpdater
       int id = installer.createSession(params);
       try (PackageInstaller.Session session = installer.openSession(id))
       {
-        try (InputStream in = new FileInputStream(apk); OutputStream out = session.openWrite("base.apk", 0, apk.length()))
+        try (InputStream in = new FileInputStream(apk);
+             OutputStream out = session.openWrite("base.apk", 0, apk.length()))
         {
           byte[] buf = new byte[64 * 1024];
           int n;
