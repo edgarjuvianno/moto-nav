@@ -2274,9 +2274,13 @@ public final class MotoBar extends LinearLayout
     }
     else
     {
-      bg = new android.graphics.drawable.GradientDrawable();
-      bg.setColor(c.card);
-      bg.setStroke(dp(1), 0x1F000000);
+      // The same brand cover as dark, kept pale so the dark text stays readable.
+      bg = cover ? new android.graphics.drawable.GradientDrawable(
+                       android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[] {0xFFFBE3E5, 0xFFE6EBF1})
+                 : new android.graphics.drawable.GradientDrawable();
+      if (!cover)
+        bg.setColor(c.card);
+      bg.setStroke(dp(1), 0xFFD5DBE2);
     }
     bg.setCornerRadius(dp(24));
     mMediaCard.setBackground(bg);
