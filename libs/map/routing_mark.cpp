@@ -82,7 +82,8 @@ RouteMarkPoint::RouteMarkPoint(m2::PointD const & ptOrg) : UserMark(ptOrg, Type:
 dp::Anchor RouteMarkPoint::GetAnchor() const
 {
   // Search result symbols are pins standing on the point.
-  if (m_markData.m_pointType == RouteMarkType::Finish || (HasIcon() && m_markData.m_symbol.starts_with("search-result")))
+  if (m_markData.m_pointType == RouteMarkType::Finish ||
+      (HasIcon() && m_markData.m_symbol.starts_with("search-result")))
     return dp::Bottom;
   return dp::Center;
 }

@@ -187,8 +187,7 @@ public final class MotoTripPlans
       }
     }
     catch (JSONException ignored)
-    {
-    }
+    {}
     return out;
   }
 
@@ -237,8 +236,7 @@ public final class MotoTripPlans
       }
     }
     catch (JSONException ignored)
-    {
-    }
+    {}
     prefs(c).edit().putString(KEY, arr.toString()).apply();
   }
 

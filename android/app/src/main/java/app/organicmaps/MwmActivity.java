@@ -1250,8 +1250,9 @@ public class MwmActivity extends BaseMwmFragmentActivity
   public boolean handleBackPress()
   {
     final RoutingController routingController = RoutingController.get();
-    return (app.organicmaps.moto.MotoBar.handleBack() || closeBottomSheet(MAIN_MENU_ID) || closeBottomSheet(LAYERS_MENU_ID) || collapseNavMenu() || closePlacePage()
-            || closePositionChooser() || closeSearchFragment() || routingController.resetToPlanningStateIfNavigating()
+    return (app.organicmaps.moto.MotoBar.handleBack() || closeBottomSheet(MAIN_MENU_ID)
+            || closeBottomSheet(LAYERS_MENU_ID) || collapseNavMenu() || closePlacePage() || closePositionChooser()
+            || closeSearchFragment() || routingController.resetToPlanningStateIfNavigating()
             || routingController.cancel());
   }
 
