@@ -10,15 +10,17 @@ import java.util.Arrays;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
-// One sample per second of a ride behind the trip charts: GPS speed and altitude, and the phone's tilt.
+// One sample per second of a ride behind the trip charts: GPS speed and altitude, and the turning (yaw) rate.
 // Kept free of Android types so the encoding and the maths can be unit tested.
 final class MotoTripSamples
 {
-  private static final int VERSION = 1;
+  // 1 stored the gravity tilt, which a leaning bike in a steady turn hardly changes; 2 stores the yaw rate instead.
+  private static final int VERSION = 2;
+  private static final int YAW_SCALE = 1000;
   private static final short MISSING = Short.MIN_VALUE;
   private static final float G = 9.81f;
-  // Below this speed the bike may stand on its side stand, so its tilt does not tell where upright is.
-  private static final float RIDING_KMH = 15f;
+  private static final float LEAN_MIN_KMH = 10f;
+  private static final float LEAN_MAX_DEG = 60f;
 
   private MotoTripSamples() {}
 
@@ -27,14 +29,14 @@ final class MotoTripSamples
   {
     final float[] speedKmh;
     final float[] altitudeM;
-    // Angle of gravity in the screen plane, in degrees; positive when the top of the screen leans left.
-    final float[] tiltDeg;
+    // Turning rate about the vertical in rad/s, positive when turning left.
+    final float[] yawRate;
 
-    Raw(@NonNull float[] speedKmh, @NonNull float[] altitudeM, @NonNull float[] tiltDeg)
+    Raw(@NonNull float[] speedKmh, @NonNull float[] altitudeM, @NonNull float[] yawRate)
     {
       this.speedKmh = speedKmh;
       this.altitudeM = altitudeM;
-      this.tiltDeg = tiltDeg;
+      this.yawRate = yawRate;
     }
 
     int size()
@@ -67,11 +69,11 @@ final class MotoTripSamples
     private final long mStart;
     private float[] mSpeed = new float[0];
     private float[] mAltitude = new float[0];
-    private float[] mTilt = new float[0];
+    private float[] mYaw = new float[0];
     private int mSize;
-    private int mTiltSecond = -1;
-    private double mTiltSum;
-    private int mTiltCount;
+    private int mYawSecond = -1;
+    private double mYawSum;
+    private int mYawCount;
 
     Recorder(long start)
     {
@@ -86,7 +88,7 @@ final class MotoTripSamples
       grow(n);
       System.arraycopy(saved.speedKmh, 0, mSpeed, 0, n);
       System.arraycopy(saved.altitudeM, 0, mAltitude, 0, n);
-      System.arraycopy(saved.tiltDeg, 0, mTilt, 0, n);
+      System.arraycopy(saved.yawRate, 0, mYaw, 0, n);
     }
 
     long start()
@@ -104,38 +106,35 @@ final class MotoTripSamples
       mAltitude[i] = altitudeM;
     }
 
-    // Gravity as the sensor reports it (pointing up) in device axes, and the display rotation (0-3).
-    void onGravity(long timeMs, float x, float y, int rotation)
+    // The gyroscope's rate about the vertical, positive when turning left; averaged per second.
+    void onYawRate(long timeMs, float radPerSec)
     {
       int i = second(timeMs);
       if (i < 0)
         return;
-      if (i != mTiltSecond)
-        flushTilt();
-      mTiltSecond = i;
-      float tilt = tiltDegrees(x, y, rotation);
-      if (Float.isNaN(tilt))
-        return;
-      mTiltSum += tilt;
-      mTiltCount++;
+      if (i != mYawSecond)
+        flushYaw();
+      mYawSecond = i;
+      mYawSum += radPerSec;
+      mYawCount++;
     }
 
     @NonNull
     Raw raw()
     {
-      flushTilt();
-      return new Raw(Arrays.copyOf(mSpeed, mSize), Arrays.copyOf(mAltitude, mSize), Arrays.copyOf(mTilt, mSize));
+      flushYaw();
+      return new Raw(Arrays.copyOf(mSpeed, mSize), Arrays.copyOf(mAltitude, mSize), Arrays.copyOf(mYaw, mSize));
     }
 
-    private void flushTilt()
+    private void flushYaw()
     {
-      if (mTiltSecond >= 0 && mTiltCount > 0)
+      if (mYawSecond >= 0 && mYawCount > 0)
       {
-        grow(mTiltSecond + 1);
-        mTilt[mTiltSecond] = (float) (mTiltSum / mTiltCount);
+        grow(mYawSecond + 1);
+        mYaw[mYawSecond] = (float) (mYawSum / mYawCount);
       }
-      mTiltSum = 0;
-      mTiltCount = 0;
+      mYawSum = 0;
+      mYawCount = 0;
     }
 
     private int second(long timeMs)
@@ -152,7 +151,7 @@ final class MotoTripSamples
         int capacity = Math.max(size, mSpeed.length * 2 + 60);
         mSpeed = grown(mSpeed, capacity);
         mAltitude = grown(mAltitude, capacity);
-        mTilt = grown(mTilt, capacity);
+        mYaw = grown(mYaw, capacity);
       }
       mSize = size;
     }
@@ -166,69 +165,40 @@ final class MotoTripSamples
     }
   }
 
-  // Rotates device axes into screen axes so left and right follow how the head unit is mounted.
-  static float tiltDegrees(float x, float y, int rotation)
-  {
-    float sx;
-    float sy;
-    switch (rotation)
-    {
-    case 1 ->
-    {
-      sx = -y;
-      sy = x;
-    }
-    case 2 ->
-    {
-      sx = -x;
-      sy = -y;
-    }
-    case 3 ->
-    {
-      sx = y;
-      sy = -x;
-    }
-    default ->
-    {
-      sx = x;
-      sy = y;
-    }
-    }
-    // A phone lying flat has gravity across the screen plane, so it shows no lean.
-    if (Math.hypot(sx, sy) < 0.5f * G)
-      return Float.NaN;
-    return (float) Math.toDegrees(Math.atan2(sx, sy));
-  }
-
   @NonNull
   static Series analyze(@NonNull Raw raw)
   {
     int n = raw.size();
-    float upright = uprightTilt(raw);
     float[] lean = new float[n];
+    float[] slope = new float[n];
+    for (int i = 0; i < n; i++)
+    {
+      // In a steady turn the lean balances the turn: tan(lean) = speed × yaw rate / g. Gravity alone can't show
+      // it, since the bike leans into the very force that would tilt it. Only while riding, and never over 60°.
+      float l = (float) Math.toDegrees(Math.atan(raw.speedKmh[i] / 3.6f * raw.yawRate[i] / G));
+      lean[i] = !(raw.speedKmh[i] >= LEAN_MIN_KMH) || !(Math.abs(l) <= LEAN_MAX_DEG) ? Float.NaN : l;
+      // Central difference over two seconds smooths the GPS speed jitter.
+      boolean edge = i == 0 || i == n - 1;
+      slope[i] = edge ? Float.NaN : (raw.speedKmh[i + 1] - raw.speedKmh[i - 1]) / 3.6f / 2f;
+    }
+    // Averaged over three seconds, so engine vibration and GPS noise don't show as spikes.
     float[] accel = new float[n];
     for (int i = 0; i < n; i++)
     {
-      lean[i] = Float.isNaN(upright) ? Float.NaN : raw.tiltDeg[i] - upright;
-      // Central difference over two seconds smooths the GPS speed jitter.
-      boolean edge = i == 0 || i == n - 1;
-      accel[i] = edge ? Float.NaN : (raw.speedKmh[i + 1] - raw.speedKmh[i - 1]) / 3.6f / 2f;
+      accel[i] = Float.NaN;
+      if (Float.isNaN(slope[i]))
+        continue;
+      float sum = 0;
+      int count = 0;
+      for (int j = Math.max(0, i - 1); j <= Math.min(n - 1, i + 1); j++)
+        if (!Float.isNaN(slope[j]))
+        {
+          sum += slope[j];
+          count++;
+        }
+      accel[i] = sum / count;
     }
     return new Series(raw.speedKmh, raw.altitudeM, lean, accel);
-  }
-
-  // A bike rides upright most of the time, so the median tilt while moving is where the mount sits upright.
-  private static float uprightTilt(@NonNull Raw raw)
-  {
-    float[] moving = new float[raw.size()];
-    int count = 0;
-    for (int i = 0; i < raw.size(); i++)
-      if (!Float.isNaN(raw.tiltDeg[i]) && raw.speedKmh[i] >= RIDING_KMH)
-        moving[count++] = raw.tiltDeg[i];
-    if (count == 0)
-      return Float.NaN;
-    Arrays.sort(moving, 0, count);
-    return moving[count / 2];
   }
 
   @NonNull
@@ -241,7 +211,7 @@ final class MotoTripSamples
       out.writeInt(raw.size());
       write(out, raw.speedKmh, 10);
       write(out, raw.altitudeM, 1);
-      write(out, raw.tiltDeg, 10);
+      write(out, raw.yawRate, YAW_SCALE);
     }
     return bytes.toByteArray();
   }
@@ -252,10 +222,16 @@ final class MotoTripSamples
     try (DataInputStream in = new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(data))))
     {
       int version = in.readUnsignedByte();
-      if (version != VERSION)
+      if (version != 1 && version != VERSION)
         throw new IOException("Unknown trip samples version " + version);
       int n = in.readInt();
-      return new Raw(read(in, n, 10), read(in, n, 1), read(in, n, 10));
+      float[] speed = read(in, n, 10);
+      float[] altitude = read(in, n, 1);
+      float[] yaw = read(in, n, version == 1 ? 10 : YAW_SCALE);
+      // Version 1 kept a tilt that doesn't show lean; those trips have no lean.
+      if (version == 1)
+        Arrays.fill(yaw, Float.NaN);
+      return new Raw(speed, altitude, yaw);
     }
   }
 
