@@ -2109,9 +2109,10 @@ public final class MotoBar extends LinearLayout
     boolean fresh = mLocation != null && mFixTime > 0 && SystemClock.elapsedRealtime() - mFixTime < 4000L;
     Location loc = mLocation;
     updateRiding(fresh && loc != null && loc.hasSpeed(), loc != null && loc.hasSpeed() ? loc.getSpeed() * 3.6f : 0f);
-    if (fresh && loc != null && loc.hasSpeed())
+    if (fresh && loc != null)
     {
-      mSpeed.setText(String.valueOf(Math.round(loc.getSpeed() * 3.6f)));
+      // A fix without speed is standing still: 0, and "–" only without a fix.
+      mSpeed.setText(String.valueOf(loc.hasSpeed() ? Math.round(loc.getSpeed() * 3.6f) : 0));
       mSpeed.setTextColor(mColors.text);
       mNavSpeed.setText(mSpeed.getText());
       mNavSpeed.setTextColor(mColors.text);

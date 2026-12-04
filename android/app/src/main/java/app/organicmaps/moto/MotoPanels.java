@@ -1031,7 +1031,7 @@ final class MotoPanels implements SearchListener
     {
       TextView s = text(SMALL_SP + 1, false, c.textDim);
       s.setText(sub);
-      s.setSingleLine(true);
+      s.setMaxLines(2);
       s.setEllipsize(TextUtils.TruncateAt.END);
       LinearLayout.LayoutParams lp =
           new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1055,6 +1055,14 @@ final class MotoPanels implements SearchListener
         new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     flp.topMargin = dp(18);
     body.addView(facts, flp);
+    TextView order = text(SMALL_SP + 1, false, c.textDim);
+    order.setText(stopOrder(name, c.accent));
+    order.setMaxLines(2);
+    order.setEllipsize(TextUtils.TruncateAt.END);
+    LinearLayout.LayoutParams olp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    olp.topMargin = dp(14);
+    body.addView(order, olp);
     col.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
     TextView add = button("Add as next stop", true);
@@ -1067,6 +1075,43 @@ final class MotoPanels implements SearchListener
     });
     col.addView(add, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(BUTTON_DP)));
     return col;
+  }
+
+  /// Where a next stop goes: You → new stop → the stop after it, if any → destination.
+  @NonNull
+  private CharSequence stopOrder(@NonNull String stop, int accent)
+  {
+    String next = null;
+    String dest = null;
+    int stops = 0;
+    RouteMarkData[] points = Framework.nativeGetRoutePoints();
+    if (points != null)
+    {
+      int count = points.length;
+      RouteMarkData[] ordered = points.clone();
+      java.util.Arrays.sort(ordered, java.util.Comparator.comparingInt(m -> routeIndex(m, count)));
+      for (RouteMarkData m : ordered)
+        if (m.mPointType == RouteMarkType.Finish)
+          dest = m.mTitle;
+        else if (m.mPointType == RouteMarkType.Intermediate && !MotoGpxImport.VIA_TITLE.equals(m.mTitle))
+        {
+          if (next == null)
+            next = m.mTitle;
+          stops++;
+        }
+    }
+    android.text.SpannableStringBuilder s = new android.text.SpannableStringBuilder("You  →  ");
+    int start = s.length();
+    s.append(stop);
+    s.setSpan(new android.text.style.ForegroundColorSpan(accent), start, s.length(), 0);
+    s.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), start, s.length(), 0);
+    if (next != null)
+      s.append("  →  ").append(next);
+    if (stops > 1)
+      s.append("  →  …");
+    if (dest != null && !dest.isEmpty())
+      s.append("  →  ").append(dest);
+    return s;
   }
 
   @NonNull
@@ -2904,7 +2949,7 @@ final class MotoPanels implements SearchListener
                            Framework.nativeRemoveRoutePoint(RouteMarkType.Intermediate, vias.get(k));
                          RoutingController.get().checkAndBuildRoute();
                          render();
-                       }, null), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ROW_DP)));
+                       }, null), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         if (m.mPointType == RouteMarkType.Intermediate && vias.contains(m.mIntermediateIndex))
           continue;
         String label = m.mPointType == RouteMarkType.Start  ? "From"
@@ -2923,10 +2968,11 @@ final class MotoPanels implements SearchListener
           };
         }
         // Only stops and the destination can be reordered; the ride always begins at the start point.
-        boolean movable = m.mPointType != RouteMarkType.Start && count > 2 && vias.isEmpty();
+        // Handles only with two or more stops: with one there is nothing to order.
+        boolean movable = m.mPointType != RouteMarkType.Start && count > 3 && vias.isEmpty();
         Runnable change = m.mPointType == RouteMarkType.Start ? this::pickStart : null;
         card.addView(stopRow(label, name, movable ? dragHandle(card, index, count - 1) : null, remove, change),
-                     new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ROW_DP)));
+                     new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
       }
     }
     if (rc.getStartPoint() != null && rc.getEndPoint() != null && !Framework.nativeIsRoutePointsLimitReached())
@@ -2935,7 +2981,7 @@ final class MotoPanels implements SearchListener
                      mExplicit = Mode.SEARCH;
                      sync();
                      setQuery("", false);
-                   }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(ROW_DP)));
+                   }), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     ScrollView scroll = new ScrollView(mActivity);
     scroll.addView(
         card, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -3245,12 +3291,13 @@ final class MotoPanels implements SearchListener
     LinearLayout row = new LinearLayout(mActivity);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setMinimumHeight(dp(ROW_DP));
     TextView l = text(SMALL_SP - 1, true, onClick != null ? c.accent : c.textDim);
     l.setText(label.toUpperCase(Locale.ROOT));
     row.addView(l, new LinearLayout.LayoutParams(dp(48), ViewGroup.LayoutParams.WRAP_CONTENT));
     TextView n = text(BODY_SP, true, onClick != null ? c.accent : c.text);
     n.setText(name);
-    n.setSingleLine(true);
+    n.setMaxLines(2);
     n.setEllipsize(TextUtils.TruncateAt.END);
     row.addView(n, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     if (remove != null)
