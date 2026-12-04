@@ -56,9 +56,12 @@ public final class Gpx
     public final double meters;
     // Routes (or tracks) in the file; only the first one is used.
     public final int routeCount;
+    // Points of the <rte> used, 0 when the stops come from a track or waypoints.
+    public final int routePoints;
 
-    Trip(String name, List<Point> points, double[] line, double meters, int routeCount)
+    Trip(String name, List<Point> points, double[] line, double meters, int routeCount, int routePoints)
     {
+      this.routePoints = routePoints;
       this.name = name;
       this.points = points;
       this.line = line;
@@ -130,8 +133,10 @@ public final class Gpx
     List<Point> stops;
     List<Point> lineSource;
     int routeCount;
+    int routePoints = 0;
     if (h.rte.size() >= 2)
     {
+      routePoints = h.rte.size();
       routeCount = h.rteCount;
       stops = h.rte.size() <= MAX_STOPS ? new ArrayList<>(h.rte) : thinRoute(h.rte);
       lineSource = track != null ? track : h.rte;
@@ -152,7 +157,8 @@ public final class Gpx
       throw new GpxException(GpxException.Reason.NO_ROUTE);
 
     double[] line = flat(lineSource);
-    return new Trip(name, cap(stops), Geo.simplify(line, LINE_TOLERANCE_M), Geo.lengthMeters(line), routeCount);
+    return new Trip(name, cap(stops), Geo.simplify(line, LINE_TOLERANCE_M), Geo.lengthMeters(line), routeCount,
+                    routePoints);
   }
 
   // Named route points stay; dropped shaping points come back as vias with the track rule.

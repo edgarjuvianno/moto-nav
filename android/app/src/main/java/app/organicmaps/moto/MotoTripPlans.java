@@ -67,14 +67,23 @@ public final class MotoTripPlans
     // Null for plans saved before the route line was stored.
     @Nullable
     public final SavedRoute route;
+    // Imported and not opened yet: the list shows a New label.
+    public final boolean fresh;
 
     public Plan(@NonNull String name, @Nullable Waypoint start, @NonNull List<Waypoint> waypoints,
                 @Nullable SavedRoute route)
+    {
+      this(name, start, waypoints, route, false);
+    }
+
+    public Plan(@NonNull String name, @Nullable Waypoint start, @NonNull List<Waypoint> waypoints,
+                @Nullable SavedRoute route, boolean fresh)
     {
       this.name = name;
       this.start = start;
       this.waypoints = Collections.unmodifiableList(new ArrayList<>(waypoints));
       this.route = route;
+      this.fresh = fresh;
     }
 
     @NonNull
@@ -83,9 +92,19 @@ public final class MotoTripPlans
       return waypoints.get(waypoints.size() - 1);
     }
 
+    // Stops between start and destination, not counting via points.
     public int stopCount()
     {
-      return waypoints.size() - 1;
+      return waypoints.size() - 1 - viaCount();
+    }
+
+    public int viaCount()
+    {
+      int n = 0;
+      for (Waypoint w : waypoints)
+        if (w.via)
+          n++;
+      return n;
     }
   }
 
@@ -128,7 +147,7 @@ public final class MotoTripPlans
                      .thenComparingInt(p -> p.mIntermediateIndex));
     List<Waypoint> out = new ArrayList<>();
     for (RouteMarkData p : ordered)
-      out.add(new Waypoint(titleOf(p), p.mLat, p.mLon));
+      out.add(new Waypoint(titleOf(p), p.mLat, p.mLon, MotoGpxImport.VIA_TITLE.equals(p.mTitle)));
     return out;
   }
 
@@ -158,7 +177,7 @@ public final class MotoTripPlans
         JSONObject s = o.optJSONObject("s");
         Waypoint start = s == null ? null : new Waypoint(s.optString("t"), s.optDouble("la"), s.optDouble("lo"));
         if (!waypoints.isEmpty())
-          out.add(new Plan(o.optString("n"), start, waypoints, readRoute(o.optJSONObject("r"))));
+          out.add(new Plan(o.optString("n"), start, waypoints, readRoute(o.optJSONObject("r")), o.optBoolean("new")));
       }
     }
     catch (JSONException ignored)
@@ -195,6 +214,8 @@ public final class MotoTripPlans
           pts.put(wo);
         }
         JSONObject o = new JSONObject().put("n", p.name).put("w", pts);
+        if (p.fresh)
+          o.put("new", true);
         if (p.start != null)
           o.put("s", new JSONObject().put("t", p.start.title).put("la", p.start.lat).put("lo", p.start.lon));
         if (p.route != null)
@@ -220,6 +241,47 @@ public final class MotoTripPlans
     plans.removeIf(p -> p.name.equalsIgnoreCase(plan.name));
     plans.add(0, plan);
     save(c, plans);
+  }
+
+  // "Lembang loop" becomes "Lembang loop (2)" when that name is taken.
+  @NonNull
+  public static String uniqueName(@NonNull Context c, @NonNull String name)
+  {
+    return uniqueName(load(c), name);
+  }
+
+  @NonNull
+  static String uniqueName(@NonNull List<Plan> plans, @NonNull String name)
+  {
+    String candidate = name;
+    for (int n = 2; taken(plans, candidate); n++)
+      candidate = name + " (" + n + ")";
+    return candidate;
+  }
+
+  private static boolean taken(@NonNull List<Plan> plans, @NonNull String name)
+  {
+    for (Plan p : plans)
+      if (p.name.equalsIgnoreCase(name))
+        return true;
+    return false;
+  }
+
+  public static void markSeen(@NonNull Context c, @NonNull String name)
+  {
+    List<Plan> plans = load(c);
+    boolean changed = false;
+    for (int i = 0; i < plans.size(); i++)
+    {
+      Plan p = plans.get(i);
+      if (p.fresh && p.name.equals(name))
+      {
+        plans.set(i, new Plan(p.name, p.start, p.waypoints, p.route, false));
+        changed = true;
+      }
+    }
+    if (changed)
+      save(c, plans);
   }
 
   public static void delete(@NonNull Context c, @NonNull String name)
