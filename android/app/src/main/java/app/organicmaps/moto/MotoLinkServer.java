@@ -175,6 +175,8 @@ public final class MotoLinkServer
   private long mLinkedSince;
   private int mPhoneBattery = -1;
   private boolean mPhoneCharging;
+  private int mPhoneSignal = -1;
+  private String mPhoneNet = "";
   private boolean mVersionMismatch;
   private int mPhoneVersion;
 
@@ -492,6 +494,8 @@ public final class MotoLinkServer
     }
     mPhone = null;
     mPhoneBattery = -1;
+    mPhoneSignal = -1;
+    mPhoneNet = "";
     mSeenSaved = 0;
   }
 
@@ -658,6 +662,19 @@ public final class MotoLinkServer
   public boolean isPhoneCharging()
   {
     return mPhoneCharging;
+  }
+
+  /// Mobile signal bars 0..4, or -1 when unknown (not linked, no SIM or an older LINK app).
+  public int getPhoneSignal()
+  {
+    return mPhone == null ? -1 : mPhoneSignal;
+  }
+
+  /// "4G", "5G" and so on; empty when unknown.
+  @NonNull
+  public String getPhoneNet()
+  {
+    return mPhone == null ? "" : mPhoneNet;
   }
 
   /// Wall-clock time the current link came up, or 0.
@@ -979,6 +996,8 @@ public final class MotoLinkServer
     {
       mPhone = null;
       mPhoneBattery = -1;
+      mPhoneSignal = -1;
+      mPhoneNet = "";
       // The phone keeps ringing until it times out; nothing to wait for here.
       if (mFinding)
       {
@@ -1087,6 +1106,8 @@ public final class MotoLinkServer
         Messages.Battery b = Messages.parseBattery(m);
         mPhoneBattery = b.level;
         mPhoneCharging = b.charging;
+        mPhoneSignal = b.signal;
+        mPhoneNet = b.net;
         changed();
         break;
       case Protocol.NOTIF:

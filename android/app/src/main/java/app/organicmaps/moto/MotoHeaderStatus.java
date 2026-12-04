@@ -16,7 +16,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
 
-/// The right end of every screen header: RYDNEX battery, phone battery, then the time with the date beside it.
+/// The right end of every screen header: RYDNEX battery, phone battery and signal, then the time with the date.
 /// Polls while attached, since screens are short-lived and a few reads every 15 s cost nothing.
 final class MotoHeaderStatus extends LinearLayout
 {
@@ -27,6 +27,9 @@ final class MotoHeaderStatus extends LinearLayout
   private final TextView mBatteryText;
   private final ImageView mPhoneIcon;
   private final TextView mPhoneText;
+  private final MotoSignalDrawable mSignal = new MotoSignalDrawable();
+  private final ImageView mSignalIcon;
+  private final TextView mSignalText;
   private final TextView mClock;
   private final TextView mDate;
   private final Runnable mTick = this::tick;
@@ -45,6 +48,14 @@ final class MotoHeaderStatus extends LinearLayout
     addView(mBatteryText);
     addView(mPhoneIcon, iconParams(dp(12)));
     addView(mPhoneText);
+    mSignalIcon = new ImageView(context);
+    mSignalIcon.setImageDrawable(mSignal);
+    LayoutParams signalLp = new LayoutParams(dp(18), dp(15));
+    signalLp.leftMargin = dp(12);
+    signalLp.rightMargin = dp(3);
+    addView(mSignalIcon, signalLp);
+    mSignalText = text(14, true);
+    addView(mSignalText);
     mClock = text(24, true);
     mClock.setTextColor(colors.text);
     LayoutParams clp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
@@ -100,6 +111,11 @@ final class MotoHeaderStatus extends LinearLayout
     mPhoneText.setTextColor(phoneLow ? mColors.bad : mColors.textDim);
     mPhoneText.setText(connected && phone >= 0 ? phone + "%" : "");
     mPhoneText.setVisibility(connected && phone >= 0 ? VISIBLE : GONE);
+    int signal = link.getPhoneSignal();
+    mSignal.set(signal, mColors.textDim);
+    mSignalIcon.setVisibility(signal >= 0 ? VISIBLE : GONE);
+    mSignalText.setText(link.getPhoneNet());
+    mSignalText.setVisibility(signal >= 0 && !link.getPhoneNet().isEmpty() ? VISIBLE : GONE);
 
     removeCallbacks(mTick);
     postDelayed(mTick, kTickMs);

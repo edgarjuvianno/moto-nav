@@ -92,6 +92,9 @@ public final class MotoBar extends LinearLayout
   private final TextView mBatteryText;
   private final ImageView mPhoneIcon;
   private final TextView mPhoneText;
+  private final MotoSignalDrawable mSignal = new MotoSignalDrawable();
+  private final ImageView mSignalIcon;
+  private final TextView mSignalText;
   private boolean mPhoneLowWarned;
   private String mRainWarnedKey = "";
   private final TextView mSpeed;
@@ -901,6 +904,15 @@ public final class MotoBar extends LinearLayout
     mPhoneText = text(12, true);
     mPhoneText.setSingleLine(true);
     battRow.addView(mPhoneText);
+    mSignalIcon = new ImageView(activity);
+    mSignalIcon.setImageDrawable(mSignal);
+    LayoutParams signalLp = new LayoutParams(dp(14), dp(12));
+    signalLp.leftMargin = dp(8);
+    signalLp.rightMargin = dp(3);
+    battRow.addView(mSignalIcon, signalLp);
+    mSignalText = text(12, true);
+    mSignalText.setSingleLine(true);
+    battRow.addView(mSignalText);
     dateCol.addView(battRow, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     mStatus.addView(dateCol, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -1720,6 +1732,12 @@ public final class MotoBar extends LinearLayout
     mPhoneText.setTextColor(low ? mColors.bad : mColors.textDim);
     mPhoneText.setText(connected && level >= 0 ? level + "%" : "");
     mPhoneText.setVisibility(connected && level >= 0 ? VISIBLE : GONE);
+    int signal = link.getPhoneSignal();
+    mSignal.set(signal, mColors.textDim);
+    mSignalIcon.setVisibility(signal >= 0 ? VISIBLE : GONE);
+    mSignalText.setTextColor(mColors.textDim);
+    mSignalText.setText(link.getPhoneNet());
+    mSignalText.setVisibility(signal >= 0 && !link.getPhoneNet().isEmpty() ? VISIBLE : GONE);
   }
 
   @Nullable
