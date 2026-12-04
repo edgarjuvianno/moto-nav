@@ -9,9 +9,13 @@ RYDNEX turns a spare Android phone into a dashboard for your motorcycle. It runs
   <img src="docs/screenshots/home_dark.jpg" width="49%" alt="Home screen in dark theme"/>
 </p>
 <p align="center">
-  <img src="docs/screenshots/splash.jpg" width="32%" alt="Splash screen"/>
-  <img src="docs/screenshots/apps.jpg" width="32%" alt="App drawer"/>
-  <img src="docs/screenshots/settings.jpg" width="32%" alt="Settings with the splash picker"/>
+  <img src="docs/screenshots/trip_planner.jpg" width="49%" alt="Trip planner with two saved trips"/>
+  <img src="docs/screenshots/import_trip.jpg" width="49%" alt="Reviewing a trip imported from a GPX file"/>
+</p>
+<p align="center">
+  <img src="docs/screenshots/splash.jpg" width="37%" alt="Splash screen"/>
+  <img src="docs/screenshots/settings.jpg" width="37%" alt="Settings"/>
+  <img src="docs/screenshots/link_send_trip.jpg" width="21%" alt="Sending a GPX trip from RYDNEX LINK"/>
 </p>
 
 **New here?** Read the [user guide](docs/USER_GUIDE.md) · [Panduan pengguna (Bahasa Indonesia)](docs/USER_GUIDE.id.md)
@@ -25,6 +29,12 @@ RYDNEX turns a spare Android phone into a dashboard for your motorcycle. It runs
 - Saved places: save a destination or your location with a nickname, then say "take me home" or "navigate to office"
 - Offline maps update automatically over Wi-Fi when you're not riding
 
+**Trip planner**
+- Plan trips with several stops, save them and start them later from the home screen
+- Import GPX routes and tracks (Kurviger, Calimoto, Google My Maps and others, up to 5 MB) and review them before saving
+- Tracks without stops get silent via points, so RYDNEX follows the track's roads
+- If a trip starts far from you, Join route takes you to its nearest point
+
 **Voice commands**
 - Offline English speech recognition (Whisper Tiny or Base, English or multilingual), with no cloud service involved
 - Works from the mic button or an intercom double tap, using the helmet microphone over Bluetooth
@@ -32,7 +42,7 @@ RYDNEX turns a spare Android phone into a dashboard for your motorcycle. It runs
 
 **Dashboard**
 - Bottom bar with clock, date, phone battery and an app dock
-- Side panel that switches between music, weather and notifications
+- Weather card with a rain warning, and a music card that also shows notifications
 - Light, dark or automatic theme that follows the light sensor, or sunrise and sunset when the sensor doesn't work
 - Splash animation on start and every time the screen turns on, with your own artwork if you like (see [Custom splash](#custom-splash))
 - Heat warning when the battery or CPU gets too hot
@@ -43,6 +53,7 @@ RYDNEX turns a spare Android phone into a dashboard for your motorcycle. It runs
 - Notifications from the apps you pick, with their icons, and incoming call banners (WhatsApp calls too)
 - Weather with a 12-hour rain chart and rain warnings
 - Share a place from Google Maps to navigate to it, show it or save it
+- Send a GPX trip from your phone with a map preview; it waits if the bike is off and arrives as a new trip
 - Find your phone from the head unit
 
 **Ignition automation (root)**
@@ -82,6 +93,8 @@ Only official builds receive in-app updates. If you see RYDNEX being sold, pleas
    - a voice for guidance
    - a Whisper model for voice commands (Base English is recommended, about 157 MB)
    - the offline maps for your region
+
+On your main phone, install `RYDNEX-LINK-vX.Y.Z.apk` from the same release to link it (see [Connecting your main phone](docs/USER_GUIDE.md#7-connecting-your-main-phone-rydnex-link)).
 
 To update later, use **Settings → About → Check for updates**. With root it installs silently; without root Android asks you to confirm. For everything else, see the [user guide](docs/USER_GUIDE.md).
 
