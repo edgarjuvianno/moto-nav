@@ -10,6 +10,7 @@ import android.text.TextUtils;
 import android.text.style.AbsoluteSizeSpan;
 import android.text.style.TypefaceSpan;
 import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
@@ -38,39 +39,118 @@ final class MotoWeatherCard extends FrameLayout
 
   MotoWeatherCard(@NonNull Context context)
   {
+    this(context, false);
+  }
+
+  /// @param compact the version inside the music card: the normal card background with the sky as a small rounded
+  /// tile on the left, so it doesn't read as a card inside a card. Colours then come from setColors().
+  MotoWeatherCard(@NonNull Context context, boolean compact)
+  {
     super(context);
-    setOutlineProvider(new ViewOutlineProvider() {
-      @Override
-      public void getOutline(View view, Outline outline)
-      {
-        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(16));
-      }
-    });
-    setClipToOutline(true);
     mSky = new ImageView(context);
     mSky.setScaleType(ImageView.ScaleType.CENTER_CROP);
-    addView(mSky, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
     LinearLayout text = new LinearLayout(context);
     text.setOrientation(LinearLayout.VERTICAL);
-    text.setPadding(dp(18), dp(14), dp(18), dp(14));
-    mTemp = text(56, Typeface.NORMAL);
+    mTemp = text(compact ? 40 : 56, Typeface.NORMAL);
     mTemp.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
     mTemp.setIncludeFontPadding(false);
-    text.addView(mTemp);
-    mAge = text(14, Typeface.NORMAL);
+    mRange = text(13, Typeface.NORMAL);
+    mRange.setAlpha(0.9f);
+    if (compact)
+    {
+      // High and low beside the temperature, so the rain line can take two lines in the shorter card.
+      LinearLayout tempRow = new LinearLayout(context);
+      tempRow.setOrientation(LinearLayout.HORIZONTAL);
+      tempRow.setGravity(Gravity.BOTTOM);
+      tempRow.addView(mTemp);
+      LinearLayout.LayoutParams rlp =
+          new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      rlp.leftMargin = dp(12);
+      rlp.bottomMargin = dp(4);
+      tempRow.addView(mRange, rlp);
+      text.addView(tempRow);
+    }
+    else
+      text.addView(mTemp);
+    mAge = text(compact ? 12 : 14, Typeface.NORMAL);
     mAge.setAlpha(0.9f);
     mAge.setPadding(0, dp(3), 0, 0);
     text.addView(mAge);
-    text.addView(new View(context), new LinearLayout.LayoutParams(0, 0, 1f));
-    mMain = text(19, Typeface.NORMAL);
+    if (!compact)
+      text.addView(new View(context), new LinearLayout.LayoutParams(0, 0, 1f));
+    mMain = text(compact ? 17 : 19, Typeface.NORMAL);
     mMain.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    mMain.setPadding(0, compact ? dp(6) : 0, 0, 0);
+    if (compact)
+    {
+      mMain.setSingleLine(false);
+      mMain.setMaxLines(2);
+    }
     text.addView(mMain);
-    mRange = text(13, Typeface.NORMAL);
-    mRange.setAlpha(0.9f);
-    mRange.setPadding(0, dp(4), 0, 0);
-    text.addView(mRange);
+    if (!compact)
+    {
+      mRange.setPadding(0, dp(4), 0, 0);
+      text.addView(mRange);
+    }
+
+    if (compact)
+    {
+      LinearLayout row = new LinearLayout(context);
+      row.setOrientation(LinearLayout.HORIZONTAL);
+      row.setGravity(Gravity.CENTER_VERTICAL);
+      mSky.setOutlineProvider(rounded(14));
+      mSky.setClipToOutline(true);
+      // The pictures put the sun, cloud or moon on the right: crop to that side rather than the middle.
+      mSky.setScaleType(ImageView.ScaleType.MATRIX);
+      mSky.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> cropRight());
+      row.addView(mSky, new LinearLayout.LayoutParams(dp(76), dp(76)));
+      LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+      tlp.leftMargin = dp(16);
+      row.addView(text, tlp);
+      addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                                    Gravity.CENTER_VERTICAL));
+      return;
+    }
+    setOutlineProvider(rounded(16));
+    setClipToOutline(true);
+    addView(mSky, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    text.setPadding(dp(18), dp(14), dp(18), dp(14));
     addView(text, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+  }
+
+  private void cropRight()
+  {
+    android.graphics.drawable.Drawable d = mSky.getDrawable();
+    int w = mSky.getWidth();
+    int h = mSky.getHeight();
+    if (d == null || w == 0 || h == 0 || d.getIntrinsicHeight() <= 0)
+      return;
+    float scale = Math.max((float) h / d.getIntrinsicHeight(), (float) w / d.getIntrinsicWidth());
+    android.graphics.Matrix m = new android.graphics.Matrix();
+    m.setScale(scale, scale);
+    m.postTranslate(w - d.getIntrinsicWidth() * scale, 0);
+    mSky.setImageMatrix(m);
+  }
+
+  /// Theme colours for the compact version; the full card stays white on its sky picture.
+  void setColors(@NonNull MotoColors c)
+  {
+    mTemp.setTextColor(c.text);
+    mMain.setTextColor(c.text);
+    mAge.setTextColor(c.textDim);
+    mRange.setTextColor(c.textDim);
+  }
+
+  @NonNull
+  private ViewOutlineProvider rounded(int radiusDp)
+  {
+    return new ViewOutlineProvider() {
+      @Override
+      public void getOutline(View view, Outline outline)
+      {
+        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(radiusDp));
+      }
+    };
   }
 
   private int dp(float v)
@@ -100,6 +180,8 @@ final class MotoWeatherCard extends FrameLayout
   {
     boolean wetNow = wetNow(w);
     mSky.setImageResource(sky(w.code, wetNow, day));
+    if (mSky.getScaleType() == ImageView.ScaleType.MATRIX)
+      cropRight();
     mTemp.setText(w.temp + "°");
     mAge.setText(age);
     mAge.setVisibility(age == null ? GONE : VISIBLE);
