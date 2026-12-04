@@ -2285,12 +2285,6 @@ final class MotoPanels implements SearchListener
       });
       mHeader.addView(save, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)));
     }
-    else if (!mSavedTrips)
-    {
-      TextView hint = text(SMALL_SP, false, c.textDim);
-      hint.setText("Tap a spot on the map to save it");
-      mHeader.addView(hint);
-    }
     LinearLayout.LayoutParams slp =
         new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     slp.leftMargin = dp(20);
@@ -2319,6 +2313,17 @@ final class MotoPanels implements SearchListener
     scroll.addView(
         list, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     col.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+    // Pinned under the rows, so it stays put while they scroll.
+    View rule = new View(mActivity);
+    rule.setBackgroundColor(c.textDim & 0x33FFFFFF);
+    LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+    rlp.topMargin = dp(6);
+    col.addView(rule, rlp);
+    TextView hint = text(SMALL_SP, false, c.textDim);
+    hint.setText("Tap a spot on the map to save it");
+    hint.setGravity(Gravity.CENTER);
+    hint.setPadding(0, dp(8), 0, dp(2));
+    col.addView(hint);
     return col;
   }
 
@@ -2345,11 +2350,14 @@ final class MotoPanels implements SearchListener
     t.setEllipsize(TextUtils.TruncateAt.END);
     texts.addView(t);
     String where = MotoPlaces.where(p);
+    // Distance joins the address in grey: red is kept for actions.
+    if (!dist.isEmpty())
+      where = where.isEmpty() ? dist : where + " · " + dist;
     if (!where.isEmpty())
     {
       TextView s = text(SMALL_SP, false, c.textDim);
       s.setText(where);
-      s.setSingleLine(true);
+      s.setMaxLines(2);
       s.setEllipsize(TextUtils.TruncateAt.END);
       LinearLayout.LayoutParams slp =
           new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2357,44 +2365,44 @@ final class MotoPanels implements SearchListener
       texts.addView(s, slp);
     }
     row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    if (!dist.isEmpty())
-    {
-      TextView d = text(SMALL_SP + 1, true, c.accent);
-      d.setText(dist);
-      d.setPadding(dp(10), 0, dp(6), 0);
-      row.addView(d);
-    }
-    android.widget.ImageView trash = new android.widget.ImageView(mActivity);
-    trash.setImageDrawable(tinted(app.organicmaps.R.drawable.ic_delete, c.accent));
-    trash.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
-    trash.setPadding(dp(8), dp(8), dp(8), dp(8));
-    trash.setBackground(MotoColors.rounded(c.card, dp(10)));
-    trash.setOnClickListener(v -> confirmDeletePlace(p));
-    row.addView(trash, new LinearLayout.LayoutParams(dp(38), dp(38)));
+    android.widget.ImageView go = new android.widget.ImageView(mActivity);
+    go.setImageDrawable(tinted(app.organicmaps.R.drawable.ic_moto_navigate, c.onAccent));
+    go.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+    go.setPadding(dp(11), dp(11), dp(11), dp(11));
+    go.setBackground(MotoColors.rounded(c.accent, dp(22)));
+    go.setContentDescription("Navigate");
+    go.setOnClickListener(v -> {
+      closeExplicit();
+      mHost.navigateToSaved(p);
+    });
+    LinearLayout.LayoutParams golp = new LinearLayout.LayoutParams(dp(44), dp(44));
+    golp.leftMargin = dp(10);
+    row.addView(go, golp);
     box.addView(row);
     if (selected)
     {
-      LinearLayout go = new LinearLayout(mActivity);
-      go.setGravity(Gravity.CENTER);
-      go.setBackground(MotoColors.rounded(c.accent, dp(10)));
-      android.widget.ImageView nav = new android.widget.ImageView(mActivity);
-      nav.setImageDrawable(tinted(app.organicmaps.R.drawable.ic_moto_navigate, c.onAccent));
-      LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(dp(17), dp(17));
-      nlp.rightMargin = dp(7);
-      go.addView(nav, nlp);
-      TextView gl = text(15, true, c.onAccent);
-      gl.setText("Navigate");
-      go.addView(gl);
-      go.setOnClickListener(v -> {
-        closeExplicit();
-        mHost.navigateToSaved(p);
-      });
-      LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
-      glp.topMargin = dp(8);
-      glp.rightMargin = dp(6);
-      box.addView(go, glp);
+      // Delete only on the row the rider picked, and still confirmed.
+      TextView del = text(15, true, c.accent);
+      del.setText("Delete");
+      del.setGravity(Gravity.CENTER);
+      android.graphics.drawable.GradientDrawable dbg = MotoColors.rounded(0, dp(10));
+      dbg.setStroke(dp(1), c.accent);
+      del.setBackground(dbg);
+      del.setOnClickListener(v -> confirmDeletePlace(p));
+      LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(38));
+      dlp.topMargin = dp(8);
+      dlp.rightMargin = dp(6);
+      box.addView(del, dlp);
     }
-    box.setOnClickListener(v -> selectPlace(p));
+    box.setOnClickListener(v -> {
+      if (selected)
+      {
+        mSelectedPlace = null;
+        render();
+      }
+      else
+        selectPlace(p);
+    });
     return box;
   }
 
@@ -2445,6 +2453,12 @@ final class MotoPanels implements SearchListener
       return;
     }
     mSaveCandidate = place;
+    if (mSelectedPlace != null)
+    {
+      // A tap on the map unselects the row.
+      mSelectedPlace = null;
+      render();
+    }
     renderPopup();
   }
 
