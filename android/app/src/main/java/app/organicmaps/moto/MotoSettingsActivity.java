@@ -153,9 +153,10 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     header.setOrientation(LinearLayout.HORIZONTAL);
     header.setGravity(Gravity.CENTER_VERTICAL);
     header.setPadding(dp(12), dp(10), dp(12), dp(10));
-    header.addView(pill("Back", v -> finish()));
-    TextView title = text("Settings", 20, true, mColors.text);
-    title.setPadding(dp(16), 0, 0, 0);
+    header.addView(MotoColors.backButton(this, mColors.surfaceHigh, mColors.text, v -> finish()),
+                   MotoColors.backParams(this));
+    TextView title = text("Settings", 22, true, mColors.text);
+    title.setPadding(dp(12), 0, 0, 0);
     header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     header.addView(new MotoHeaderStatus(this, mColors));
     root.addView(header);

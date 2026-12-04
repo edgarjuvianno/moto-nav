@@ -54,14 +54,10 @@ public final class MotoTripsActivity extends AppCompatActivity
     header.setOrientation(LinearLayout.HORIZONTAL);
     header.setGravity(Gravity.CENTER_VERTICAL);
     header.setPadding(dp(12), dp(10), dp(12), dp(10));
-    TextView back = text("Back", 15, false, mColors.text);
-    back.setGravity(Gravity.CENTER);
-    back.setPadding(dp(16), 0, dp(16), 0);
-    back.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(16)));
-    back.setOnClickListener(v -> finish());
-    header.addView(back, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(52)));
-    TextView title = text("Trips", 20, true, mColors.text);
-    title.setPadding(dp(16), 0, 0, 0);
+    header.addView(MotoColors.backButton(this, mColors.surfaceHigh, mColors.text, v -> finish()),
+                   MotoColors.backParams(this));
+    TextView title = text("Trips", 22, true, mColors.text);
+    title.setPadding(dp(12), 0, 0, 0);
     header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     header.addView(new MotoHeaderStatus(this, mColors));
     root.addView(header);
