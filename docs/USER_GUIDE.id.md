@@ -1,8 +1,8 @@
-# Panduan pengguna Moto Nav
+# Panduan pengguna RYDNEX
 
 [English](USER_GUIDE.md)
 
-Panduan ini membahas cara memasang Moto Nav di HP cadangan yang dipasang di motor, dan cara memakainya di jalan.
+Panduan ini membahas cara memasang RYDNEX di HP cadangan yang dipasang di motor, dan cara memakainya di jalan.
 
 - [1. Yang dibutuhkan](#1-yang-dibutuhkan)
 - [2. Install dan setup awal](#2-install-dan-setup-awal)
@@ -13,7 +13,7 @@ Panduan ini membahas cara memasang Moto Nav di HP cadangan yang dipasang di moto
 - [7. Menghubungkan HP utama (RYDNEX LINK)](#7-menghubungkan-hp-utama-rydnex-link)
 - [8. Tombol intercom untuk perintah suara (lanjutan)](#8-tombol-intercom-untuk-perintah-suara-lanjutan)
 - [9. Dock dan menu aplikasi](#9-dock-dan-menu-aplikasi)
-- [10. Riwayat perjalanan (Trips)](#10-riwayat-perjalanan-trips)
+- [10. Trips](#10-trips)
 - [11. Settings](#11-settings)
 - [12. Otomatis ikut kunci kontak (root)](#12-otomatis-ikut-kunci-kontak-root)
 - [13. Update](#13-update)
@@ -34,8 +34,8 @@ Catatan: tampilan app memakai bahasa Inggris, jadi nama menu dan tombol di pandu
 ## 2. Install dan setup awal
 
 1. Di HP head unit, download `MotoNav-vX.Y.Z-arm64.apk` terbaru dari [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest), lalu buka. Izinkan instalasi dari browser atau file manager kalau diminta.
-2. Tekan tombol Home, lalu pilih **Moto Nav** → **Always** supaya Moto Nav jadi layar utama. Kalau tidak muncul pilihan, buka **Pengaturan Android → Aplikasi → Aplikasi default → Aplikasi layar utama**.
-3. Buka Moto Nav, lalu izinkan **Lokasi** dan **Notifikasi**.
+2. Tekan tombol Home, lalu pilih **RYDNEX** → **Always** supaya RYDNEX jadi layar utama. Kalau tidak muncul pilihan, buka **Pengaturan Android → Aplikasi → Aplikasi default → Aplikasi layar utama**.
+3. Buka RYDNEX, lalu izinkan **Lokasi** dan **Notifikasi**.
 4. Buka menu aplikasi (tombol kotak-kotak di kiri bawah) → **Settings**. Kartu **Setup** di paling atas menampilkan langkah yang belum beres, dan setiap langkah punya tombolnya sendiri:
    - **Home screen**, **Location**, dan **Microphone**: tekan **Set** atau **Allow**.
    - **Guidance voice**: tekan **Download** untuk lompat ke daftar suara. Download satu, misalnya Lessac atau Amy, lalu tekan **Use**.
@@ -43,9 +43,9 @@ Catatan: tampilan app memakai bahasa Inggris, jadi nama menu dan tombol di pandu
    - Tambahan opsional: kontrol musik, koneksi HP, dan tombol intercom. Lihat bagian 7 dan 8.
 5. Download peta offline wilayahmu: **Settings → Maps → Manage and update maps**.
 
-Kalau masih ada langkah yang belum beres, Moto Nav akan mengingatkan lewat banner di layar utama.
+Kalau masih ada langkah yang belum beres, RYDNEX akan mengingatkan lewat banner di layar utama.
 
-Moto Nav berjalan sepenuhnya offline. Internet hanya dibutuhkan untuk download peta, suara, dan update, sebaiknya lewat Wi-Fi.
+RYDNEX berjalan sepenuhnya offline. Internet hanya dibutuhkan untuk download peta, suara, dan update, sebaiknya lewat Wi-Fi.
 
 ## 3. Layar utama
 
@@ -63,11 +63,11 @@ Moto Nav berjalan sepenuhnya offline. Internet hanya dibutuhkan untuk download p
 | Jam, tanggal, baterai | Baterai HP head unit, dan baterai HP utama setelah RYDNEX LINK tersambung. |
 | 🎤 Tombol mic | Perintah suara. |
 
-Moto Nav menganggap kamu sedang riding kalau kecepatan di atas 15 km/jam, dan berhenti setelah 20 detik di bawah 5 km/jam. Saat riding, menu aplikasi terkunci dan kotak pencarian beralih ke input suara.
+RYDNEX menganggap kamu sedang riding kalau kecepatan di atas 15 km/jam, dan berhenti setelah 20 detik di bawah 5 km/jam. Saat riding, menu aplikasi terkunci dan kotak pencarian beralih ke input suara.
 
-**Layar mati dan nyala:** saat layar dimatikan, Moto Nav selalu kembali ke peta. Saat layar dinyalakan, animasi splash diputar.
+**Layar mati dan nyala:** saat layar dimatikan, RYDNEX selalu kembali ke peta. Saat layar dinyalakan, animasi splash diputar.
 
-**Kontrol musik:** supaya lagu yang diputar bisa tampil, Moto Nav butuh akses notifikasi. Aktifkan dari **Settings → Setup → Music controls**, atau ketuk judul lagu sekali.
+**Kontrol musik:** supaya lagu yang diputar bisa tampil, RYDNEX butuh akses notifikasi. Aktifkan dari **Settings → Setup → Music controls**, atau ketuk judul lagu sekali.
 
 ## 4. Navigasi
 
@@ -104,13 +104,13 @@ Kalimat pendek dan jelas paling mudah dikenali. Kata seperti "nearest" atau "nea
 
 ## 7. Menghubungkan HP utama (RYDNEX LINK)
 
-**RYDNEX LINK** adalah app pendamping kecil untuk HP utamamu (Android 12 ke atas). App ini tersambung ke Moto Nav lewat Bluetooth yang terenkripsi.
+**RYDNEX LINK** adalah app pendamping kecil untuk HP utamamu (Android 12 ke atas). App ini tersambung ke RYDNEX lewat Bluetooth yang terenkripsi.
 
 Yang kamu dapat:
 - Notifikasi dari app yang kamu pilih, lengkap dengan ikon aslinya, tampil sebagai banner 5 detik di atas plus daftar di panel Notifications. Notifikasi yang dibuka atau dihapus di HP ikut hilang dari head unit.
 - Banner **Incoming call** dengan nama penelepon, untuk telepon biasa maupun panggilan app seperti WhatsApp. Banner hilang saat panggilan diangkat atau ditolak di HP.
 - Cuaca untuk lokasi HP, dengan grafik peluang hujan 12 jam dan banner peringatan kalau akan hujan dalam satu jam ke depan.
-- **Kirim tempat dari HP**: di Google Maps, tekan **Share → RYDNEX LINK**, lalu **Navigate**, **Show on map**, atau **Save place**. Kalau motor sedang mati, tempatnya menunggu dan terkirim saat Moto Nav tersambung. Saat sedang navigasi, rute baru menunggu tombol **Go** supaya rute yang berjalan tidak terganti.
+- **Kirim tempat dari HP**: di Google Maps, tekan **Share → RYDNEX LINK**, lalu **Navigate**, **Show on map**, atau **Save place**. Kalau motor sedang mati, tempatnya menunggu dan terkirim saat RYDNEX tersambung. Saat sedang navigasi, rute baru menunggu tombol **Go** supaya rute yang berjalan tidak terganti.
 - Persentase baterai HP utama, dengan peringatan saat 20% atau kurang.
 - **Find phone**: buka menu aplikasi → **Find phone**. HP utama berdering dengan volume alarm penuh, walaupun mode senyap, sampai kamu tekan **Found it** di salah satu layar, atau selama 60 detik.
 
@@ -118,11 +118,11 @@ Cara setup:
 1. Install `RYDNEX-LINK-…apk` dari [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest) di HP utama. Kalau Google Play Protect bilang app diblokir, lihat [Install saat diblokir Play Protect](#install-saat-diblokir-play-protect) di bawah.
 2. Di head unit, nyalakan Bluetooth. Di **Settings → Setup**, tekan **Allow** di sebelah **Phone link**.
 3. Di head unit, buka **Settings → Phone link → Pair phone**. Mode pairing terbuka selama 2 menit.
-4. Di HP utama, buka RYDNEX LINK dan tekan **Pair**. Pilih Moto Nav, lalu konfirmasi kode yang sama di kedua layar.
+4. Di HP utama, buka RYDNEX LINK dan tekan **Pair**. Pilih RYDNEX, lalu konfirmasi kode yang sama di kedua layar.
 5. Selesaikan sisa daftar **Setup** di RYDNEX LINK: Notification access, Location (perkiraan, untuk cuaca), Notifications, Full-screen alarm, dan Run in background. Kalau Notification access tidak bisa ditekan, buka **App info → ⋮ → Allow restricted settings** dulu.
 6. Di RYDNEX LINK, buka **Notifications** dan nyalakan app yang ingin tampil di motor. Semua app mati di awal. Telepon biasa selalu masuk.
 
-Setelah itu HP tersambung sendiri beberapa detik setelah head unit menyala. Moto Nav mengingat satu HP; pairing HP baru akan menggantikannya.
+Setelah itu HP tersambung sendiri beberapa detik setelah head unit menyala. RYDNEX mengingat satu HP; pairing HP baru akan menggantikannya.
 
 ### Install saat diblokir Play Protect
 
@@ -134,12 +134,12 @@ Di beberapa negara, termasuk Indonesia, Google Play Protect memblokir app yang d
 
 ## 8. Tombol intercom untuk perintah suara (lanjutan)
 
-Kebanyakan intercom punya fungsi asisten suara atau "redial". Moto Nav bisa mengubah **redial** jadi "mulai mendengarkan", jadi kamu bisa memberi perintah suara tanpa menyentuh layar.
+Kebanyakan intercom punya fungsi asisten suara atau "redial". RYDNEX bisa mengubah **redial** jadi "mulai mendengarkan", jadi kamu bisa memberi perintah suara tanpa menyentuh layar.
 
-1. Di **Settings → Voice input**, nyalakan **Intercom redial starts voice**. Izinkan **Log panggilan**, lalu pilih Moto Nav sebagai aplikasi pengalihan panggilan saat Android bertanya.
+1. Di **Settings → Voice input**, nyalakan **Intercom redial starts voice**. Izinkan **Log panggilan**, lalu pilih RYDNEX sebagai aplikasi pengalihan panggilan saat Android bertanya.
 2. Pairing intercom dengan HP head unit.
-3. Kembali ke peta sekali. Moto Nav akan menambahkan "Moto Nav voice" sebagai nomor terakhir yang dipanggil.
-4. Di jalan, pakai fungsi **redial** di intercom. Di banyak intercom caranya ketuk dua kali tombol telepon; cek manual intercom-mu. Alih-alih menelepon, Moto Nav langsung mendengarkan.
+3. Kembali ke peta sekali. RYDNEX akan menambahkan "RYDNEX voice" sebagai nomor terakhir yang dipanggil.
+4. Di jalan, pakai fungsi **redial** di intercom. Di banyak intercom caranya ketuk dua kali tombol telepon; cek manual intercom-mu. Alih-alih menelepon, RYDNEX langsung mendengarkan.
 
 Kalau mau redial kembali normal, matikan **Intercom redial starts voice**. Intercom akan menelepon nomor terakhir yang asli lagi.
 
@@ -149,13 +149,52 @@ Kalau mau redial kembali normal, matikan **Intercom redial starts voice**. Inter
 - **Tambah aplikasi ke dock:** di menu aplikasi, tekan lama aplikasinya → **Add to dock**. Dock muat sampai 6 aplikasi.
 - **Atur dock:** tekan lama ikon di dock untuk **Replace**, **Move left**, **Move right**, **Remove**, **Add shortcut**, atau **Reset to default**.
 
-## 10. Riwayat perjalanan (Trips)
+## 10. Trips
 
-Moto Nav mencatat perjalanan secara otomatis:
+### Riwayat perjalanan
+
+RYDNEX mencatat perjalanan secara otomatis:
 - Perjalanan dimulai saat kecepatan di atas 10 km/jam dan selesai setelah berhenti 5 menit.
 - Perjalanan di bawah 300 m tidak disimpan.
 
-Buka Trips dengan mengetuk kartu kecepatan, atau dari menu aplikasi. Setiap perjalanan menampilkan jam, jarak, durasi, kecepatan rata-rata, dan kecepatan tertinggi. Di bagian atas ada total untuk hari ini, 7 hari terakhir, bulan ini, dan semua waktu. Tekan lama sebuah perjalanan untuk menghapusnya.
+Buka Trips dengan mengetuk kartu kecepatan, atau dari menu. Setiap perjalanan menampilkan jam, jarak, durasi, kecepatan rata-rata, dan kecepatan tertinggi. Di bagian atas ada total untuk hari ini, 7 hari terakhir, bulan ini, dan semua waktu. Tekan lama sebuah perjalanan untuk menghapusnya.
+
+### Trip planner
+
+Rencanakan perjalanan dengan beberapa stop, simpan, lalu mulai kapan saja. Buka menu → **Trip planner**.
+
+- **Trip baru:** tekan **+ New trip**, pilih tujuan, lalu tambah stop lewat pencarian, ketuk peta, atau dari tempat tersimpan. Geser **≡** untuk mengubah urutan stop. Tekan **Save trip**.
+- **Mulai trip:** ketuk sebuah trip, lalu **Start**. Rute langsung siap dari garis yang tersimpan bersama trip.
+- **Ubah atau hapus:** ketuk sebuah trip, lalu **Edit**, atau tombol tempat sampah.
+
+### Import file GPX
+
+RYDNEX bisa membuka rute dan track GPX dari aplikasi seperti Kurviger, Calimoto, dan Google My Maps, sampai 5 MB.
+
+1. Salin file `.gpx` ke HP head unit, misalnya ke **Downloads**.
+2. Di **Trip planner**, tekan **Import GPX** lalu pilih filenya.
+3. Cek tripnya: nama, panjang, stop, dan garis di peta. Tekan ikon pensil untuk mengganti nama.
+4. Tekan **Save trip**, atau **Ride now** untuk langsung berangkat.
+
+Perlu diketahui:
+- Track tanpa stop diberi **titik via** senyap kira-kira tiap 15 km, supaya rute mengikuti jalan di track. Titik via tampil sebagai titik biru kecil di peta dan tidak pernah diumumkan.
+- Kalau trip dimulai jauh dari posisimu, **Join route** membawamu ke titik terdekat di trip, bukan ke titik awalnya.
+- Hanya rute atau track pertama di file yang dipakai.
+
+### Jenis stop
+
+Setiap stop menampilkan kegunaannya: **Fuel** (bensin), **Food** (makan), **Coffee** (kopi), **Stay** (menginap), **Sight** (wisata), **Parking**, **Repair** (bengkel), atau **Toilet**. RYDNEX menentukan jenisnya sendiri:
+- dari file GPX, kalau aplikasi perencananya menandai stop itu (misalnya "Gas Station" atau "Scenic Area");
+- kalau tidak, dari peta: stop di atau dekat SPBU jadi Fuel, restoran jadi Food, dan seterusnya;
+- stop yang dipilih dari pencarian mengikuti jenis tempat yang dipilih.
+
+Ikon jenis tampil di daftar stop dan daftar trip, dan sebagai pin stop di peta. Stop tanpa jenis tetap bernomor. Saat navigasi, kartu belokan menampilkan stop berikutnya, misalnya **Next stop: SPBU Setiabudi · 2.1 km**.
+
+### Kirim trip dari HP
+
+Di RYDNEX LINK, tekan **Send GPX to RYDNEX**, pilih filenya, cek pratinjau peta, lalu tekan **Send to …** dengan nama motormu. Kalau ada beberapa head unit, pilih dulu motor tujuannya. Kalau motor mati, trip menunggu dan terkirim saat RYDNEX terhubung.
+
+Di head unit, trip disimpan sebagai trip baru dengan tanda **New**, dan banner menawarkan **Open** sekarang atau **Later**.
 
 ## 11. Settings
 
@@ -179,23 +218,23 @@ Buka dari menu aplikasi → **Settings**.
 
 ## 12. Otomatis ikut kunci kontak (root)
 
-Kalau HP head unit sudah di-root dengan Magisk, Moto Nav bisa mengikuti kunci kontak, dengan daya USB dari motor sebagai penandanya:
+Kalau HP head unit sudah di-root dengan Magisk, RYDNEX bisa mengikuti kunci kontak, dengan daya USB dari motor sebagai penandanya:
 - **Kontak ON (charger tersambung):** layar menyala, lokasi aktif, dan mode pesawat mati.
 - **Kontak OFF (charger dicabut):** layar langsung mati. Setelah 15 detik, lokasi dimatikan dan mode pesawat dinyalakan supaya hemat baterai. Bluetooth dimatikan 10 menit kemudian, jadi HP atau intercom yang tersambung masih tetap terhubung sebentar.
 - **Tidak ada perangkat Bluetooth:** saat kontak ON, Bluetooth dimatikan kalau 10 menit tidak ada HP atau intercom yang tersambung. Bluetooth menyala lagi di kontak ON berikutnya.
 - **Parkir 48 jam:** HP mati otomatis.
 
-Untuk memakainya, nyalakan **Settings → Ignition automation → Follow the ignition** dan beri izin superuser untuk Moto Nav di Magisk. Supaya toast "granted superuser" dari Magisk tidak muncul terus, buka Magisk → Superuser → Moto Nav dan matikan notifikasinya.
+Untuk memakainya, nyalakan **Settings → Ignition automation → Follow the ignition** dan beri izin superuser untuk RYDNEX di Magisk. Supaya toast "granted superuser" dari Magisk tidak muncul terus, buka Magisk → Superuser → RYDNEX dan matikan notifikasinya.
 
 ## 13. Update
 
-Buka **Settings → About → Check for updates**. Moto Nav akan mengunduh rilis terbaru dari GitHub, mengeceknya, lalu memasangnya:
-- Dengan root, update terpasang tanpa konfirmasi dan Moto Nav restart sendiri.
+Buka **Settings → About → Check for updates**. RYDNEX akan mengunduh rilis terbaru dari GitHub, mengeceknya, lalu memasangnya:
+- Dengan root, update terpasang tanpa konfirmasi dan RYDNEX restart sendiri.
 - Tanpa root, Android akan minta konfirmasi.
 
-Saat tersambung Wi-Fi, Moto Nav juga mengecek setiap beberapa jam dan menampilkan banner kalau ada versi baru. Peta, suara, tempat tersimpan, dan foto splash tetap aman.
+Saat tersambung Wi-Fi, RYDNEX juga mengecek setiap beberapa jam dan menampilkan banner kalau ada versi baru. Peta, suara, tempat tersimpan, dan foto splash tetap aman.
 
-Moto Nav gratis. Download hanya dari [Releases](https://github.com/edgarjuvianno/moto-nav/releases) di repo ini. Kalau kamu membayar untuk app ini, berarti kamu tertipu.
+RYDNEX gratis. Download hanya dari [Releases](https://github.com/edgarjuvianno/moto-nav/releases) di repo ini. Kalau kamu membayar untuk app ini, berarti kamu tertipu.
 
 ## 14. Mengatasi masalah
 
@@ -206,9 +245,9 @@ Moto Nav gratis. Download hanya dari [Releases](https://github.com/edgarjuvianno
 | Perintah suara salah dengar | Bicara dalam bahasa Inggris dengan kalimat pendek, setelah layar mendengarkan muncul. Pakai tempat tersimpan untuk nama lokal. |
 | GPS terus "searching" | Pastikan lokasi aktif dan HP bisa "melihat" langit. Fix pertama setelah lama mati bisa butuh satu menit. |
 | Notifications bertuliskan "Pair your phone in Settings → Phone link", atau kartu cuaca tidak muncul | Cek **Settings → Setup → Phone link**, lalu ikuti [bagian 7](#7-menghubungkan-hp-utama-rydnex-link). Di HP utama, buka RYDNEX LINK dan selesaikan daftar Setup-nya. |
-| Panel musik kosong | Di **Settings → Setup**, tekan **Set** di sebelah **Music controls** lalu izinkan Moto Nav. |
+| Panel musik kosong | Di **Settings → Setup**, tekan **Set** di sebelah **Music controls** lalu izinkan RYDNEX. |
 | Tombol menu aplikasi tidak bisa ditekan | Terkunci saat riding. Berhenti dulu. |
-| Ignition automation tidak ada di Settings | HP belum root, atau Magisk menolak Moto Nav. |
+| Ignition automation tidak ada di Settings | HP belum root, atau Magisk menolak RYDNEX. |
 | Cek update bilang "No published release found" | Belum ada rilis di GitHub saat ini. Coba lagi nanti. |
 
 Menemukan bug atau punya ide? [Buka issue](https://github.com/edgarjuvianno/moto-nav/issues).

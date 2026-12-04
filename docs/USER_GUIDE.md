@@ -1,8 +1,8 @@
-# Moto Nav user guide
+# RYDNEX user guide
 
 [Bahasa Indonesia](USER_GUIDE.id.md)
 
-This guide walks you through setting up Moto Nav on a spare Android phone mounted on your motorcycle, and using it on the road.
+This guide walks you through setting up RYDNEX on a spare Android phone mounted on your motorcycle, and using it on the road.
 
 - [1. What you need](#1-what-you-need)
 - [2. Install and first setup](#2-install-and-first-setup)
@@ -23,7 +23,7 @@ This guide walks you through setting up Moto Nav on a spare Android phone mounte
 
 - A spare Android phone with a 64-bit ARM processor. Android 9 or newer is recommended.
 - About 3 GB of free space for maps, a guidance voice and the speech model.
-- A phone mount, and USB power from the bike if you can. Moto Nav keeps the screen on while charging.
+- A phone mount, and USB power from the bike if you can. RYDNEX keeps the screen on while charging.
 - Optional extras:
   - A Bluetooth helmet intercom, for hearing directions and giving voice commands.
   - Your main phone with the **RYDNEX LINK** app, for notifications, calls, weather and places.
@@ -32,8 +32,8 @@ This guide walks you through setting up Moto Nav on a spare Android phone mounte
 ## 2. Install and first setup
 
 1. Download the latest `MotoNav-vX.Y.Z-arm64.apk` from [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest) on the head unit phone and open it. Allow installing from your browser or file manager when Android asks.
-2. Press the phone's Home button and choose **Moto Nav** → **Always** to make it the home screen. If Android doesn't ask, go to **Android Settings → Apps → Default apps → Home app**.
-3. Open Moto Nav and allow **Location** and **Notifications** when asked.
+2. Press the phone's Home button and choose **RYDNEX** → **Always** to make it the home screen. If Android doesn't ask, go to **Android Settings → Apps → Default apps → Home app**.
+3. Open RYDNEX and allow **Location** and **Notifications** when asked.
 4. Open the app drawer (grid button, bottom left) → **Settings**. The **Setup** card at the top lists what's left and has a button for each step:
    - **Home screen**, **Location** and **Microphone**: tap **Set** or **Allow**.
    - **Guidance voice**: tap **Download** to jump to the voices. Download one, such as Lessac or Amy, and tap **Use**.
@@ -41,9 +41,9 @@ This guide walks you through setting up Moto Nav on a spare Android phone mounte
    - The optional extras are music controls, the phone link and the intercom button. See sections 7 and 8.
 5. Download the offline maps for your area: **Settings → Maps → Manage and update maps**.
 
-If a step is still missing, Moto Nav reminds you with a banner on the home screen.
+If a step is still missing, RYDNEX reminds you with a banner on the home screen.
 
-Moto Nav works fully offline. You only need internet to download maps, voices and updates, ideally over Wi-Fi.
+RYDNEX works fully offline. You only need internet to download maps, voices and updates, ideally over Wi-Fi.
 
 ## 3. The home screen
 
@@ -61,11 +61,11 @@ Moto Nav works fully offline. You only need internet to download maps, voices an
 | Clock, date and batteries | The head unit's battery, and your main phone's battery once RYDNEX LINK is connected. |
 | 🎤 Mic button | Voice commands. |
 
-Moto Nav considers you riding above 15 km/h, and stopped after 20 seconds below 5 km/h. While riding, the app drawer is locked and the search box switches to voice.
+RYDNEX considers you riding above 15 km/h, and stopped after 20 seconds below 5 km/h. While riding, the app drawer is locked and the search box switches to voice.
 
-**Screen on and off:** turning the screen off always brings Moto Nav back to the map, and turning it on plays the splash animation.
+**Screen on and off:** turning the screen off always brings RYDNEX back to the map, and turning it on plays the splash animation.
 
-**Music controls:** to show what's playing, Moto Nav needs notification access. Turn it on from **Settings → Setup → Music controls**, or tap the song title once.
+**Music controls:** to show what's playing, RYDNEX needs notification access. Turn it on from **Settings → Setup → Music controls**, or tap the song title once.
 
 ## 4. Navigating
 
@@ -102,13 +102,13 @@ Short and clear phrases work best. Words like "nearest" and "near me" are fine. 
 
 ## 7. Connecting your main phone (RYDNEX LINK)
 
-**RYDNEX LINK** is a small companion app for your main phone (Android 12 or newer). It links to Moto Nav over encrypted Bluetooth.
+**RYDNEX LINK** is a small companion app for your main phone (Android 12 or newer). It links to RYDNEX over encrypted Bluetooth.
 
 What you get:
 - Notifications from the apps you choose, with their real icons, as a 5-second banner at the top plus a list in the Notifications panel. A notification you open or dismiss on the phone disappears from the head unit too.
 - An **Incoming call** banner with the caller's name, for phone calls and app calls such as WhatsApp. It disappears when you answer or decline on the phone.
 - Weather for your phone's area, with a 12-hour rain chart and a heads-up banner when rain is expected in the next hour.
-- **Places from your phone**: in Google Maps, tap **Share → RYDNEX LINK**, then **Navigate**, **Show on map** or **Save place**. If the bike is off, the place waits and goes out when Moto Nav connects. While you're navigating, a new route waits for **Go** instead of replacing yours.
+- **Places from your phone**: in Google Maps, tap **Share → RYDNEX LINK**, then **Navigate**, **Show on map** or **Save place**. If the bike is off, the place waits and goes out when RYDNEX connects. While you're navigating, a new route waits for **Go** instead of replacing yours.
 - Your main phone's battery level, with a warning at 20% or below.
 - **Find phone**: open the app drawer → **Find phone**. Your main phone rings at full alarm volume, even on silent, until you tap **Found it** on either screen, or for 60 seconds.
 
@@ -116,11 +116,11 @@ Setup:
 1. Install `RYDNEX-LINK-…apk` from [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest) on your main phone. If Google Play Protect says the app was blocked, see [Installing when Play Protect blocks it](#installing-when-play-protect-blocks-it) below.
 2. On the head unit, turn Bluetooth on. In **Settings → Setup**, tap **Allow** next to **Phone link**.
 3. On the head unit, open **Settings → Phone link → Pair phone**. Pairing stays open for 2 minutes.
-4. On the main phone, open RYDNEX LINK and tap **Pair**. Pick Moto Nav, then confirm the same code on both screens.
+4. On the main phone, open RYDNEX LINK and tap **Pair**. Pick RYDNEX, then confirm the same code on both screens.
 5. Finish the rest of RYDNEX LINK's **Setup** list: Notification access, Location (approximate, for the weather), Notifications, Full-screen alarm and Run in background. If Notification access is greyed out, open **App info → ⋮ → Allow restricted settings** first.
 6. In RYDNEX LINK, open **Notifications** and switch on the apps you want on the bike. Every app starts off. Phone calls always come through.
 
-From then on the phone connects by itself within seconds of the head unit turning on. Moto Nav remembers one phone; pairing a new one replaces it.
+From then on the phone connects by itself within seconds of the head unit turning on. RYDNEX remembers one phone; pairing a new one replaces it.
 
 ### Installing when Play Protect blocks it
 
@@ -132,12 +132,12 @@ In some countries, Indonesia included, Google Play Protect blocks apps installed
 
 ## 8. Using the intercom button for voice (advanced)
 
-Most intercoms have a voice assistant or "redial" action. Moto Nav can turn **redial** into "start listening", so you can give voice commands without touching the screen.
+Most intercoms have a voice assistant or "redial" action. RYDNEX can turn **redial** into "start listening", so you can give voice commands without touching the screen.
 
-1. In **Settings → Voice input**, turn on **Intercom redial starts voice**. Allow **Call logs**, then choose Moto Nav as the call redirecting app when Android asks.
+1. In **Settings → Voice input**, turn on **Intercom redial starts voice**. Allow **Call logs**, then choose RYDNEX as the call redirecting app when Android asks.
 2. Pair the intercom with the head unit phone.
-3. Go back to the map once. Moto Nav adds a "Moto Nav voice" entry as your last dialled number.
-4. On the road, use your intercom's **redial** action. For many intercoms that's a double tap on the phone button; check your intercom's manual. Instead of calling, Moto Nav starts listening.
+3. Go back to the map once. RYDNEX adds a "RYDNEX voice" entry as your last dialled number.
+4. On the road, use your intercom's **redial** action. For many intercoms that's a double tap on the phone button; check your intercom's manual. Instead of calling, RYDNEX starts listening.
 
 To get the normal redial back, turn **Intercom redial starts voice** off. Your intercom then calls your real last number again.
 
@@ -149,11 +149,50 @@ To get the normal redial back, turn **Intercom redial starts voice** off. Your i
 
 ## 10. Trips
 
-Moto Nav records your rides automatically:
+### Ride history
+
+RYDNEX records your rides automatically:
 - A trip starts above 10 km/h and ends after 5 minutes stopped.
 - Trips shorter than 300 m are skipped.
 
-Open Trips by tapping the speed card, or from the drawer. Each trip shows its time, distance, duration, average speed and top speed. At the top you'll find totals for today, the last 7 days, this month and all time. Long-press a trip to delete it.
+Open Trips by tapping the speed card, or from the menu. Each trip shows its time, distance, duration, average speed and top speed. At the top you'll find totals for today, the last 7 days, this month and all time. Long-press a trip to delete it.
+
+### Trip planner
+
+Plan a ride with several stops, save it, and start it whenever you like. Open the menu → **Trip planner**.
+
+- **New trip:** tap **+ New trip**, pick the destination, then add stops by search, by tapping the map or from your saved places. Drag **≡** to reorder stops. Tap **Save trip**.
+- **Start a trip:** tap a trip, then **Start**. The route is ready at once, from the line saved with the trip.
+- **Edit or delete:** tap a trip, then **Edit**, or the bin button.
+
+### Importing a GPX file
+
+RYDNEX opens GPX routes and tracks from planners such as Kurviger, Calimoto and Google My Maps, up to 5 MB.
+
+1. Copy the `.gpx` file to the head unit phone, for example to **Downloads**.
+2. In **Trip planner**, tap **Import GPX** and pick the file.
+3. Check the trip: its name, length, stops and the line on the map. Tap the pencil to rename it.
+4. Tap **Save trip**, or **Ride now** to start right away.
+
+Good to know:
+- A track without stops gets silent **via points** about every 15 km, so the route follows the track's roads. They show as small blue dots on the map and are never announced.
+- If the trip starts far from you, **Join route** takes you to its nearest point instead of the start.
+- Only the first route or track in a file is used.
+
+### Stop types
+
+Each stop shows what it's for: **Fuel**, **Food**, **Coffee**, **Stay**, **Sight**, **Parking**, **Repair** or **Toilet**. RYDNEX sets the type by itself:
+- from the GPX file, when the planner marked the stop (for example "Gas Station" or "Scenic Area");
+- otherwise from the map: a stop on or next to a fuel station becomes Fuel, a restaurant Food, and so on;
+- a stop picked from search gets the type of the place you picked.
+
+The type icon shows in the stop lists and the trip list, and as the stop's pin on the map. Stops without a type keep their number. While navigating, the turn card shows the next stop, for example **Next stop: SPBU Setiabudi · 2.1 km**.
+
+### Sending a trip from your phone
+
+In RYDNEX LINK, tap **Send GPX to RYDNEX**, pick the file, check the map preview and tap **Send to …** with your bike's name. With several head units, pick which bike gets it first. If the bike is off, the trip waits and goes out when RYDNEX connects.
+
+On the head unit the trip is saved as a new trip with a **New** badge, and a banner asks to **Open** it now or **Later**.
 
 ## 11. Settings
 
@@ -177,23 +216,23 @@ A **heat warning** appears when the head unit's battery reaches 43 °C or the CP
 
 ## 12. Ignition automation (root)
 
-If the head unit phone is rooted with Magisk, Moto Nav can follow your ignition, using the bike's USB power as the signal:
+If the head unit phone is rooted with Magisk, RYDNEX can follow your ignition, using the bike's USB power as the signal:
 - **Ignition on (charger plugged in):** the screen wakes, location turns on and airplane mode turns off.
 - **Ignition off (charger unplugged):** the screen turns off right away. After 15 seconds, location turns off and airplane mode turns on to save battery. Bluetooth turns off 10 minutes later, so a connected phone or intercom stays connected for a while.
 - **No Bluetooth device:** with the ignition on, Bluetooth turns off after 10 minutes with no phone or intercom connected. It turns back on at the next ignition on.
-- **Parked for 48 hours (optional):** turn on **Power off when parked** to power the phone off. It's off by default, because most phones only show the charging animation when power returns and won't start Moto Nav until you press the power button. Turn it on only if your phone boots by itself on charger, for example after `fastboot oem off-mode-charge 0` on phones that support it.
+- **Parked for 48 hours (optional):** turn on **Power off when parked** to power the phone off. It's off by default, because most phones only show the charging animation when power returns and won't start RYDNEX until you press the power button. Turn it on only if your phone boots by itself on charger, for example after `fastboot oem off-mode-charge 0` on phones that support it.
 
-To use it, turn on **Settings → Ignition automation → Follow the ignition** and grant Moto Nav superuser access in Magisk. To hide Magisk's "granted superuser" toast, open Magisk → Superuser → Moto Nav and turn off notifications.
+To use it, turn on **Settings → Ignition automation → Follow the ignition** and grant RYDNEX superuser access in Magisk. To hide Magisk's "granted superuser" toast, open Magisk → Superuser → RYDNEX and turn off notifications.
 
 ## 13. Updating
 
-Go to **Settings → About → Check for updates**. Moto Nav downloads the latest release from GitHub, checks it and installs it:
-- With root, the update installs silently and Moto Nav restarts.
+Go to **Settings → About → Check for updates**. RYDNEX downloads the latest release from GitHub, checks it and installs it:
+- With root, the update installs silently and RYDNEX restarts.
 - Without root, Android asks you to confirm.
 
-On Wi-Fi, Moto Nav also checks every few hours and shows a banner when a new version is out. Your maps, voices, saved places and splash pictures are kept.
+On Wi-Fi, RYDNEX also checks every few hours and shows a banner when a new version is out. Your maps, voices, saved places and splash pictures are kept.
 
-Moto Nav is free. Only download it from this repository's [Releases](https://github.com/edgarjuvianno/moto-nav/releases). If you paid for it, you were overcharged.
+RYDNEX is free. Only download it from this repository's [Releases](https://github.com/edgarjuvianno/moto-nav/releases). If you paid for it, you were overcharged.
 
 ## 14. Troubleshooting
 
@@ -204,9 +243,9 @@ Moto Nav is free. Only download it from this repository's [Releases](https://git
 | Voice commands misheard | Speak English, in short phrases, after the listening screen appears. Use saved places for local names. |
 | GPS stuck on "searching" | Make sure location is on and the phone can see the sky. The first fix after a long time off can take a minute. |
 | Notifications say "Pair your phone in Settings → Phone link", or no weather card | Check **Settings → Setup → Phone link**, then follow [section 7](#7-connecting-your-main-phone-rydnex-link). On the main phone, open RYDNEX LINK and finish its Setup list. |
-| Music panel shows nothing | In **Settings → Setup**, tap **Set** next to **Music controls** and allow Moto Nav. |
+| Music panel shows nothing | In **Settings → Setup**, tap **Set** next to **Music controls** and allow RYDNEX. |
 | Apps button does nothing | It's locked while riding. Stop first. |
-| Ignition automation missing from Settings | The phone isn't rooted, or Magisk denied Moto Nav. |
+| Ignition automation missing from Settings | The phone isn't rooted, or Magisk denied RYDNEX. |
 | Update check says "No published release found" | There's no release on GitHub right now. Try again later. |
 
 Found a bug or have an idea? [Open an issue](https://github.com/edgarjuvianno/moto-nav/issues).
