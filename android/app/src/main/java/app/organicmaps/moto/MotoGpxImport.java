@@ -1,9 +1,11 @@
 package app.organicmaps.moto;
 
+import android.content.Context;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import id.moto.link.protocol.Geo;
 import id.moto.link.protocol.Gpx;
+import id.moto.link.protocol.Messages;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -49,6 +51,25 @@ final class MotoGpxImport
     int seconds = (int) Math.round(trip.meters / (ESTIMATE_KMH / 3.6));
     MotoTripPlans.SavedRoute route = new MotoTripPlans.SavedRoute(trip.line, trip.meters, seconds);
     return new MotoTripPlans.Plan(name, start, waypoints, route, true);
+  }
+
+  @NonNull
+  static Gpx.Trip fromMessage(@NonNull Messages.Trip t)
+  {
+    return new Gpx.Trip(t.name, t.points, t.line, t.meters, 1, 0);
+  }
+
+  /// Saves a trip from the phone as a new plan, named from the map when the core is up.
+  @NonNull
+  static MotoTripPlans.Plan save(@NonNull Context context, @NonNull Gpx.Trip trip)
+  {
+    boolean core = app.organicmaps.MwmApplication.from(context).getOrganicMaps().arePlatformAndCoreInitialized();
+    MotoTripPlans.Plan plan = toPlan(trip, MotoTripPlans.uniqueName(context, trip.name), (lat, lon) -> {
+      String address = core ? app.organicmaps.sdk.Framework.nativeGetAddress(lat, lon) : null;
+      return address == null ? "" : address;
+    });
+    MotoTripPlans.add(context, plan);
+    return plan;
   }
 
   @NonNull

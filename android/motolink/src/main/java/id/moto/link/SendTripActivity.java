@@ -308,8 +308,12 @@ public final class SendTripActivity extends Activity implements LinkState.Listen
     }
     else
     {
-      card.addView(label("Waiting", mWarn));
-      card.addView(text(mSentTo + " is not nearby", 17, true, mText));
+      TextView label = label("Waiting", mWarn);
+      label.setGravity(Gravity.CENTER);
+      card.addView(label);
+      TextView title = text(mSentTo + " is not nearby", 17, true, mText);
+      title.setGravity(Gravity.CENTER);
+      card.addView(title);
       TextView s = text("Sends by itself when it connects. Cancel in LINK → Trips.", 15, false, mDim);
       s.setGravity(Gravity.CENTER);
       card.addView(s);

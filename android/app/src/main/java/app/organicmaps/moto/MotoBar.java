@@ -216,6 +216,8 @@ public final class MotoBar extends LinearLayout
   private final TextView mBannerTitle;
   private final TextView mBannerText;
   private final TextView mBannerAction;
+  // A grey "Later" next to the action; only some banners show it.
+  private final TextView mBannerLater;
   @Nullable
   private Runnable mBannerActionRun;
   private boolean mBannerCall;
@@ -1131,6 +1133,20 @@ public final class MotoBar extends LinearLayout
     mBannerAction.setPadding(dp(22), 0, dp(22), 0);
     mBannerAction.setVisibility(GONE);
     mBannerAction.setOnClickListener(v -> runBannerAction());
+    mBannerLater = new TextView(activity);
+    mBannerLater.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+    mBannerLater.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+    mBannerLater.setGravity(Gravity.CENTER);
+    mBannerLater.setPadding(dp(22), 0, dp(22), 0);
+    mBannerLater.setText("Later");
+    mBannerLater.setVisibility(GONE);
+    mBannerLater.setOnClickListener(v -> {
+      mHandler.removeCallbacks(mHideBanner);
+      hideBanner();
+    });
+    LayoutParams laterLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48));
+    laterLp.leftMargin = dp(12);
+    mBanner.addView(mBannerLater, laterLp);
     LayoutParams actionLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48));
     actionLp.leftMargin = dp(12);
     mBanner.addView(mBannerAction, actionLp);
@@ -3005,6 +3021,7 @@ public final class MotoBar extends LinearLayout
     mBannerActionRun = onAction;
     mBannerAction.setText(action == null ? "" : action);
     mBannerAction.setVisibility(action == null ? GONE : VISIBLE);
+    mBannerLater.setVisibility(GONE);
     mBannerCall = call;
     mBannerApp.setText(app.toUpperCase(Locale.ENGLISH));
     mBannerTitle.setText(title);
@@ -3045,6 +3062,8 @@ public final class MotoBar extends LinearLayout
     mBannerTitle.setTextColor(fg);
     mBannerText.setTextColor(mBannerCall ? 0xE6FFFFFF : mColors.textDim);
     mBannerAction.setBackground(MotoColors.rounded(mColors.accent, dp(24)));
+    mBannerLater.setBackground(MotoColors.rounded(mColors.pill, dp(24)));
+    mBannerLater.setTextColor(mColors.text);
   }
 
   // ---- Moto Link ----
@@ -3215,17 +3234,10 @@ public final class MotoBar extends LinearLayout
     bannerGlyph(R.drawable.ic_moto_pin, mColors.accent);
   }
 
-  /// Saved right away with a New label, so nothing is lost when the banner goes; Open reviews it in the trip planner.
+  /// Already saved with a New label by the link server, so nothing is lost when the banner goes; Open reviews it.
   @Override
-  public void onPhoneTrip(@NonNull Messages.Trip t)
+  public void onPhoneTrip(@NonNull id.moto.link.protocol.Gpx.Trip trip, @NonNull MotoTripPlans.Plan plan)
   {
-    id.moto.link.protocol.Gpx.Trip trip =
-        new id.moto.link.protocol.Gpx.Trip(t.name, t.points, t.line, t.meters, 1, 0);
-    MotoTripPlans.Plan plan = MotoGpxImport.toPlan(trip, MotoTripPlans.uniqueName(mActivity, t.name), (lat, lon) -> {
-      String address = app.organicmaps.sdk.Framework.nativeGetAddress(lat, lon);
-      return address == null ? "" : address;
-    });
-    MotoTripPlans.add(mActivity, plan);
     int stops = plan.stopCount();
     String phone = MotoLinkServer.get(mActivity).getPhoneName();
     String msg = (stops == 1 ? "1 stop" : stops + " stops") + (phone == null || phone.isEmpty() ? "" : " · from " + phone);
@@ -3238,6 +3250,8 @@ public final class MotoBar extends LinearLayout
       mPanels.openSaved(true);
       mPanels.reviewTrip(trip, plan.name);
     });
+    // The trip is already saved, so Later just closes the banner; it stays New in the trip list.
+    mBannerLater.setVisibility(VISIBLE);
     bannerGlyph(R.drawable.ic_moto_route, mColors.accent);
   }
 
