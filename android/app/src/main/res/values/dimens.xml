@@ -112,8 +112,8 @@
   <dimen name="elevation_profile_separator_dash">8dp</dimen>
   <dimen name="elevation_profile_separator_gap">4dp</dimen>
   <dimen name="elevation_profile_marker_width">25dp</dimen>
-  <dimen name="map_button_size">48dp</dimen>
-  <dimen name="map_button_icon_size">32dp</dimen>
+  <dimen name="map_button_size">40dp</dimen>
+  <dimen name="map_button_icon_size">26dp</dimen>
   <dimen name="map_button_arrow_icon_size">34dp</dimen>
 
   <!-- routing layout -->
