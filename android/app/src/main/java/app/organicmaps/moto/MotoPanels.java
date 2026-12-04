@@ -1126,15 +1126,72 @@ final class MotoPanels implements SearchListener
     for (MotoTripPlans.Plan plan : plans)
       list.addView(tripRow(plan, plan.name.equals(mSelectedTrip)), rowParams());
     if (plans.isEmpty())
+      col.addView(emptyTrips(), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+    else
     {
-      TextView empty = text(BODY_SP, false, c.textDim);
-      empty.setText("No saved trips yet");
-      list.addView(empty);
+      scroll.addView(list, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                      ViewGroup.LayoutParams.WRAP_CONTENT));
+      col.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
     }
-    scroll.addView(list, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                                                    ViewGroup.LayoutParams.WRAP_CONTENT));
-    col.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+    col.addView(tripActions());
     return col;
+  }
+
+  @NonNull
+  private View emptyTrips()
+  {
+    MotoColors c = mHost.colors();
+    LinearLayout box = new LinearLayout(mActivity);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setGravity(Gravity.CENTER);
+    box.setPadding(dp(16), 0, dp(16), 0);
+    TextView t = text(BODY_SP, true, c.text);
+    t.setText("No saved trips yet");
+    t.setGravity(Gravity.CENTER);
+    box.addView(t);
+    TextView s = text(SMALL_SP, false, c.textDim);
+    s.setText("Plan one here, import a .gpx file, or send one from RYDNEX LINK.");
+    s.setGravity(Gravity.CENTER);
+    LinearLayout.LayoutParams slp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    slp.topMargin = dp(4);
+    box.addView(s, slp);
+    return box;
+  }
+
+  // Pinned under the list, outside its scroll.
+  @NonNull
+  private View tripActions()
+  {
+    MotoColors c = mHost.colors();
+    LinearLayout bar = new LinearLayout(mActivity);
+    bar.setOrientation(LinearLayout.VERTICAL);
+    View line = new View(mActivity);
+    line.setBackgroundColor(c.surfaceHigh);
+    bar.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+    LinearLayout row = new LinearLayout(mActivity);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    TextView importGpx = pill("Import GPX", false);
+    importGpx.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+    importGpx.setOnClickListener(v -> importGpx());
+    LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(0, dp(44), 1f);
+    ilp.rightMargin = dp(8);
+    row.addView(importGpx, ilp);
+    TextView add = pill("+  New trip", true);
+    add.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+    add.setOnClickListener(v -> openNewTrip());
+    row.addView(add, new LinearLayout.LayoutParams(0, dp(44), 1f));
+    LinearLayout.LayoutParams rlp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    rlp.topMargin = dp(10);
+    bar.addView(row, rlp);
+    return bar;
+  }
+
+  // The file picker and review screen come with G3.
+  private void importGpx()
+  {
+    android.widget.Toast.makeText(mActivity, "GPX import is coming soon", android.widget.Toast.LENGTH_SHORT).show();
   }
 
   @NonNull
@@ -1767,14 +1824,7 @@ final class MotoPanels implements SearchListener
       });
       mHeader.addView(save, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)));
     }
-    else if (mSavedTrips)
-    {
-      TextView add = pill("+  New trip", true);
-      add.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-      add.setOnClickListener(v -> openNewTrip());
-      mHeader.addView(add, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)));
-    }
-    else
+    else if (!mSavedTrips)
     {
       TextView hint = text(SMALL_SP, false, c.textDim);
       hint.setText("Tap a spot on the map to save it");
