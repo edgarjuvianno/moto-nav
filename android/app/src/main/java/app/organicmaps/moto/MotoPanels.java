@@ -554,7 +554,8 @@ final class MotoPanels implements SearchListener
     facts.setOrientation(LinearLayout.VERTICAL);
     TextView rain = text(17, true, Color.WHITE);
     rain.setText(MotoWeatherCard.rainLine(w));
-    rain.setMaxLines(2);
+    rain.setSingleLine(true);
+    rain.setEllipsize(TextUtils.TruncateAt.END);
     facts.addView(rain);
     String range = MotoWeatherCard.range(w);
     if (!range.isEmpty())
@@ -600,34 +601,58 @@ final class MotoPanels implements SearchListener
     return col;
   }
 
+  /// Time, sky, temperature, a thin chance-of-rain bar and the %. The first likely-rain hour is highlighted.
   @NonNull
   private View hourRow(@NonNull id.moto.link.protocol.Messages.Weather.Hour h, boolean hot, boolean dark)
   {
+    int accent = dark ? 0xFF8FC2FF : 0xFF0B3D91;
     LinearLayout row = new LinearLayout(mActivity);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(dp(6), 0, dp(8), 0);
+    row.setPadding(dp(8), 0, dp(8), 0);
     if (hot)
-      row.setBackground(MotoColors.rounded(dark ? 0x2E4AA3FF : 0x40FFFFFF, dp(10)));
-    TextView time = text(17, false, Color.WHITE);
+    {
+      android.graphics.drawable.LayerDrawable bg = new android.graphics.drawable.LayerDrawable(
+          new android.graphics.drawable.Drawable[] {MotoColors.rounded(0x1FFFFFFF, dp(12)),
+                                                    MotoColors.rounded(accent, dp(2))});
+      bg.setLayerWidth(1, dp(3));
+      bg.setLayerInset(1, 0, dp(8), 0, dp(8));
+      row.setBackground(bg);
+    }
+    TextView time = text(17, true, Color.WHITE);
     time.setText(String.format(Locale.ROOT, "%02d:00", h.hour));
-    row.addView(time, new LinearLayout.LayoutParams(dp(64), ViewGroup.LayoutParams.WRAP_CONTENT));
-    TextView icon = text(19, false, Color.WHITE);
-    icon.setText(hourIcon(h));
-    row.addView(icon, new LinearLayout.LayoutParams(dp(36), ViewGroup.LayoutParams.WRAP_CONTENT));
-    TextView temp = text(18, true, Color.WHITE);
+    row.addView(time, new LinearLayout.LayoutParams(dp(56), ViewGroup.LayoutParams.WRAP_CONTENT));
+    if (hot)
+    {
+      android.widget.ImageView drop = new android.widget.ImageView(mActivity);
+      drop.setImageResource(app.organicmaps.R.drawable.moto_wx_drop);
+      drop.setColorFilter(accent);
+      LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(22), dp(22));
+      dlp.rightMargin = dp(8);
+      row.addView(drop, dlp);
+    }
+    else
+    {
+      TextView icon = text(19, false, Color.WHITE);
+      icon.setText(hourIcon(h));
+      row.addView(icon, new LinearLayout.LayoutParams(dp(30), ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+    TextView temp = text(17, true, Color.WHITE);
     temp.setText(h.temp + "°");
-    row.addView(temp, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    int dropColor = hot ? (dark ? 0xFFBFE0FF : 0xFF0B3D91) : 0xD9FFFFFF;
-    TextView pop = text(16, hot, dropColor);
-    android.graphics.drawable.Drawable drop = mActivity.getDrawable(app.organicmaps.R.drawable.moto_wx_drop).mutate();
-    drop.setTint(dropColor);
-    int size = dp(14);
-    drop.setBounds(0, 0, size, size);
-    pop.setCompoundDrawables(drop, null, null, null);
-    pop.setCompoundDrawablePadding(dp(4));
+    row.addView(temp, new LinearLayout.LayoutParams(dp(46), ViewGroup.LayoutParams.WRAP_CONTENT));
+    int pct = Math.max(0, Math.min(100, h.pop));
+    LinearLayout bar = new LinearLayout(mActivity);
+    bar.setBackground(MotoColors.rounded(0x1FFFFFFF, dp(3)));
+    View fill = new View(mActivity);
+    fill.setBackground(MotoColors.rounded(hot ? accent : 0xB3FFFFFF, dp(3)));
+    bar.addView(fill, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, pct));
+    bar.addView(new View(mActivity), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 100 - pct));
+    bar.setWeightSum(100);
+    row.addView(bar, new LinearLayout.LayoutParams(0, dp(6), 1f));
+    TextView pop = text(15, true, Color.WHITE);
+    pop.setGravity(Gravity.END);
     pop.setText(h.pop + "%");
-    row.addView(pop);
+    row.addView(pop, new LinearLayout.LayoutParams(dp(44), ViewGroup.LayoutParams.WRAP_CONTENT));
     return row;
   }
 
