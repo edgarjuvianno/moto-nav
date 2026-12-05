@@ -485,6 +485,7 @@ public final class LinkService extends Service implements GattClient.Callback
         else
           FindPhone.stop(false);
         break;
+      case Protocol.NOTIF_CLEAR: NotifListener.clear(Messages.parseNotifClear(m)); break;
       case Protocol.PLACE_ACK:
         if (new PlaceQueue(this).markSent(Messages.parsePlaceAck(m)))
           mState.notifyChanged();
