@@ -4,10 +4,11 @@ import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextUtils;
-import android.text.style.AbsoluteSizeSpan;
 import android.text.style.TypefaceSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -26,153 +27,98 @@ import id.moto.link.protocol.Forecast;
 import id.moto.link.protocol.Messages;
 import java.util.Locale;
 
-// The phone's forecast as an illustrated card, kept to what a rider reads at a glance: temperature, one line about
-// rain, high and low. Tapping it opens the hourly forecast panel. The sky picture shows day or night by itself, so the
-// card does not follow the light or dark theme.
+// The phone's forecast, one layout in both modes (spec home-cards.html): temperature, "condition · H L", the rain
+// line, and a small sky icon on the right, on a sky gradient for the condition and day / night. Navigation only scales
+// it down. White on sky in light and dark themes. Tapping it opens the forecast panel.
 final class MotoWeatherCard extends FrameLayout
 {
   /// From this chance of rain an hour counts as likely rain: "Rain from", the highlighted panel hour.
   static final int kRainPop = 40;
 
+  private final boolean mNav;
   private final ImageView mSky;
+  private final LinearLayout mRow;
   private final TextView mTemp;
-  private final TextView mAge;
-  private final TextView mMain;
-  private final TextView mRange;
-  private final boolean mCompact;
+  private final TextView mLine1;
+  private final TextView mLine2;
+  /// Loading placeholder or "No weather"; replaces the row.
+  private final LinearLayout mState;
+  private final ImageView mStateIcon;
+  private final TextView mStateTitle;
+  private final TextView mStateText;
+  private final View mBar1;
+  private final View mBar2;
 
-  MotoWeatherCard(@NonNull Context context)
-  {
-    this(context, false);
-  }
-
-  /// @param compact the version inside the music card: the normal card background with the sky as a small rounded
-  /// tile on the left, so it doesn't read as a card inside a card. Colours then come from setColors().
-  MotoWeatherCard(@NonNull Context context, boolean compact)
+  /// @param nav the shorter card under the direction card while navigating.
+  MotoWeatherCard(@NonNull Context context, boolean nav)
   {
     super(context);
-    mCompact = compact;
-    mSky = new ImageView(context);
-    mSky.setScaleType(ImageView.ScaleType.CENTER_CROP);
-    mTemp = text(compact ? 40 : 48, Typeface.NORMAL);
-    mTemp.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-    mTemp.setIncludeFontPadding(false);
-    mAge = text(compact ? 12 : 14, Typeface.NORMAL);
-    mAge.setAlpha(0.9f);
-    mAge.setPadding(0, dp(3), 0, 0);
-    mMain = text(compact ? 17 : 19, Typeface.NORMAL);
-    mMain.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-    // One line that shrinks rather than running under the rain picture on the right. Not setSingleLine: its
-    // horizontal scrolling gives auto-size unlimited width, so it would never shrink.
-    mMain.setMaxLines(1);
-    if (!compact)
-    {
-      mMain.setPadding(0, 0, dp(72), 0);
-      mMain.setEllipsize(null);
-      mMain.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> fitMain());
-    }
-    mRange = text(compact ? 15 : 13, Typeface.NORMAL);
-    mRange.setAlpha(0.9f);
-
-    if (compact)
-    {
-      // Two aligned rows: sky tile, temperature and high/low stacked on the right; then the rain line full width.
-      LinearLayout col = new LinearLayout(context);
-      col.setOrientation(LinearLayout.VERTICAL);
-      LinearLayout top = new LinearLayout(context);
-      top.setOrientation(LinearLayout.HORIZONTAL);
-      top.setGravity(Gravity.CENTER_VERTICAL);
-      mSky.setOutlineProvider(rounded(12));
-      mSky.setClipToOutline(true);
-      // The pictures put the sun, cloud or moon on the right: crop to that side rather than the middle.
-      mSky.setScaleType(ImageView.ScaleType.MATRIX);
-      mSky.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> cropRight());
-      top.addView(mSky, new LinearLayout.LayoutParams(dp(56), dp(56)));
-      LinearLayout.LayoutParams tempLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-      tempLp.leftMargin = dp(14);
-      top.addView(mTemp, tempLp);
-      mRange.setSingleLine(false);
-      mRange.setMaxLines(2);
-      mRange.setGravity(Gravity.END);
-      mRange.setLineSpacing(dp(2), 1f);
-      top.addView(mRange);
-      col.addView(top);
-      LinearLayout.LayoutParams mainLp =
-          new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-      mainLp.topMargin = dp(12);
-      col.addView(mMain, mainLp);
-      col.addView(mAge);
-      addView(col, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                                    Gravity.CENTER_VERTICAL));
-      return;
-    }
-    LinearLayout text = new LinearLayout(context);
-    text.setOrientation(LinearLayout.VERTICAL);
-    text.addView(mTemp);
-    text.addView(mAge);
-    text.addView(new View(context), new LinearLayout.LayoutParams(0, 0, 1f));
-    // Auto-size needs a fixed height.
-    text.addView(mMain, compact ? new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                                                                ViewGroup.LayoutParams.WRAP_CONTENT)
-                                : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(28)));
-    mRange.setPadding(0, dp(4), 0, 0);
-    text.addView(mRange);
-    setOutlineProvider(rounded(16));
-    setClipToOutline(true);
-    addView(mSky, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-    text.setPadding(dp(20), dp(16), dp(20), dp(14));
-    addView(text, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-  }
-
-
-  private void cropRight()
-  {
-    android.graphics.drawable.Drawable d = mSky.getDrawable();
-    int w = mSky.getWidth();
-    int h = mSky.getHeight();
-    if (d == null || w == 0 || h == 0 || d.getIntrinsicHeight() <= 0)
-      return;
-    float scale = Math.max((float) h / d.getIntrinsicHeight(), (float) w / d.getIntrinsicWidth());
-    android.graphics.Matrix m = new android.graphics.Matrix();
-    m.setScale(scale, scale);
-    m.postTranslate(w - d.getIntrinsicWidth() * scale, 0);
-    mSky.setImageMatrix(m);
-  }
-
-  /// Theme colours for the compact version; the full card stays white on its sky picture.
-  void setColors(@NonNull MotoColors c)
-  {
-    mTemp.setTextColor(c.text);
-    mMain.setTextColor(c.text);
-    mAge.setTextColor(c.textDim);
-    mRange.setTextColor(c.textDim);
-  }
-
-  @NonNull
-  private ViewOutlineProvider rounded(int radiusDp)
-  {
-    return new ViewOutlineProvider() {
+    mNav = nav;
+    setOutlineProvider(new ViewOutlineProvider() {
       @Override
       public void getOutline(View view, Outline outline)
       {
-        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(radiusDp));
+        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(24));
       }
-    };
-  }
+    });
+    setClipToOutline(true);
 
-  // Shrinks the summary from 19 sp down to 13 sp until it fits beside the rain picture.
-  private void fitMain()
-  {
-    int room = mMain.getWidth() - mMain.getPaddingLeft() - mMain.getPaddingRight();
-    if (room <= 0)
-      return;
-    CharSequence text = mMain.getText();
-    for (int sp = 19; sp >= 13; sp--)
-    {
-      mMain.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, sp);
-      if (android.text.Layout.getDesiredWidth(text, mMain.getPaint()) <= room)
-        return;
-    }
+    mRow = new LinearLayout(context);
+    mRow.setOrientation(LinearLayout.HORIZONTAL);
+    mRow.setGravity(Gravity.CENTER_VERTICAL);
+    mRow.setPadding(dp(nav ? 12 : 14), 0, dp(nav ? 12 : 14), 0);
+    mTemp = text(nav ? 30 : 37);
+    mTemp.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    mTemp.setIncludeFontPadding(false);
+    mRow.addView(mTemp);
+    LinearLayout col = new LinearLayout(context);
+    col.setOrientation(LinearLayout.VERTICAL);
+    mLine1 = text(nav ? 11 : 14);
+    mLine1.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    col.addView(mLine1);
+    mLine2 = text(nav ? 10 : 13);
+    mLine2.setCompoundDrawablePadding(dp(4));
+    LinearLayout.LayoutParams l2 =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    l2.topMargin = dp(nav ? 1 : 3);
+    col.addView(mLine2, l2);
+    LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    colLp.leftMargin = dp(nav ? 9 : 12);
+    mRow.addView(col, colLp);
+    mSky = new ImageView(context);
+    mSky.setScaleType(ImageView.ScaleType.FIT_CENTER);
+    LinearLayout.LayoutParams skyLp = new LinearLayout.LayoutParams(dp(nav ? 30 : 37), dp(nav ? 30 : 37));
+    skyLp.leftMargin = dp(6);
+    mRow.addView(mSky, skyLp);
+    addView(mRow, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+    mState = new LinearLayout(context);
+    mState.setOrientation(LinearLayout.HORIZONTAL);
+    mState.setGravity(Gravity.CENTER_VERTICAL);
+    mState.setPadding(dp(nav ? 12 : 14), 0, dp(nav ? 12 : 14), 0);
+    mStateIcon = new ImageView(context);
+    mStateIcon.setImageResource(R.drawable.ic_moto_cloud_off);
+    mStateIcon.setAlpha(0.55f);
+    mState.addView(mStateIcon, new LinearLayout.LayoutParams(dp(22), dp(22)));
+    mBar1 = new View(context);
+    mBar1.setBackground(MotoColors.rounded(0x24FFFFFF, dp(8)));
+    mState.addView(mBar1, new LinearLayout.LayoutParams(dp(nav ? 36 : 52), dp(nav ? 26 : 36)));
+    LinearLayout stateCol = new LinearLayout(context);
+    stateCol.setOrientation(LinearLayout.VERTICAL);
+    mStateTitle = text(nav ? 11 : 13);
+    mStateTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    stateCol.addView(mStateTitle);
+    mStateText = text(nav ? 10 : 11);
+    mStateText.setAlpha(0.75f);
+    stateCol.addView(mStateText);
+    mBar2 = new View(context);
+    mBar2.setBackground(MotoColors.rounded(0x24FFFFFF, dp(5)));
+    stateCol.addView(mBar2, new LinearLayout.LayoutParams(dp(110), dp(9)));
+    LinearLayout.LayoutParams stateColLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    stateColLp.leftMargin = dp(nav ? 9 : 12);
+    mState.addView(stateCol, stateColLp);
+    mState.setVisibility(GONE);
+    addView(mState, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
   }
 
   private int dp(float v)
@@ -181,11 +127,10 @@ final class MotoWeatherCard extends FrameLayout
   }
 
   @NonNull
-  private TextView text(int sp, int style)
+  private TextView text(int sp)
   {
     TextView t = new TextView(getContext());
     t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
-    t.setTypeface(Typeface.create(Typeface.DEFAULT, style));
     t.setTextColor(Color.WHITE);
     t.setSingleLine(true);
     t.setEllipsize(TextUtils.TruncateAt.END);
@@ -197,21 +142,68 @@ final class MotoWeatherCard extends FrameLayout
     return Color.luminance(c.card) < 0.5f ? 0xFF5EA2FF : 0xFF1E63C8;
   }
 
-  /// @param age "updated 2 h ago" when the forecast is over an hour old, else null.
+  /// @param age "updated 2 h ago" when the forecast is over an hour old, else null; it takes the H / L place.
   void render(@NonNull Messages.Weather w, boolean day, @Nullable String age)
   {
-    boolean wetNow = wetNow(w);
-    mSky.setImageResource(sky(w.code, wetNow, day));
-    if (mSky.getScaleType() == ImageView.ScaleType.MATRIX)
-      cropRight();
+    showState(false);
+    boolean wet = wetNow(w);
+    mSky.setImageResource(icon(w.code, wet, day));
+    int[] g = skyGradient(w.code, wet, day);
+    setBackground(gradient(g[0], g[1]));
     mTemp.setText(w.temp + "°");
-    mAge.setText(age);
-    mAge.setVisibility(age == null ? GONE : VISIBLE);
-    mMain.setText(rainLine(w));
-    if (!mCompact)
-      mMain.post(this::fitMain);
-    mRange.setText(!mCompact || w.hi == Integer.MIN_VALUE ? range(w) : "H " + w.hi + "°\nL " + w.lo + "°");
-    mRange.setVisibility(w.hi == Integer.MIN_VALUE ? GONE : VISIBLE);
+    String cond = Forecast.name(w.code);
+    String tail = age != null ? age : w.hi == Integer.MIN_VALUE ? null : "H " + w.hi + "° L " + w.lo + "°";
+    mLine1.setText(tail == null ? cond : cond + " · " + tail);
+    mLine2.setText(rainLine(w));
+    Drawable drop = getContext().getDrawable(R.drawable.ic_moto_drop);
+    if (drop != null)
+    {
+      drop = drop.mutate();
+      drop.setTint(0xFF7CC0FF);
+      int s = dp(mNav ? 10 : 13);
+      drop.setBounds(0, 0, s, s);
+    }
+    mLine2.setCompoundDrawablesRelative(drop, null, null, null);
+  }
+
+  /// Phone linked, first forecast not in yet.
+  void renderLoading()
+  {
+    showState(true);
+    setBackground(gradient(0xFF24345E, 0xFF121A33));
+    mStateIcon.setVisibility(GONE);
+    mBar1.setVisibility(VISIBLE);
+    mBar2.setVisibility(VISIBLE);
+    mStateTitle.setVisibility(GONE);
+    mStateText.setText("Getting weather…");
+    ((LinearLayout.LayoutParams) mStateText.getLayoutParams()).bottomMargin = dp(4);
+  }
+
+  /// No forecast at all: "No weather" and why.
+  void renderNone(@NonNull String why)
+  {
+    showState(true);
+    setBackground(gradient(0xFF2B3446, 0xFF1A202B));
+    mStateIcon.setVisibility(VISIBLE);
+    mBar1.setVisibility(GONE);
+    mBar2.setVisibility(GONE);
+    mStateTitle.setVisibility(VISIBLE);
+    mStateTitle.setText("No weather");
+    mStateText.setText(why);
+  }
+
+  private void showState(boolean state)
+  {
+    mState.setVisibility(state ? VISIBLE : GONE);
+    mRow.setVisibility(state ? GONE : VISIBLE);
+  }
+
+  @NonNull
+  private GradientDrawable gradient(int top, int bottom)
+  {
+    GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {top, bottom});
+    g.setCornerRadius(dp(24));
+    return g;
   }
 
   static boolean wetNow(@NonNull Messages.Weather w)
@@ -270,22 +262,36 @@ final class MotoWeatherCard extends FrameLayout
     SpannableStringBuilder s = new SpannableStringBuilder(head);
     int start = s.length();
     s.append(" · ").append(tail);
-    // Relative, so it shrinks with the auto-sized line.
     s.setSpan(new android.text.style.RelativeSizeSpan(0.85f), start, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     s.setSpan(new TypefaceSpan("sans-serif"), start, s.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     return s;
   }
 
-  /// Six pictures: day or night × clear, cloudy, rain. Storms use rain, fog and snow use cloudy.
-  @DrawableRes
-  static int sky(int code, boolean wetNow, boolean day)
+  private static boolean isRain(int code, boolean wetNow)
   {
     String name = Forecast.name(code);
-    boolean rain = wetNow || name.equals("Drizzle") || name.equals("Rain") || name.equals("Thunderstorm");
-    if (rain)
-      return day ? R.drawable.moto_wx_rain_day : R.drawable.moto_wx_rain_night;
+    return wetNow || name.equals("Drizzle") || name.equals("Rain") || name.equals("Thunderstorm");
+  }
+
+  /// Day or night × clear, cloudy, rain. Storms use rain, fog and snow use cloudy.
+  @DrawableRes
+  static int icon(int code, boolean wetNow, boolean day)
+  {
+    if (isRain(code, wetNow))
+      return R.drawable.moto_wx_icon_rain;
     if (code <= 1)
-      return day ? R.drawable.moto_wx_sunny_day : R.drawable.moto_wx_clear_night;
-    return day ? R.drawable.moto_wx_cloudy_day : R.drawable.moto_wx_cloudy_night;
+      return day ? R.drawable.moto_wx_icon_sun : R.drawable.moto_wx_icon_moon;
+    return day ? R.drawable.moto_wx_icon_cloud_day : R.drawable.moto_wx_icon_cloud_night;
+  }
+
+  /// Card gradient, dark enough everywhere for white text.
+  @NonNull
+  static int[] skyGradient(int code, boolean wetNow, boolean day)
+  {
+    if (isRain(code, wetNow))
+      return day ? new int[] {0xFF56677F, 0xFF323E4E} : new int[] {0xFF2A3343, 0xFF151A24};
+    if (code <= 1)
+      return day ? new int[] {0xFF3D86D1, 0xFF2462AE} : new int[] {0xFF24345E, 0xFF121A33};
+    return day ? new int[] {0xFF6A82A3, 0xFF465B78} : new int[] {0xFF2F3B55, 0xFF171E2E};
   }
 }

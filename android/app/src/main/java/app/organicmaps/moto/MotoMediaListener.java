@@ -35,6 +35,23 @@ public class MotoMediaListener extends NotificationListenerService
   @Nullable
   private static Listener sListener;
 
+  /// Clear all on the notifications card: dismisses these head-unit notifications from the shade too.
+  static void cancel(@NonNull java.util.List<String> keys)
+  {
+    MotoMediaListener l = sInstance;
+    if (l == null)
+      return;
+    for (String key : keys)
+      try
+      {
+        l.cancelNotification(key.startsWith(KEY_PREFIX) ? key.substring(KEY_PREFIX.length()) : key);
+      }
+      catch (RuntimeException ignored)
+      {
+        // Unbound meanwhile.
+      }
+  }
+
   /// Main thread only. Hands over what is already in the shade, without alerts.
   static void setListener(@Nullable Listener listener)
   {

@@ -100,10 +100,8 @@ public final class MotoBar extends LinearLayout
   private final TextView mSignalText;
   private boolean mPhoneLowWarned;
   private String mRainWarnedKey = "";
-  private final TextView mSpeed;
-  private final ImageView mGpsIcon;
-  private final TextView mSpeedUnit;
-  private final TextView mGpsText;
+  /// Weather slot while not navigating and there is no forecast.
+  private final MotoSpeedCard mSpeedCard;
   private int mSatsUsed;
   private int mSatsSeen;
   private boolean mGnssRegistered;
@@ -128,9 +126,9 @@ public final class MotoBar extends LinearLayout
     }
   };
   private final LinearLayout mMediaBox;
-  // Music card: album art behind a scrim, then title, artist, progress and controls.
+  // Music card: one row (art, title / artist, prev · play · next) and the progress line along its bottom edge.
   private final android.widget.FrameLayout mMediaCard;
-  private final View mArtScrim;
+  private final MotoNotifCard mNotifCard;
   private final View mProgressTrack;
   private final View mProgressFill;
   @Nullable
@@ -170,7 +168,6 @@ public final class MotoBar extends LinearLayout
   private final LinearLayout mDock;
   private final ImageView mArt;
   private final android.widget.FrameLayout mInfoCard;
-  private final LinearLayout mIdleBox;
   private final View mDivider;
   private View mVDivider;
   @Nullable
@@ -261,17 +258,12 @@ public final class MotoBar extends LinearLayout
   private android.widget.FrameLayout mEndBox;
   private int mPositionMode = -1;
   private final ImageView mPrev;
-  private final MotoPager mPager;
-  private final LinearLayout mDots;
-  /// Top-right card while not navigating: the phone's forecast, or speed when there is none or it is stale.
+  /// First card while not navigating: the phone's forecast (the speed card when there is none).
   private final MotoWeatherCard mWxBox;
-  /// The same forecast as a side pager page, only while navigating (the top-right card shows the route then).
+  /// The same forecast as its own shorter card under the direction card, only while navigating.
   private final MotoWeatherCard mWxNav;
-  private final View mWxNavPage;
   @Nullable
   private Messages.Weather mWeather;
-  private final LinearLayout mNotifList;
-  private final android.widget.ScrollView mNotifScroll;
   /// One row of the Notifications page; newest first.
   private static final class Notif
   {
@@ -299,14 +291,6 @@ public final class MotoBar extends LinearLayout
   private final List<Notif> mNotifs = new ArrayList<>();
   private static final String LOCAL_ICON = "pkg:";
   private Typeface mCondensed;
-  private static final long PAGER_RETURN_MS = 15_000L;
-  private final Runnable mPagerReturn = this::returnPager;
-
-  private void returnPager()
-  {
-    if (mPager.getPage() != 0)
-      mPager.setPage(0, true);
-  }
   private final TextView mTitle;
   private final TextView mArtist;
   private final ImageView mPlay;
@@ -948,34 +932,11 @@ public final class MotoBar extends LinearLayout
     // The weather illustration fills the card up to its rounded edge.
     mInfoCard.setClipToOutline(true);
 
-    mIdleBox = new LinearLayout(activity);
-    mIdleBox.setOrientation(VERTICAL);
-    mIdleBox.setGravity(Gravity.CENTER);
-    mSpeed = text(70, true);
-    mSpeed.setGravity(Gravity.CENTER);
-    mIdleBox.addView(mSpeed,
-                     new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    LinearLayout unitRow = new LinearLayout(activity);
-    unitRow.setOrientation(HORIZONTAL);
-    unitRow.setGravity(Gravity.CENTER_VERTICAL);
-    mGpsIcon = icon(R.drawable.ic_moto_gps);
-    unitRow.addView(mGpsIcon, new LayoutParams(dp(16), dp(16)));
-    mSpeedUnit = text(16, true);
-    mSpeedUnit.setText("km/h");
-    mSpeedUnit.setPadding(dp(6), 0, 0, 0);
-    unitRow.addView(mSpeedUnit,
-                    new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    mIdleBox.addView(unitRow,
-                     new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    mGpsText = text(13, false);
-    mGpsText.setPadding(0, dp(6), 0, 0);
-    mIdleBox.addView(mGpsText,
-                     new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    mInfoCard.addView(new MotoFit(activity, mIdleBox),
-                      new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                                                                  ViewGroup.LayoutParams.MATCH_PARENT));
+    mSpeedCard = new MotoSpeedCard(activity);
+    mInfoCard.addView(mSpeedCard, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                                              ViewGroup.LayoutParams.MATCH_PARENT));
 
-    mWxBox = new MotoWeatherCard(activity);
+    mWxBox = new MotoWeatherCard(activity, false);
     mWxBox.setVisibility(GONE);
     mWxBox.setOnClickListener(v -> {
       if (mWeather != null && mPanels != null)
@@ -986,8 +947,7 @@ public final class MotoBar extends LinearLayout
       if (mWeather != null && mPanels != null)
         mPanels.openWeather(mWeather);
     });
-    mWxNavPage = mWxNav;
-    mInfoCard.addView(new MotoFit(activity, mWxBox),
+    mInfoCard.addView(mWxBox,
                       new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                                                   ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -1220,24 +1180,23 @@ public final class MotoBar extends LinearLayout
 
     Typeface condensed = Typeface.create("sans-serif-condensed", Typeface.BOLD);
     mCondensed = condensed;
+    mMediaCard = new android.widget.FrameLayout(activity);
+    mMediaCard.setClipToOutline(true);
+    LinearLayout musicCol = new LinearLayout(activity);
+    musicCol.setOrientation(VERTICAL);
     mMediaBox = new LinearLayout(activity);
-    mMediaBox.setOrientation(VERTICAL);
-    mMediaBox.setPadding(dp(20), dp(16), dp(20), dp(8));
-    mPager = new MotoPager(activity);
-
-    LinearLayout music = new LinearLayout(activity);
-    music.setOrientation(VERTICAL);
-    music.setPadding(0, 0, 0, 0);
+    mMediaBox.setOrientation(HORIZONTAL);
+    mMediaBox.setGravity(Gravity.CENTER_VERTICAL);
     mArt = new ImageView(activity);
     mArt.setScaleType(ImageView.ScaleType.CENTER_CROP);
-    mArt.setVisibility(GONE);
-    mArtScrim = new View(activity);
-    mArtScrim.setVisibility(GONE);
-    mTitle = text(19, true);
-    mTitle.setTypeface(condensed);
+    mArt.setClipToOutline(true);
+    mMediaBox.addView(mArt, new LayoutParams(dp(39), dp(39)));
+    LinearLayout texts = new LinearLayout(activity);
+    texts.setOrientation(VERTICAL);
+    mTitle = text(14, true);
     mTitle.setSingleLine(true);
     mTitle.setEllipsize(TextUtils.TruncateAt.END);
-    mArtist = text(13, false);
+    mArtist = text(11, false);
     mArtist.setSingleLine(true);
     mArtist.setEllipsize(TextUtils.TruncateAt.END);
     // CJK and emoji fallback fonts would make a line taller and push the controls out of the card.
@@ -1246,96 +1205,63 @@ public final class MotoBar extends LinearLayout
       mTitle.setFallbackLineSpacing(false);
       mArtist.setFallbackLineSpacing(false);
     }
-    mTitle.setGravity(Gravity.CENTER_VERTICAL);
-    mArtist.setGravity(Gravity.CENTER_VERTICAL);
-    music.addView(mTitle, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(30)));
-    music.addView(mArtist, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(20)));
+    texts.addView(mTitle);
+    texts.addView(mArtist);
     mTitle.setOnClickListener(v -> {
       if (!mMediaAccess)
         runUnlocked(() -> MotoApps.start(mActivity, new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
     });
+    LayoutParams textsLp = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    textsLp.leftMargin = dp(9);
+    textsLp.rightMargin = dp(6);
+    mMediaBox.addView(texts, textsLp);
+    mPrev = roundButton(R.drawable.ic_moto_prev, 28);
+    mPrev.setOnClickListener(v -> mMedia.previous());
+    mMediaBox.addView(mPrev, new LayoutParams(dp(28), dp(28)));
+    mPlay = roundButton(R.drawable.ic_moto_play, 32);
+    mPlay.setOnClickListener(v -> mMedia.playPause());
+    mMediaBox.addView(mPlay, margins(new LayoutParams(dp(32), dp(32)), 5));
+    mNext = roundButton(R.drawable.ic_moto_next, 28);
+    mNext.setOnClickListener(v -> mMedia.next());
+    mMediaBox.addView(mNext, margins(new LayoutParams(dp(28), dp(28)), 5));
+    musicCol.addView(mMediaBox, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
     android.widget.FrameLayout track = new android.widget.FrameLayout(activity);
     mProgressTrack = track;
     mProgressFill = new View(activity);
     mProgressFill.setPivotX(0f);
     track.addView(mProgressFill, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                                                              ViewGroup.LayoutParams.MATCH_PARENT));
-    LayoutParams trackLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(3));
-    trackLp.topMargin = dp(8);
-    music.addView(track, trackLp);
-    music.addView(new View(activity), new LayoutParams(1, 0, 1f));
-    LinearLayout controls = new LinearLayout(activity);
-    controls.setOrientation(HORIZONTAL);
-    controls.setGravity(Gravity.CENTER);
-    controls.setPadding(0, dp(6), 0, 0);
-    mPrev = roundButton(R.drawable.ic_moto_prev, 40);
-    mPrev.setOnClickListener(v -> mMedia.previous());
-    controls.addView(mPrev, new LayoutParams(dp(40), dp(40)));
-    mPlay = roundButton(R.drawable.ic_moto_play, 50);
-    mPlay.setOnClickListener(v -> mMedia.playPause());
-    controls.addView(mPlay, margins(new LayoutParams(dp(50), dp(50)), 28));
-    mNext = roundButton(R.drawable.ic_moto_next, 40);
-    mNext.setOnClickListener(v -> mMedia.next());
-    controls.addView(mNext, margins(new LayoutParams(dp(40), dp(40)), 28));
-    music.addView(controls, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    mPager.addPage(music);
-    mMusicPage = music;
+    musicCol.addView(track, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4)));
+    mMediaCard.addView(musicCol, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                                             ViewGroup.LayoutParams.MATCH_PARENT));
 
-    android.widget.ScrollView notif = new android.widget.ScrollView(activity);
-    notif.setVerticalScrollBarEnabled(false);
-    notif.setOverScrollMode(View.OVER_SCROLL_NEVER);
-    mNotifList = new LinearLayout(activity);
-    mNotifList.setOrientation(VERTICAL);
-    notif.addView(mNotifList,
-                  new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    mNotifScroll = notif;
-    mPager.addPage(notif);
-
-    mMediaBox.addView(mPager, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-    mDots = new LinearLayout(activity);
-    mDots.setOrientation(HORIZONTAL);
-    mDots.setGravity(Gravity.CENTER);
-    // Room between the controls and the page dots.
-    mDots.setPadding(0, dp(10), 0, dp(2));
-    buildDots();
-    mMediaBox.addView(mDots,
-                      new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    mPager.setListener(new MotoPager.Listener() {
-      @Override
-      public void onPageChanged(int page, boolean byUser)
-      {
-        if (mPager.getChildAt(page) == mNotifScroll)
-          mNotifScroll.scrollTo(0, 0);
-        updateDots();
-        updateArt();
-        touchPager();
-      }
-
-      @Override
-      public void onInteraction()
-      {
-        touchPager();
-      }
-    });
-    mMediaCard = new android.widget.FrameLayout(activity);
-    mMediaCard.setClipToOutline(true);
-    android.widget.FrameLayout.LayoutParams fill = new android.widget.FrameLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
-    mNoArtNote = new ImageView(activity);
-    mNoArtNote.setImageResource(R.drawable.ic_moto_music);
-    mNoArtNote.setAlpha(0.08f);
-    // Top right, clear of the controls.
-    android.widget.FrameLayout.LayoutParams noteLp =
-        new android.widget.FrameLayout.LayoutParams(dp(64), dp(64), Gravity.END | Gravity.TOP);
-    noteLp.topMargin = dp(14);
-    noteLp.rightMargin = dp(14);
-    mMediaCard.addView(mNoArtNote, noteLp);
-    mMediaCard.addView(mArt, fill);
-    mMediaCard.addView(mArtScrim, new android.widget.FrameLayout.LayoutParams(fill));
-    mMediaCard.addView(mMediaBox, new android.widget.FrameLayout.LayoutParams(fill));
+    // Navigation: weather, music and notifications are three equal cards under the direction card.
+    LinearLayout.LayoutParams wxNavLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+    wxNavLp.topMargin = gap();
+    mWxNav.setVisibility(GONE);
+    mSide.addView(mWxNav, wxNavLp);
     LinearLayout.LayoutParams mediaLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
     mediaLp.topMargin = gap();
     mSide.addView(mMediaCard, mediaLp);
+    mNotifCard = new MotoNotifCard(activity, new MotoNotifCard.Listener() {
+      @Override
+      public void onClearAll()
+      {
+        clearNotifs();
+      }
+
+      @Override
+      public void onOpenPhoneLink()
+      {
+        runUnlocked(() -> mActivity.startActivity(new Intent(mActivity, MotoPhoneLinkActivity.class)));
+      }
+
+      @Override
+      public void onOpenList() {}
+    });
+    LinearLayout.LayoutParams notifLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, kHomeNotifWeight);
+    notifLp.topMargin = gap();
+    mSide.addView(mNotifCard, notifLp);
     LinearLayout.LayoutParams statusLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
     statusLp.topMargin = gap();
     mSide.addView(mStatus, statusLp);
@@ -1464,7 +1390,10 @@ public final class MotoBar extends LinearLayout
 
   private static final int kTurnTile = 0xFF2FA36B;
   // Home: the weather card is a glance, so it gets a bit less than the music card.
-  private static final float kHomeInfoWeight = 0.85f;
+  /// Card heights from spec home-cards.html: off 120 / 120 / 232, navigating 190 then three times 90.
+  private static final float kHomeInfoWeight = 1f;
+  private static final float kHomeNotifWeight = 232f / 120f;
+  private static final float kNavInfoWeight = 190f / 90f;
   private TextView[] mNavLabels;
 
   @NonNull
@@ -1719,6 +1648,26 @@ public final class MotoBar extends LinearLayout
   }
 
   @NonNull
+  /// The mic takes the clock's room while navigating: a smaller clock and status row keep "11:34" from clipping.
+  private void sizeStatus(boolean nav)
+  {
+    mClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, nav ? 30 : 34);
+    int sp = nav ? 13 : 16;
+    for (TextView t : new TextView[] {mBatteryText, mPhoneText, mSignalText})
+      t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+    int icon = dp(nav ? 15 : 19);
+    int gap = dp(nav ? 6 : 10);
+    for (View v : new View[] {mBatteryIcon, mPhoneIcon, mSignalIcon})
+    {
+      LayoutParams lp = (LayoutParams) v.getLayoutParams();
+      lp.width = icon;
+      lp.height = v == mSignalIcon ? dp(nav ? 13 : 16) : icon;
+      if (v != mBatteryIcon)
+        lp.leftMargin = gap;
+      v.setLayoutParams(lp);
+    }
+  }
+
   private TextView text(int sp, boolean bold)
   {
     TextView t = new TextView(getContext());
@@ -1760,14 +1709,12 @@ public final class MotoBar extends LinearLayout
     mLoaderCancel.setBackground(MotoColors.rounded(c.surfaceHigh, dp(20)));
     renderWeather();
     renderNotifs();
-    updateDots();
+    mNotifCard.setColors(c);
     mClock.setTextColor(c.text);
     mDate.setTextColor(c.textDim);
-    mSpeedUnit.setTextColor(c.textDim);
     mSide.setBackgroundColor(c.screen);
     mInfoCard.setBackground(MotoColors.rounded(infoBackground(), dp(24)));
-    updateMediaCardBackground();
-    mWxNav.setColors(c);
+    updateArt();
     mDivider.setBackgroundColor(c.surfaceHigh);
     mVDivider.setBackgroundColor(c.surfaceHigh);
     mNavSpeedUnit.setTextColor(c.textDim);
@@ -2009,60 +1956,37 @@ public final class MotoBar extends LinearLayout
   }
 
   private Boolean mNavLayout;
-  private View mMusicPage;
 
-  /// While navigating the music card is exactly as tall as its content and the navigation card takes the rest;
-  /// layout weights alone would squeeze the controls. At home both share the column by weight.
-  // The home music card is about twice the height it has during navigation: bigger text and controls fill it.
-  private void sizeMusic(boolean big)
+  /// Music card sizes from spec home-cards.html; navigation only scales it down.
+  private void sizeMusic(boolean nav)
   {
-    mTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, big ? 24 : 19);
-    mArtist.setTextSize(TypedValue.COMPLEX_UNIT_SP, big ? 15 : 13);
-    // Fixed line heights: the card never grows with a tall title.
-    mTitle.getLayoutParams().height = dp(big ? 30 : 24);
-    mArtist.getLayoutParams().height = dp(big ? 20 : 17);
-    mTitle.requestLayout();
-    sizeButton(mPrev, big ? 40 : 38, 0);
-    sizeButton(mPlay, big ? 48 : 44, big ? 28 : 24);
-    sizeButton(mNext, big ? 40 : 38, big ? 28 : 24);
+    mTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, nav ? 12 : 14);
+    mArtist.setTextSize(TypedValue.COMPLEX_UNIT_SP, nav ? 10 : 11);
+    int art = dp(nav ? 35 : 39);
+    LayoutParams artLp = (LayoutParams) mArt.getLayoutParams();
+    artLp.width = artLp.height = art;
+    mArt.setLayoutParams(artLp);
+    mArt.setOutlineProvider(new android.view.ViewOutlineProvider() {
+      @Override
+      public void getOutline(View view, android.graphics.Outline outline)
+      {
+        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(nav ? 8 : 10));
+      }
+    });
+    mMediaBox.setPadding(dp(nav ? 9 : 12), 0, dp(nav ? 9 : 12), 0);
+    sizeButton(mPrev, nav ? 26 : 28, 0);
+    sizeButton(mPlay, nav ? 30 : 32, 5);
+    sizeButton(mNext, nav ? 26 : 28, 5);
   }
 
   private void sizeButton(@NonNull ImageView b, int size, int left)
   {
-    int pad = Math.round(dp(size) * 0.22f);
+    int pad = Math.round(dp(size) * 0.24f);
     b.setPadding(pad, pad, pad, pad);
     LayoutParams lp = (LayoutParams) b.getLayoutParams();
     lp.width = lp.height = dp(size);
     lp.leftMargin = dp(left);
     b.setLayoutParams(lp);
-  }
-
-  private void sizeMediaCard()
-  {
-    boolean navigating = RoutingController.get().isNavigating();
-    LayoutParams lp = (LayoutParams) mMediaCard.getLayoutParams();
-    int height = 0;
-    if (navigating)
-    {
-      int w = mMediaBox.getWidth() - mMediaBox.getPaddingLeft() - mMediaBox.getPaddingRight();
-      if (w <= 0)
-      {
-        post(this::sizeMediaCard);
-        return;
-      }
-      int exact = MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY);
-      int free = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
-      mMusicPage.measure(exact, free);
-      mDots.measure(exact, free);
-      height = mMusicPage.getMeasuredHeight() + mDots.getMeasuredHeight() + mMediaBox.getPaddingTop()
-             + mMediaBox.getPaddingBottom();
-    }
-    float weight = navigating ? 0f : 1f;
-    if (lp.height == height && lp.weight == weight)
-      return;
-    lp.height = height;
-    lp.weight = weight;
-    mMediaCard.setLayoutParams(lp);
   }
 
   /// Navigation hides the rail (mic moves to the status line), turns the info card green and gives it ~56% of the
@@ -2076,11 +2000,16 @@ public final class MotoBar extends LinearLayout
     setVisibility(navigating || (mPanels != null && mPanels.isScreen()) ? GONE : VISIBLE);
     mHandler.post(this::applyStage);
     mStatusMic.setVisibility(navigating ? VISIBLE : GONE);
+    sizeStatus(navigating);
     LayoutParams infoLp = (LayoutParams) mInfoCard.getLayoutParams();
-    infoLp.weight = navigating ? 1.3f : kHomeInfoWeight;
+    infoLp.weight = navigating ? kNavInfoWeight : kHomeInfoWeight;
     mInfoCard.setLayoutParams(infoLp);
-    sizeMusic(!navigating);
-    sizeMediaCard();
+    LayoutParams notifLp = (LayoutParams) mNotifCard.getLayoutParams();
+    notifLp.weight = navigating ? 1f : kHomeNotifWeight;
+    mNotifCard.setLayoutParams(notifLp);
+    mNotifCard.setNavMode(navigating);
+    sizeMusic(navigating);
+    updateIdleCard(navigating);
     mInfoCard.setBackground(MotoColors.rounded(infoBackground(), dp(24)));
     boolean dark = Color.luminance(infoBackground()) < 0.5f;
     int text = navigating ? (dark ? 0xFFFFFFFF : 0xFF000000) : mColors.text;
@@ -2131,21 +2060,15 @@ public final class MotoBar extends LinearLayout
     if (fresh && loc != null)
     {
       // A fix without speed is standing still: 0, and "–" only without a fix.
-      mSpeed.setText(String.valueOf(loc.hasSpeed() ? Math.round(loc.getSpeed() * 3.6f) : 0));
-      mSpeed.setTextColor(mColors.text);
-      mNavSpeed.setText(mSpeed.getText());
+      mNavSpeed.setText(String.valueOf(loc.hasSpeed() ? Math.round(loc.getSpeed() * 3.6f) : 0));
       mNavSpeed.setTextColor(mColors.text);
     }
     else
     {
-      mSpeed.setText("–");
-      mSpeed.setTextColor(mColors.textDim);
       mNavSpeed.setText("–");
       mNavSpeed.setTextColor(mColors.textDim);
     }
     int tint = !permission || !mProviderEnabled ? mColors.bad : fresh ? mColors.ok : mColors.warn;
-    mGpsIcon.setColorFilter(tint);
-    mGpsText.setTextColor(tint);
     String gps = !permission || !mProviderEnabled ? "No GPS"
                : fresh && loc != null ? "GPS · " + mSatsUsed + " sats · ±" + Math.round(loc.getAccuracy()) + " m"
                                       : "GPS searching " + mSatsUsed + "/" + mSatsSeen;
@@ -2162,14 +2085,11 @@ public final class MotoBar extends LinearLayout
     mGpsPill.setCompoundDrawablesRelative(gpsIcon, null, null, null);
     updateGpsPill();
     updateIdleCard(RoutingController.get().isNavigating());
-    if (!permission)
-      mGpsText.setText("GPS · no permission");
-    else if (!mProviderEnabled)
-      mGpsText.setText("GPS · location off");
-    else if (fresh && loc != null)
-      mGpsText.setText("GPS · " + mSatsUsed + " sats · ±" + Math.round(loc.getAccuracy()) + " m");
-    else
-      mGpsText.setText("GPS · searching " + mSatsUsed + "/" + mSatsSeen);
+    String chip = !permission ? "GPS · no permission"
+                : !mProviderEnabled ? "GPS · location off"
+                : fresh && loc != null ? "GPS · " + mSatsUsed + " satellites · ±" + Math.round(loc.getAccuracy()) + " m"
+                                       : "Searching GPS…";
+    mSpeedCard.update(fresh ? loc : null, chip, fresh ? 0xFF7BE0A3 : 0xFFFFD37A);
   }
 
   /// Home screen only: navigation has its own GPS wait indicator and a side panel covers that corner.
@@ -2204,11 +2124,7 @@ public final class MotoBar extends LinearLayout
   {
     String app = mMedia.lastAppLabel();
     mTitle.setText(app == null ? "Music" : app);
-    android.graphics.drawable.Drawable icon = app == null ? null : mMedia.lastAppIcon();
-    if (icon != null)
-      icon.setBounds(0, 0, dp(24), dp(24));
-    mTitle.setCompoundDrawablePadding(dp(8));
-    mTitle.setCompoundDrawablesRelative(icon, null, null, null);
+    mTitle.setCompoundDrawablesRelative(null, null, null, null);
     mArtist.setText(app == null ? "Tap ▶ to pick a music app" : "Tap ▶ to resume");
   }
 
@@ -2217,109 +2133,103 @@ public final class MotoBar extends LinearLayout
   {
     mMediaAccess = access;
     mPlaying = playing;
-    post(this::sizeMediaCard);
     updateMedia(title, artist);
     updateArt();
     tickProgress();
   }
 
-  // Album art fills the music card; text stays white on it, so the scrim darkens bright covers enough.
+  /// Album art as a thumbnail; the card takes the art's main colour, darkened until white text reads at 4.5:1.
+  /// No art: the brand cover (a red-to-slate gradient; pale in light theme, with dark text).
   private void updateArt()
   {
     if (mColors == null)
       return;
     Bitmap art = mMediaAccess ? mMedia.art() : null;
-    if (art != mArtBitmap)
+    boolean changed = art != mArtBitmap;
+    mArtBitmap = art;
+    if (art != null)
     {
-      mArtBitmap = art;
-      mArt.setImageBitmap(art);
-      mArtScrim.setBackground(art == null ? null : artScrim(art));
-    }
-    boolean show = art != null && mPager.getPage() == 0;
-    updateMediaCardBackground();
-    mArt.setVisibility(show ? VISIBLE : GONE);
-    mArtScrim.setVisibility(show ? VISIBLE : GONE);
-    int fg = show ? 0xFFFFFFFF : mColors.text;
-    mTitle.setTextColor(fg);
-    mArtist.setTextColor(show ? 0xD9FFFFFF : mColors.textDim);
-    for (ImageView b : new ImageView[] {mPrev, mNext})
-    {
-      b.setBackground(MotoColors.oval(show ? 0x33FFFFFF : mColors.surfaceHigh));
-      b.setColorFilter(fg);
-    }
-    mProgressTrack.setBackground(MotoColors.rounded((fg & 0x00FFFFFF) | 0x33000000, dp(2)));
-    mProgressFill.setBackground(MotoColors.rounded(fg, dp(2)));
-    updateDots();
-  }
-
-  private ImageView mNoArtNote;
-
-  /// Music page without album art: a red-to-slate cover with a faint note, so it still reads as a card.
-  /// The notifications page is a plain card. Both get a thin edge against the screen.
-  private void updateMediaCardBackground()
-  {
-    MotoColors c = mColors;
-    if (c == null)
-      return;
-    boolean cover = mPager.getPage() == 0 && mMediaAccess && mMedia.art() == null;
-    android.graphics.drawable.GradientDrawable bg;
-    if (c.dark)
-    {
-      bg = cover ? new android.graphics.drawable.GradientDrawable(
-                       android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[] {0xFF4A1C22, 0xFF1C222B})
-                 : new android.graphics.drawable.GradientDrawable();
-      if (!cover)
-        bg.setColor(0xFF1C222B);
-      bg.setStroke(dp(1), 0x1FFFFFFF);
+      if (changed)
+        mArt.setImageBitmap(art);
+      mArt.setBackground(null);
+      mArt.setPadding(0, 0, 0, 0);
+      mArt.clearColorFilter();
     }
     else
     {
-      // The same brand cover as dark, kept pale so the dark text stays readable.
-      bg = cover ? new android.graphics.drawable.GradientDrawable(
-                       android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[] {0xFFFBE3E5, 0xFFE6EBF1})
-                 : new android.graphics.drawable.GradientDrawable();
-      if (!cover)
-        bg.setColor(c.card);
-      bg.setStroke(dp(1), 0xFFD5DBE2);
+      mArt.setImageResource(R.drawable.ic_moto_music);
+      int pad = dp(8);
+      mArt.setPadding(pad, pad, pad, pad);
     }
+    boolean light = art == null && !mColors.dark;
+    int fg = light ? mColors.text : 0xFFFFFFFF;
+    android.graphics.drawable.GradientDrawable bg;
+    if (art != null)
+    {
+      int tint = artTint(art);
+      bg = new android.graphics.drawable.GradientDrawable(
+          android.graphics.drawable.GradientDrawable.Orientation.TL_BR, new int[] {tint, darken(tint, 0.55f)});
+    }
+    else
+      bg = new android.graphics.drawable.GradientDrawable(
+          android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+          light ? new int[] {0xFFFBE3E5, 0xFFE6EBF1} : new int[] {0xFF4A1C22, 0xFF1C222B});
     bg.setCornerRadius(dp(24));
     mMediaCard.setBackground(bg);
-    mMediaCard.setElevation(c.dark ? 0 : dp(2));
-    mNoArtNote.setColorFilter(c.text);
-    mNoArtNote.setVisibility(cover ? VISIBLE : GONE);
+    if (art == null)
+    {
+      mArt.setBackground(MotoColors.rounded(light ? 0x14000000 : 0x24FFFFFF, dp(10)));
+      mArt.setColorFilter(fg);
+    }
+    mTitle.setTextColor(fg);
+    mArtist.setTextColor((fg & 0x00FFFFFF) | 0xCC000000);
+    for (ImageView b : new ImageView[] {mPrev, mNext})
+    {
+      b.setBackground(MotoColors.oval(light ? mColors.surfaceHigh : 0x38FFFFFF));
+      b.setColorFilter(fg);
+    }
+    mProgressTrack.setBackgroundColor((fg & 0x00FFFFFF) | 0x38000000);
+    mProgressFill.setBackgroundColor(fg);
   }
 
-  @NonNull
-  private static android.graphics.drawable.GradientDrawable artScrim(@NonNull Bitmap art)
+  /// Average colour of the art, darkened until white text on it has at least 4.5:1 contrast.
+  private static int artTint(@NonNull Bitmap art)
   {
-    double sum = 0;
+    long r = 0;
+    long g = 0;
+    long b = 0;
     try
     {
-      Bitmap small = Bitmap.createScaledBitmap(art, 16, 16, true);
-      // The text sits on the upper half of the card.
-      for (int y = 0; y < 9; y++)
-        for (int x = 0; x < 16; x++)
-          sum += luminance(small.getPixel(x, y));
-      sum /= 16 * 9;
+      Bitmap small = Bitmap.createScaledBitmap(art, 8, 8, true);
+      for (int y = 0; y < 8; y++)
+        for (int x = 0; x < 8; x++)
+        {
+          int c = small.getPixel(x, y);
+          r += (c >> 16) & 0xFF;
+          g += (c >> 8) & 0xFF;
+          b += c & 0xFF;
+        }
     }
     catch (RuntimeException e)
     {
-      sum = 1;
+      return 0xFF3C1A5C;
     }
-    // White text reaches 4.5:1 once the background under it is at most ~0.18 relative luminance.
-    double top = Math.max(0.45, Math.min(0.85, 1 - 0.18 / Math.max(sum, 0.01)));
-    double bottom = Math.min(0.9, top + 0.15);
-    return new android.graphics.drawable.GradientDrawable(
-        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
-        new int[] {(int) Math.round(top * 255) << 24, (int) Math.round(bottom * 255) << 24});
+    int c = Color.rgb((int) (r / 64), (int) (g / 64), (int) (b / 64));
+    // White is 1.05 / (L + 0.05) >= 4.5, so L <= 0.183; aim lower so the gradient's light end still passes.
+    for (int i = 0; i < 20 && luminance(c) > 0.15; i++)
+      c = darken(c, 0.88f);
+    return c;
+  }
+
+  private static int darken(int c, float f)
+  {
+    return Color.rgb(Math.round(Color.red(c) * f), Math.round(Color.green(c) * f), Math.round(Color.blue(c) * f));
   }
 
   private static double luminance(int color)
   {
-    double r = channel((color >> 16) & 0xFF);
-    double g = channel((color >> 8) & 0xFF);
-    double b = channel(color & 0xFF);
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    return 0.2126 * channel((color >> 16) & 0xFF) + 0.7152 * channel((color >> 8) & 0xFF)
+         + 0.0722 * channel(color & 0xFF);
   }
 
   private static double channel(int c)
@@ -2918,39 +2828,6 @@ public final class MotoBar extends LinearLayout
                          2000L);
   }
 
-  private void touchPager()
-  {
-    mHandler.removeCallbacks(mPagerReturn);
-    if (mPager.getPage() != 0)
-      mHandler.postDelayed(mPagerReturn, PAGER_RETURN_MS);
-  }
-
-  /// One dot per pager page; the weather page comes and goes with navigation.
-  private void buildDots()
-  {
-    mDots.removeAllViews();
-    for (int i = 0; i < mPager.getPageCount(); i++)
-    {
-      View dot = new View(mActivity);
-      int page = i;
-      dot.setOnClickListener(v -> mPager.setPage(page, true));
-      mDots.addView(dot, margins(new LayoutParams(dp(8), dp(8)), i == 0 ? 0 : 8));
-    }
-    updateDots();
-  }
-
-  private void updateDots()
-  {
-    if (mColors == null)
-      return;
-    for (int i = 0; i < mDots.getChildCount(); i++)
-    {
-      boolean on = i == mPager.getPage();
-      int fg = mArt.getVisibility() == VISIBLE ? 0xFFFFFFFF : mColors.text;
-      mDots.getChildAt(i).setBackground(MotoColors.oval(on ? fg : (fg & 0x00FFFFFF) | 0x40000000));
-    }
-  }
-
   private void addNotif(@Nullable String id, @NonNull String app, @NonNull String title, @NonNull String message,
                         @NonNull String icon)
   {
@@ -2961,7 +2838,6 @@ public final class MotoBar extends LinearLayout
     while (mNotifs.size() > 30)
       mNotifs.remove(mNotifs.size() - 1);
     renderNotifs();
-    mNotifScroll.scrollTo(0, 0);
   }
 
   private boolean removeNotif(@NonNull String id)
@@ -2979,80 +2855,37 @@ public final class MotoBar extends LinearLayout
   {
     if (mColors == null)
       return;
-    mNotifList.removeAllViews();
     if (mNotifs.isEmpty())
     {
-      MotoLinkServer link = MotoLinkServer.get(mActivity);
-      boolean connected = link.isLinked();
-      boolean paired = !connected && link.isPaired();
-      TextView title = text(24, true);
-      title.setTypeface(mCondensed);
-      title.setTextColor(mColors.text);
-      title.setText(paired ? "Phone not connected" : "All caught up");
-      title.setPadding(0, dp(18), 0, 0);
-      mNotifList.addView(title);
-      TextView body = text(14, false);
-      body.setTextColor(mColors.textDim);
-      if (paired)
-        body.setText("Notifications from " + link.getPhoneName() + " show here when it connects.");
-      else
-        body.setText("Pair your phone in Settings → Phone link to see its notifications too.");
-      if (!connected)
-        mNotifList.addView(body);
+      mNotifCard.show(MotoLinkServer.get(mActivity).isLinked() ? MotoNotifCard.kEmpty : MotoNotifCard.kNotLinked,
+                      java.util.Collections.emptyList());
       return;
     }
-    for (int i = 0; i < mNotifs.size(); i++)
-    {
-      Notif n = mNotifs.get(i);
-      LinearLayout row = new LinearLayout(mActivity);
-      row.setOrientation(HORIZONTAL);
-      row.setPadding(0, dp(i == 0 ? 2 : 8), 0, dp(8));
-      Drawable iconDrawable = notifIcon(n.icon);
-      if (iconDrawable != null)
-      {
-        ImageView icon = new ImageView(mActivity);
-        icon.setImageDrawable(iconDrawable);
-        LayoutParams iconLp = new LayoutParams(dp(26), dp(26));
-        iconLp.rightMargin = dp(10);
-        iconLp.topMargin = dp(2);
-        row.addView(icon, iconLp);
-      }
-      LinearLayout col = new LinearLayout(mActivity);
-      col.setOrientation(VERTICAL);
-      row.addView(col, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-      TextView app = text(11, true);
-      app.setTextColor(mColors.accent);
-      app.setText(n.app.toUpperCase(Locale.ENGLISH) + " · " + n.time);
-      col.addView(app);
-      TextView title = text(19, true);
-      title.setTypeface(mCondensed);
-      title.setTextColor(mColors.text);
-      title.setSingleLine(true);
-      title.setEllipsize(TextUtils.TruncateAt.END);
-      title.setText(n.title);
-      col.addView(title);
-      if (!n.text.isEmpty())
-      {
-        TextView msg = text(14, false);
-        msg.setTextColor(mColors.textDim);
-        msg.setMaxLines(2);
-        msg.setEllipsize(TextUtils.TruncateAt.END);
-        msg.setText(n.text);
-        col.addView(msg);
-      }
-      mNotifList.addView(row,
-                         new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-      if (i < mNotifs.size() - 1)
-      {
-        View div = new View(mActivity);
-        div.setBackgroundColor(mColors.surfaceHigh);
-        mNotifList.addView(div, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1) / 2)));
-      }
-    }
+    List<MotoNotifCard.Item> items = new ArrayList<>();
+    for (Notif n : mNotifs)
+      items.add(new MotoNotifCard.Item(notifIcon(n.icon), n.title, n.text, n.time));
+    mNotifCard.show(MotoNotifCard.kItems, items);
   }
 
-  /// Forecasts older than this give the card back to the speed readout.
-  private static final long WEATHER_FRESH_MS = 3 * 3600_000L;
+  /// Clear all: dismisses the phone's notifications on the phone too (RYDNEX LINK) and empties the list.
+  private void clearNotifs()
+  {
+    List<String> ids = new ArrayList<>();
+    List<String> local = new ArrayList<>();
+    for (Notif n : mNotifs)
+      if (n.id != null)
+        (n.icon.startsWith(LOCAL_ICON) ? local : ids).add(n.id);
+    MotoLinkServer.get(mActivity).clearPhoneNotifs(ids);
+    MotoMediaListener.cancel(local);
+    mNotifs.clear();
+    renderNotifs();
+  }
+
+  /// Forecasts older than this count as no weather (spec: 1–6 h shows "updated N h ago").
+  private static final long WEATHER_FRESH_MS = 6 * 3600_000L;
+  /// After the phone links, the weather card waits this long for a forecast with "Getting weather…".
+  private static final long WEATHER_LOADING_MS = 20_000L;
+  private long mLinkedAt;
 
   private static final long WEATHER_STALE_MIN = 60;
 
@@ -3068,25 +2901,33 @@ public final class MotoBar extends LinearLayout
     return w != null && System.currentTimeMillis() - w.time * 1000 < WEATHER_FRESH_MS;
   }
 
-  /// Idle: weather (or speed) top right. Navigating: the route top right, and weather joins the side pager.
+  /// Not navigating: weather, or the speed card when there is no forecast. Navigating: the direction card on top and
+  /// weather as its own card, saying why when there is no forecast.
   private void updateIdleCard(boolean navigating)
   {
     boolean fresh = isWeatherFresh();
-    boolean weather = !navigating && fresh;
-    mIdleBox.setVisibility(navigating || weather ? GONE : VISIBLE);
+    MotoLinkServer link = MotoLinkServer.get(mActivity);
+    boolean linked = link.isLinked();
+    long sinceLink = SystemClock.elapsedRealtime() - mLinkedAt;
+    boolean loading = !fresh && linked && mLinkedAt > 0 && sinceLink < WEATHER_LOADING_MS;
+    if (loading)
+      mHandler.postDelayed(() -> updateIdleCard(RoutingController.get().isNavigating()),
+                           WEATHER_LOADING_MS - sinceLink + 50);
+    boolean weather = !navigating && (fresh || loading);
+    mSpeedCard.setVisibility(navigating || weather ? GONE : VISIBLE);
     mWxBox.setVisibility(weather ? VISIBLE : GONE);
-    if (weather)
-      mInfoCard.setPadding(0, 0, 0, 0);
-    else
+    if (navigating)
       mInfoCard.setPadding(dp(16), dp(12), dp(16), dp(12));
-    boolean inPager = mWxNavPage.getParent() != null;
-    if (navigating && fresh && !inPager)
-      mPager.addPage(mWxNavPage, 1);
-    else if (!(navigating && fresh) && inPager)
-      mPager.removePage(mWxNavPage);
     else
-      return;
-    buildDots();
+      mInfoCard.setPadding(0, 0, 0, 0);
+    mWxNav.setVisibility(navigating ? VISIBLE : GONE);
+    if (loading)
+    {
+      mWxBox.renderLoading();
+      mWxNav.renderLoading();
+    }
+    else if (!fresh)
+      mWxNav.renderNone(linked ? "Phone is offline" : "Connect RYDNEX LINK");
   }
 
   private int rainColor()
@@ -3241,7 +3082,10 @@ public final class MotoBar extends LinearLayout
     boolean linked = link.isLinked();
     if (mWasLinked != null && mWasLinked != linked)
       toast(linked ? "Phone connected" : "Phone disconnected");
+    if (linked && !Boolean.TRUE.equals(mWasLinked))
+      mLinkedAt = SystemClock.elapsedRealtime();
     mWasLinked = linked;
+    updateIdleCard(RoutingController.get().isNavigating());
     if (linked)
       warnPhoneBattery(link.getPhoneBattery(), link.isPhoneCharging());
     else
