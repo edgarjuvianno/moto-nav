@@ -524,6 +524,14 @@ public final class MotoLinkServer
     return mFinding;
   }
 
+  /// Asks the phone to dismiss these forwarded notifications (Clear all).
+  public void clearPhoneNotifs(@NonNull java.util.List<String> ids)
+  {
+    Peer phone = mPhone;
+    if (phone != null && !mVersionMismatch && !ids.isEmpty())
+      send(phone, Messages.notifClear(ids));
+  }
+
   /// Starts or stops ringing the phone; false when it isn't linked.
   public boolean setFindPhone(boolean ring)
   {
