@@ -1464,7 +1464,8 @@ public final class MotoBar extends LinearLayout
     int left = mapLeft();
     int rail = railCover();
     setMargins(mListen, left, rail);
-    setMargins(mLoader, left, rail);
+    // Centred gravity adds the margin difference in full, so halves centre it over the visible map.
+    setMargins(mLoader, left / 2, rail / 2);
     setMargins(mPanels.mPopup, left, rail);
     setMargins(mActivity.findViewById(R.id.navigation_frame), left, rail);
     setMargins(mActivity.findViewById(R.id.map_buttons), 0, rail);
