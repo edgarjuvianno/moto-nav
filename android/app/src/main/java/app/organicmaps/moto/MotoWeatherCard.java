@@ -27,38 +27,34 @@ import id.moto.link.protocol.Forecast;
 import id.moto.link.protocol.Messages;
 import java.util.Locale;
 
-// The phone's forecast, one layout in both modes (spec home-cards.html): temperature, "condition · H L", the rain
-// line, and a small sky icon on the right, on a sky gradient for the condition and day / night. Navigation only scales
-// it down. White on sky in light and dark themes. Tapping it opens the forecast panel.
+// The phone's forecast as a tappable tile (spec home-cards-merged.html), one look inside the speed card and the
+// direction card: sky icon, temperature, "condition" over the rain line, and a › circle, on a sky gradient for the
+// condition and day / night with a solid border. White on sky in light and dark themes. Tap opens the forecast panel.
 final class MotoWeatherCard extends FrameLayout
 {
   /// From this chance of rain an hour counts as likely rain: "Rain from", the highlighted panel hour.
   static final int kRainPop = 40;
+  /// Solid, not translucent: a see-through border takes the colour of the card under it.
+  private static final int kBorder = 0xFF5A6F9E;
+  private static final int kRadius = 12;
 
-  private final boolean mNav;
   private final ImageView mSky;
   private final LinearLayout mRow;
   private final TextView mTemp;
   private final TextView mLine1;
   private final TextView mLine2;
-  /// Loading placeholder or "No weather"; replaces the row.
+  private final View mChevron;
+  /// Loading placeholder; replaces the row.
   private final LinearLayout mState;
-  private final ImageView mStateIcon;
-  private final TextView mStateTitle;
-  private final TextView mStateText;
-  private final View mBar1;
-  private final View mBar2;
 
-  /// @param nav the shorter card under the direction card while navigating.
-  MotoWeatherCard(@NonNull Context context, boolean nav)
+  MotoWeatherCard(@NonNull Context context)
   {
     super(context);
-    mNav = nav;
     setOutlineProvider(new ViewOutlineProvider() {
       @Override
       public void getOutline(View view, Outline outline)
       {
-        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(24));
+        outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), dp(kRadius));
       }
     });
     setClipToOutline(true);
@@ -66,57 +62,66 @@ final class MotoWeatherCard extends FrameLayout
     mRow = new LinearLayout(context);
     mRow.setOrientation(LinearLayout.HORIZONTAL);
     mRow.setGravity(Gravity.CENTER_VERTICAL);
-    mRow.setPadding(dp(nav ? 12 : 14), 0, dp(nav ? 12 : 14), 0);
-    mTemp = text(nav ? 30 : 37);
-    mTemp.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-    mTemp.setIncludeFontPadding(false);
-    mRow.addView(mTemp);
-    LinearLayout col = new LinearLayout(context);
-    col.setOrientation(LinearLayout.VERTICAL);
-    mLine1 = text(nav ? 11 : 14);
-    mLine1.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-    col.addView(mLine1);
-    mLine2 = text(nav ? 10 : 13);
-    mLine2.setCompoundDrawablePadding(dp(4));
-    LinearLayout.LayoutParams l2 =
-        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    l2.topMargin = dp(nav ? 1 : 3);
-    col.addView(mLine2, l2);
-    LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-    colLp.leftMargin = dp(nav ? 9 : 12);
-    mRow.addView(col, colLp);
+    mRow.setPadding(dp(8), 0, dp(6), 0);
     mSky = new ImageView(context);
     mSky.setScaleType(ImageView.ScaleType.FIT_CENTER);
-    LinearLayout.LayoutParams skyLp = new LinearLayout.LayoutParams(dp(nav ? 30 : 37), dp(nav ? 30 : 37));
-    skyLp.leftMargin = dp(6);
-    mRow.addView(mSky, skyLp);
+    mRow.addView(mSky, new LinearLayout.LayoutParams(dp(24), dp(24)));
+    mTemp = text(19);
+    mTemp.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    mTemp.setIncludeFontPadding(false);
+    LinearLayout.LayoutParams tempLp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    tempLp.leftMargin = dp(5);
+    mRow.addView(mTemp, tempLp);
+    LinearLayout col = new LinearLayout(context);
+    col.setOrientation(LinearLayout.VERTICAL);
+    mLine1 = text(11);
+    mLine1.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    col.addView(mLine1);
+    mLine2 = text(10);
+    mLine2.setCompoundDrawablePadding(dp(3));
+    // Shrinks a little before it would cut "Rain from 01:00".
+    mLine2.setSingleLine(false);
+    mLine2.setMaxLines(1);
+    androidx.core.widget.TextViewCompat.setAutoSizeTextTypeUniformWithConfiguration(mLine2, 8, 10, 1,
+                                                                                     TypedValue.COMPLEX_UNIT_SP);
+    col.addView(mLine2, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(14)));
+    LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    colLp.leftMargin = dp(6);
+    colLp.rightMargin = dp(4);
+    mRow.addView(col, colLp);
+    ImageView chevron = new ImageView(context);
+    chevron.setImageResource(R.drawable.ic_moto_chevron);
+    chevron.setPadding(dp(3), dp(3), dp(3), dp(3));
+    chevron.setBackground(MotoColors.oval(0x47FFFFFF));
+    mChevron = chevron;
+    mRow.addView(chevron, new LinearLayout.LayoutParams(dp(21), dp(21)));
     addView(mRow, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
     mState = new LinearLayout(context);
     mState.setOrientation(LinearLayout.HORIZONTAL);
     mState.setGravity(Gravity.CENTER_VERTICAL);
-    mState.setPadding(dp(nav ? 12 : 14), 0, dp(nav ? 12 : 14), 0);
-    mStateIcon = new ImageView(context);
-    mStateIcon.setImageResource(R.drawable.ic_moto_cloud_off);
-    mStateIcon.setAlpha(0.55f);
-    mState.addView(mStateIcon, new LinearLayout.LayoutParams(dp(22), dp(22)));
-    mBar1 = new View(context);
-    mBar1.setBackground(MotoColors.rounded(0x24FFFFFF, dp(8)));
-    mState.addView(mBar1, new LinearLayout.LayoutParams(dp(nav ? 36 : 52), dp(nav ? 26 : 36)));
-    LinearLayout stateCol = new LinearLayout(context);
-    stateCol.setOrientation(LinearLayout.VERTICAL);
-    mStateTitle = text(nav ? 11 : 13);
-    mStateTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-    stateCol.addView(mStateTitle);
-    mStateText = text(nav ? 10 : 11);
-    mStateText.setAlpha(0.75f);
-    stateCol.addView(mStateText);
-    mBar2 = new View(context);
-    mBar2.setBackground(MotoColors.rounded(0x24FFFFFF, dp(5)));
-    stateCol.addView(mBar2, new LinearLayout.LayoutParams(dp(110), dp(9)));
-    LinearLayout.LayoutParams stateColLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-    stateColLp.leftMargin = dp(nav ? 9 : 12);
-    mState.addView(stateCol, stateColLp);
+    mState.setPadding(dp(9), 0, dp(9), 0);
+    View bar1 = new View(context);
+    bar1.setBackground(MotoColors.rounded(0x29FFFFFF, dp(5)));
+    mState.addView(bar1, new LinearLayout.LayoutParams(dp(22), dp(16)));
+    LinearLayout bars = new LinearLayout(context);
+    bars.setOrientation(LinearLayout.VERTICAL);
+    View bar2 = new View(context);
+    bar2.setBackground(MotoColors.rounded(0x29FFFFFF, dp(4)));
+    bars.addView(bar2, new LinearLayout.LayoutParams(dp(48), dp(7)));
+    View bar3 = new View(context);
+    bar3.setBackground(MotoColors.rounded(0x1AFFFFFF, dp(4)));
+    LinearLayout.LayoutParams bar3Lp = new LinearLayout.LayoutParams(dp(32), dp(6));
+    bar3Lp.topMargin = dp(5);
+    bars.addView(bar3, bar3Lp);
+    LinearLayout.LayoutParams barsLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    barsLp.leftMargin = dp(8);
+    mState.addView(bars, barsLp);
+    TextView loading = text(10);
+    loading.setAlpha(0.75f);
+    loading.setText("Getting weather…");
+    mState.addView(loading);
     mState.setVisibility(GONE);
     addView(mState, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
   }
@@ -142,67 +147,57 @@ final class MotoWeatherCard extends FrameLayout
     return Color.luminance(c.card) < 0.5f ? 0xFF5EA2FF : 0xFF1E63C8;
   }
 
-  /// @param age "updated 2 h ago" when the forecast is over an hour old, else null; it takes the H / L place.
+  /// @param age e.g. "3h" when the forecast is over an hour old, else null.
   void render(@NonNull Messages.Weather w, boolean day, @Nullable String age)
   {
-    showState(false);
+    showLoading(false);
     boolean wet = wetNow(w);
     mSky.setImageResource(icon(w.code, wet, day));
     int[] g = skyGradient(w.code, wet, day);
     setBackground(gradient(g[0], g[1]));
     mTemp.setText(w.temp + "°");
     String cond = Forecast.name(w.code);
-    String tail = age != null ? age : w.hi == Integer.MIN_VALUE ? null : "H " + w.hi + "° L " + w.lo + "°";
-    mLine1.setText(tail == null ? cond : cond + " · " + tail);
-    mLine2.setText(rainLine(w));
+    mLine1.setText(age == null ? cond : cond + " · " + age);
+    // The " · 40%" tail is for the forecast panel; the tile is too narrow for it.
+    CharSequence rain = rainLine(w);
+    int dot = rain.toString().indexOf(" · ");
+    String head = (dot > 0 ? rain.subSequence(0, dot) : rain).toString();
+    mLine2.setText(head.equals("Low chance of rain") ? "Low rain chance" : head);
     Drawable drop = getContext().getDrawable(R.drawable.ic_moto_drop);
     if (drop != null)
     {
       drop = drop.mutate();
       drop.setTint(0xFF7CC0FF);
-      int s = dp(mNav ? 10 : 13);
-      drop.setBounds(0, 0, s, s);
+      drop.setBounds(0, 0, dp(10), dp(10));
     }
     mLine2.setCompoundDrawablesRelative(drop, null, null, null);
   }
 
-  /// Phone linked, first forecast not in yet.
+  /// Phone linked, first forecast not in yet: placeholder, not tappable.
   void renderLoading()
   {
-    showState(true);
+    showLoading(true);
     setBackground(gradient(0xFF24345E, 0xFF121A33));
-    mStateIcon.setVisibility(GONE);
-    mBar1.setVisibility(VISIBLE);
-    mBar2.setVisibility(VISIBLE);
-    mStateTitle.setVisibility(GONE);
-    mStateText.setText("Getting weather…");
-    ((LinearLayout.LayoutParams) mStateText.getLayoutParams()).bottomMargin = dp(4);
   }
 
-  /// No forecast at all: "No weather" and why.
-  void renderNone(@NonNull String why)
+  boolean isLoading()
   {
-    showState(true);
-    setBackground(gradient(0xFF2B3446, 0xFF1A202B));
-    mStateIcon.setVisibility(VISIBLE);
-    mBar1.setVisibility(GONE);
-    mBar2.setVisibility(GONE);
-    mStateTitle.setVisibility(VISIBLE);
-    mStateTitle.setText("No weather");
-    mStateText.setText(why);
+    return mState.getVisibility() == VISIBLE;
   }
 
-  private void showState(boolean state)
+  private void showLoading(boolean loading)
   {
-    mState.setVisibility(state ? VISIBLE : GONE);
-    mRow.setVisibility(state ? GONE : VISIBLE);
+    mState.setVisibility(loading ? VISIBLE : GONE);
+    mRow.setVisibility(loading ? GONE : VISIBLE);
+    mChevron.setVisibility(loading ? GONE : VISIBLE);
   }
 
   @NonNull
   private GradientDrawable gradient(int top, int bottom)
   {
     GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] {top, bottom});
-    g.setCornerRadius(dp(24));
+    g.setCornerRadius(dp(kRadius));
+    g.setStroke(Math.max(1, dp(1)), kBorder);
     return g;
   }
 

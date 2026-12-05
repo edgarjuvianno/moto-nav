@@ -245,7 +245,7 @@ public final class MotoBar extends LinearLayout
   private final LinearLayout mNextStop;
   private final ImageView mNextStopIcon;
   private final TextView mNextStopText;
-  private final TextView mEta;
+  private final TextView mNavAlt;
   private final TextView mArrive;
   private final android.widget.FrameLayout mTurnTile;
   // While a panel covers the left column during navigation, the next turn floats on the map.
@@ -258,9 +258,9 @@ public final class MotoBar extends LinearLayout
   private android.widget.FrameLayout mEndBox;
   private int mPositionMode = -1;
   private final ImageView mPrev;
-  /// First card while not navigating: the phone's forecast (the speed card when there is none).
+  /// The forecast tile inside the speed card (navigation off).
   private final MotoWeatherCard mWxBox;
-  /// The same forecast as its own shorter card under the direction card, only while navigating.
+  /// The same tile at the bottom of the direction card (navigation on).
   private final MotoWeatherCard mWxNav;
   @Nullable
   private Messages.Weather mWeather;
@@ -936,24 +936,22 @@ public final class MotoBar extends LinearLayout
     mInfoCard.addView(mSpeedCard, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                                                               ViewGroup.LayoutParams.MATCH_PARENT));
 
-    mWxBox = new MotoWeatherCard(activity, false);
-    mWxBox.setVisibility(GONE);
+    mWxBox = new MotoWeatherCard(activity);
+    mSpeedCard.setTile(mWxBox);
     mWxBox.setOnClickListener(v -> {
       if (mWeather != null && mPanels != null)
         mPanels.openWeather(mWeather);
     });
-    mWxNav = new MotoWeatherCard(activity, true);
+    mWxNav = new MotoWeatherCard(activity);
     mWxNav.setOnClickListener(v -> {
       if (mWeather != null && mPanels != null)
         mPanels.openWeather(mWeather);
     });
-    mInfoCard.addView(mWxBox,
-                      new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                                                                  ViewGroup.LayoutParams.MATCH_PARENT));
 
     mNavBox = new LinearLayout(activity);
     mNavBox.setOrientation(VERTICAL);
-    // Spec: turn tile 58 + distance 30 + next street 16, then speed / time left / arrival.
+    // Spec home-cards-merged.html: turn arrow | line | distance, street, a line, then the data two per row
+    // (speed | altitude, time left | arrival); the weather tile along the bottom.
     LinearLayout turnRow = new LinearLayout(activity);
     turnRow.setOrientation(HORIZONTAL);
     turnRow.setGravity(Gravity.CENTER_VERTICAL);
@@ -961,22 +959,53 @@ public final class MotoBar extends LinearLayout
     mTurnTile.setBackground(MotoColors.rounded(kTurnTile, dp(18)));
     mTurnIcon = new ImageView(activity);
     mTurnIcon.setColorFilter(0xFFFFFFFF);
-    mTurnTile.addView(mTurnIcon, new android.widget.FrameLayout.LayoutParams(dp(62), dp(62), Gravity.CENTER));
-    turnRow.addView(mTurnTile, new LayoutParams(dp(80), dp(80)));
+    mTurnTile.addView(mTurnIcon, new android.widget.FrameLayout.LayoutParams(dp(68), dp(68), Gravity.CENTER));
+    turnRow.addView(mTurnTile, new LayoutParams(dp(92), dp(92)));
+    mVDivider = new View(activity);
+    LayoutParams vDivLp = new LayoutParams(Math.max(1, dp(1) / 2), ViewGroup.LayoutParams.MATCH_PARENT);
+    vDivLp.leftMargin = dp(10);
+    vDivLp.rightMargin = dp(10);
+    turnRow.addView(mVDivider, vDivLp);
     LinearLayout turnText = new LinearLayout(activity);
     turnText.setOrientation(VERTICAL);
-    mTurnDist = text(30, true);
+    mTurnDist = text(25, true);
     mTurnDist.setSingleLine(true);
+    mTurnDist.setIncludeFontPadding(false);
     turnText.addView(mTurnDist);
-    mNextStreet = text(16, true);
+    mNextStreet = text(14, true);
     mNextStreet.setSingleLine(true);
     mNextStreet.setEllipsize(TextUtils.TruncateAt.END);
     mNextStreet.setPadding(0, dp(2), 0, 0);
     turnText.addView(mNextStreet);
-    LayoutParams turnTextLp = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-    turnTextLp.leftMargin = dp(14);
-    turnRow.addView(turnText, turnTextLp);
-    // The turn row sits centred in the space above the divider, so a taller card doesn't leave a gap under it.
+    mDivider = new View(activity);
+    LayoutParams divLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1) / 2));
+    divLp.topMargin = dp(6);
+    divLp.bottomMargin = dp(6);
+    turnText.addView(mDivider, divLp);
+    mNavSpeed = text(13, true);
+    mNavSpeedUnit = text(10, false);
+    mNavSpeedUnit.setText(" km/h");
+    mNavAlt = text(13, true);
+    TextView altUnit = text(10, false);
+    altUnit.setText(" m");
+    mEtaTime = text(13, true);
+    TextView leftLabel = text(10, false);
+    leftLabel.setText(" left");
+    mArrive = text(13, true);
+    TextView arriveLabel = text(10, false);
+    arriveLabel.setText(" arrive");
+    mNavLabels = new TextView[] {mNavSpeedUnit, altUnit, leftLabel, arriveLabel};
+    mNavIcons = new ImageView[4];
+    mNavSeps = new View[2];
+    turnText.addView(navRow(0, R.drawable.ic_moto_speedo, mNavSpeed, mNavSpeedUnit, R.drawable.ic_moto_mountain, mNavAlt,
+                            altUnit));
+    LinearLayout row2 =
+        navRow(1, R.drawable.ic_moto_clock, mEtaTime, leftLabel, R.drawable.ic_moto_flag, mArrive, arriveLabel);
+    LayoutParams row2Lp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    row2Lp.topMargin = dp(5);
+    turnText.addView(row2, row2Lp);
+    turnRow.addView(turnText, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    // The turn row sits centred in the space above the tile, so a taller card doesn't leave a gap under it.
     mNavBox.addView(turnRow, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
     mNextStop = new LinearLayout(activity);
     mNextStop.setOrientation(HORIZONTAL);
@@ -993,40 +1022,9 @@ public final class MotoBar extends LinearLayout
     LayoutParams nsLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     nsLp.topMargin = dp(8);
     mNavBox.addView(mNextStop, nsLp);
-    mDivider = new View(activity);
-    LayoutParams divLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-    divLp.topMargin = dp(8);
-    divLp.bottomMargin = dp(8);
-    mNavBox.addView(mDivider, divLp);
-    LinearLayout bottomRow = new LinearLayout(activity);
-    bottomRow.setOrientation(HORIZONTAL);
-    bottomRow.setGravity(Gravity.CENTER_VERTICAL);
-    LinearLayout speedCol = navColumn(Gravity.START);
-    mNavSpeed = text(20, true);
-    speedCol.addView(mNavSpeed);
-    mNavSpeedUnit = text(12, false);
-    mNavSpeedUnit.setText("km/h");
-    speedCol.addView(mNavSpeedUnit);
-    bottomRow.addView(speedCol, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    mVDivider = new View(activity);
-    LinearLayout etaCol = navColumn(Gravity.CENTER_HORIZONTAL);
-    mEtaTime = text(20, true);
-    mEtaTime.setSingleLine(true);
-    etaCol.addView(mEtaTime);
-    mEta = text(12, false);
-    mEta.setSingleLine(true);
-    etaCol.addView(mEta);
-    bottomRow.addView(etaCol, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    LinearLayout arriveCol = navColumn(Gravity.END);
-    mArrive = text(20, true);
-    mArrive.setSingleLine(true);
-    arriveCol.addView(mArrive);
-    TextView arriveLabel = text(12, false);
-    arriveLabel.setText("arrival");
-    arriveCol.addView(arriveLabel);
-    mNavLabels = new TextView[] {mNavSpeedUnit, mEta, arriveLabel};
-    bottomRow.addView(arriveCol, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
+    LayoutParams wxNavLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+    wxNavLp.topMargin = dp(8);
+    mNavBox.addView(mWxNav, wxNavLp);
     mFloatNav = new LinearLayout(activity);
     mFloatNav.setOrientation(HORIZONTAL);
     mFloatNav.setGravity(Gravity.CENTER_VERTICAL);
@@ -1168,8 +1166,6 @@ public final class MotoBar extends LinearLayout
     mSaveDest.setTextColor(0xFFFFFFFF);
     mSaveDest.setVisibility(GONE);
     mSaveDest.setOnClickListener(v -> mPanels.openAddStop());
-    mNavBox.addView(bottomRow,
-                    new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     mNavBox.setVisibility(GONE);
     // Shrinks evenly when the next-stop line leaves too little room for the turn row.
     mInfoCard.addView(new MotoFit(activity, mNavBox),
@@ -1235,11 +1231,7 @@ public final class MotoBar extends LinearLayout
     mMediaCard.addView(musicCol, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                                                              ViewGroup.LayoutParams.MATCH_PARENT));
 
-    // Navigation: weather, music and notifications are three equal cards under the direction card.
-    LinearLayout.LayoutParams wxNavLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
-    wxNavLp.topMargin = gap();
-    mWxNav.setVisibility(GONE);
-    mSide.addView(mWxNav, wxNavLp);
+    // Navigation: music and notifications are two equal cards under the direction card.
     LinearLayout.LayoutParams mediaLp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
     mediaLp.topMargin = gap();
     mSide.addView(mMediaCard, mediaLp);
@@ -1389,20 +1381,53 @@ public final class MotoBar extends LinearLayout
   }
 
   private static final int kTurnTile = 0xFF2FA36B;
-  // Home: the weather card is a glance, so it gets a bit less than the music card.
-  /// Card heights from spec home-cards.html: off 120 / 120 / 232, navigating 190 then three times 90.
-  private static final float kHomeInfoWeight = 1f;
-  private static final float kHomeNotifWeight = 232f / 120f;
-  private static final float kNavInfoWeight = 190f / 90f;
+  /// Card heights from spec home-cards-merged.html: off 150 / 120 / 202; navigating with weather 224 / 124 / 124,
+  /// without 154 / 159 / 159 (the direction card loses its weather tile).
+  private static final float kHomeInfoWeight = 150f / 120f;
+  private static final float kHomeNotifWeight = 202f / 120f;
+  private static final float kNavInfoWeight = 224f / 124f;
+  private static final float kNavInfoWeightNoWx = 154f / 159f;
   private TextView[] mNavLabels;
+  private ImageView[] mNavIcons;
+  private View[] mNavSeps;
+
+  /// Two direction-card data cells side by side with a short line between: icon, value, dim unit.
+  @NonNull
+  private LinearLayout navRow(int row, int icon1, @NonNull TextView v1, @NonNull TextView u1, int icon2,
+                              @NonNull TextView v2, @NonNull TextView u2)
+  {
+    LinearLayout r = new LinearLayout(getContext());
+    r.setOrientation(HORIZONTAL);
+    r.setGravity(Gravity.CENTER_VERTICAL);
+    r.addView(navCell(row * 2, icon1, v1, u1), new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    View sep = new View(getContext());
+    mNavSeps[row] = sep;
+    LayoutParams sepLp = new LayoutParams(Math.max(1, dp(1) / 2), dp(12));
+    sepLp.leftMargin = dp(6);
+    sepLp.rightMargin = dp(8);
+    r.addView(sep, sepLp);
+    r.addView(navCell(row * 2 + 1, icon2, v2, u2), new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    return r;
+  }
 
   @NonNull
-  private LinearLayout navColumn(int gravity)
+  private LinearLayout navCell(int index, int icon, @NonNull TextView value, @NonNull TextView unit)
   {
-    LinearLayout col = new LinearLayout(getContext());
-    col.setOrientation(VERTICAL);
-    col.setGravity(gravity);
-    return col;
+    LinearLayout c = new LinearLayout(getContext());
+    c.setOrientation(HORIZONTAL);
+    c.setGravity(Gravity.CENTER_VERTICAL);
+    ImageView i = new ImageView(getContext());
+    i.setImageResource(icon);
+    mNavIcons[index] = i;
+    LayoutParams iLp = new LayoutParams(dp(12), dp(12));
+    iLp.rightMargin = dp(4);
+    c.addView(i, iLp);
+    value.setSingleLine(true);
+    c.addView(value);
+    unit.setSingleLine(true);
+    unit.setEllipsize(TextUtils.TruncateAt.END);
+    c.addView(unit, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    return c;
   }
 
   private int infoBackground()
@@ -1717,7 +1742,6 @@ public final class MotoBar extends LinearLayout
     mInfoCard.setBackground(MotoColors.rounded(infoBackground(), dp(24)));
     updateArt();
     mDivider.setBackgroundColor(c.surfaceHigh);
-    mVDivider.setBackgroundColor(c.surfaceHigh);
     mNavSpeedUnit.setTextColor(c.textDim);
     mEtaTime.setTextColor(c.text);
     mEndNav.setBackground(MotoColors.oval(c.bad));
@@ -1725,7 +1749,6 @@ public final class MotoBar extends LinearLayout
       mRoot.setBackgroundColor(c.screen);
     mTurnDist.setTextColor(c.text);
     mNextStreet.setTextColor(c.text);
-    mEta.setTextColor(c.textDim);
     mPlay.setBackground(MotoColors.oval(c.accent));
     mPlay.setColorFilter(c.onAccent);
     styleDock();
@@ -1909,7 +1932,6 @@ public final class MotoBar extends LinearLayout
     mEtaTime.setText(min >= 60 ? (min / 60) + " h " + (min % 60) + " min" : min + " min");
     String arrive = new SimpleDateFormat("HH:mm", INDONESIA)
                         .format(new Date(System.currentTimeMillis() + info.totalTimeInSeconds * 1000L));
-    mEta.setText(info.distToTarget == null ? "" : info.distToTarget.toString(getContext()));
     mArrive.setText(arrive);
   }
 
@@ -2002,9 +2024,6 @@ public final class MotoBar extends LinearLayout
     mHandler.post(this::applyStage);
     mStatusMic.setVisibility(navigating ? VISIBLE : GONE);
     sizeStatus(navigating);
-    LayoutParams infoLp = (LayoutParams) mInfoCard.getLayoutParams();
-    infoLp.weight = navigating ? kNavInfoWeight : kHomeInfoWeight;
-    mInfoCard.setLayoutParams(infoLp);
     LayoutParams notifLp = (LayoutParams) mNotifCard.getLayoutParams();
     notifLp.weight = navigating ? 1f : kHomeNotifWeight;
     mNotifCard.setLayoutParams(notifLp);
@@ -2019,9 +2038,16 @@ public final class MotoBar extends LinearLayout
     mNextStopText.setTextColor(text);
     mEtaTime.setTextColor(text);
     mArrive.setTextColor(text);
+    mNavAlt.setTextColor(text);
     for (TextView t : mNavLabels)
       t.setTextColor((text & 0x00FFFFFF) | 0xBF000000);
-    mDivider.setBackgroundColor((text & 0x00FFFFFF) | 0x22000000);
+    for (ImageView i : mNavIcons)
+      i.setColorFilter((text & 0x00FFFFFF) | 0xA6000000);
+    int line = (text & 0x00FFFFFF) | 0x40000000;
+    for (View v : mNavSeps)
+      v.setBackgroundColor(line);
+    mDivider.setBackgroundColor(line);
+    mVDivider.setBackgroundColor(line);
   }
 
   private void updateRecentre()
@@ -2063,11 +2089,15 @@ public final class MotoBar extends LinearLayout
       // A fix without speed is standing still: 0, and "–" only without a fix.
       mNavSpeed.setText(String.valueOf(loc.hasSpeed() ? Math.round(loc.getSpeed() * 3.6f) : 0));
       mNavSpeed.setTextColor(mColors.text);
+      mNavAlt.setText(loc.hasAltitude() ? String.valueOf(Math.round(loc.getAltitude())) : "–");
+      mNavLabels[1].setVisibility(loc.hasAltitude() ? VISIBLE : GONE);
     }
     else
     {
       mNavSpeed.setText("–");
       mNavSpeed.setTextColor(mColors.textDim);
+      mNavAlt.setText("–");
+      mNavLabels[1].setVisibility(GONE);
     }
     int tint = !permission || !mProviderEnabled ? mColors.bad : fresh ? mColors.ok : mColors.warn;
     String gps = !permission || !mProviderEnabled ? "No GPS"
@@ -2902,33 +2932,37 @@ public final class MotoBar extends LinearLayout
     return w != null && System.currentTimeMillis() - w.time * 1000 < WEATHER_FRESH_MS;
   }
 
-  /// Not navigating: weather, or the speed card when there is no forecast. Navigating: the direction card on top and
-  /// weather as its own card, saying why when there is no forecast.
+  /// The weather tile sits in the speed card (navigation off) or at the bottom of the direction card (on); without a
+  /// forecast it is simply left out and the speed card shows its labelled stats.
   private void updateIdleCard(boolean navigating)
   {
     boolean fresh = isWeatherFresh();
     MotoLinkServer link = MotoLinkServer.get(mActivity);
-    boolean linked = link.isLinked();
     long sinceLink = SystemClock.elapsedRealtime() - mLinkedAt;
-    boolean loading = !fresh && linked && mLinkedAt > 0 && sinceLink < WEATHER_LOADING_MS;
+    boolean loading = !fresh && link.isLinked() && mLinkedAt > 0 && sinceLink < WEATHER_LOADING_MS;
     if (loading)
       mHandler.postDelayed(() -> updateIdleCard(RoutingController.get().isNavigating()),
                            WEATHER_LOADING_MS - sinceLink + 50);
-    boolean weather = !navigating && (fresh || loading);
-    mSpeedCard.setVisibility(navigating || weather ? GONE : VISIBLE);
-    mWxBox.setVisibility(weather ? VISIBLE : GONE);
+    boolean weather = fresh || loading;
+    mSpeedCard.setVisibility(navigating ? GONE : VISIBLE);
+    mSpeedCard.showWeather(weather);
+    mWxNav.setVisibility(navigating && weather ? VISIBLE : GONE);
     if (navigating)
-      mInfoCard.setPadding(dp(16), dp(12), dp(16), dp(12));
+      mInfoCard.setPadding(dp(14), dp(12), dp(12), dp(12));
     else
       mInfoCard.setPadding(0, 0, 0, 0);
-    mWxNav.setVisibility(navigating ? VISIBLE : GONE);
     if (loading)
     {
       mWxBox.renderLoading();
       mWxNav.renderLoading();
     }
-    else if (!fresh)
-      mWxNav.renderNone(linked ? "Phone is offline" : "Connect RYDNEX LINK");
+    LayoutParams infoLp = (LayoutParams) mInfoCard.getLayoutParams();
+    float w = !navigating ? kHomeInfoWeight : weather ? kNavInfoWeight : kNavInfoWeightNoWx;
+    if (infoLp != null && infoLp.weight != w)
+    {
+      infoLp.weight = w;
+      mInfoCard.setLayoutParams(infoLp);
+    }
   }
 
   private int rainColor()
@@ -2949,7 +2983,7 @@ public final class MotoBar extends LinearLayout
                     : isDayHour();
     // A forecast is refreshed every 15 minutes; its age only matters once it is over an hour old.
     long ageMin = (now - w.time * 1000) / 60_000L;
-    String age = ageMin < WEATHER_STALE_MIN ? null : "updated " + (ageMin / 60) + " h ago";
+    String age = ageMin < WEATHER_STALE_MIN ? null : (ageMin / 60) + "h";
     mWxBox.render(w, day, age);
     mWxNav.render(w, day, age);
     updateIdleCard(RoutingController.get().isNavigating());
