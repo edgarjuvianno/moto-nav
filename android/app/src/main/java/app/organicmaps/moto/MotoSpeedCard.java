@@ -21,8 +21,9 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import app.organicmaps.R;
 
-// Navigation off and no forecast: speed in the weather slot, the same shape as the weather card (spec home-cards.html,
-// state 3): big speed over KM/H, a divider, HEADING (mini compass) and ALTITUDE, and a GPS chip under them.
+// Navigation off: big speed over KM/H and a divider (spec home-cards-merged.html). With a forecast the right side is
+// one icon row (heading · altitude · GPS accuracy) over the weather tile; without one it is HEADING and ALTITUDE with
+// labels and a GPS chip under them.
 final class MotoSpeedCard extends LinearLayout
 {
   private static final String[] kDirs = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
@@ -32,6 +33,15 @@ final class MotoSpeedCard extends LinearLayout
   private final TextView mAltitude;
   private final Rose mRose;
   private final TextView mGps;
+  private final LinearLayout mFull;
+  private final LinearLayout mSpeedCol;
+  private final View mDivider;
+  private final LinearLayout mCompact;
+  private final Rose mRose2;
+  private final TextView mHeading2;
+  private final TextView mAltitude2;
+  private final ImageView mGpsIcon2;
+  private final TextView mGps2;
 
   MotoSpeedCard(@NonNull Context context)
   {
@@ -55,12 +65,14 @@ final class MotoSpeedCard extends LinearLayout
     unit.setLetterSpacing(0.06f);
     unit.setPadding(0, dp(3), 0, 0);
     speedCol.addView(unit);
+    mSpeedCol = speedCol;
     addView(speedCol, new LayoutParams(dp(76), ViewGroup.LayoutParams.WRAP_CONTENT));
 
     View divider = new View(context);
     divider.setBackgroundColor(0x2EFFFFFF);
     LayoutParams divLp = new LayoutParams(Math.max(1, dp(1) / 2), ViewGroup.LayoutParams.MATCH_PARENT);
     divLp.setMargins(dp(9), dp(14), dp(13), dp(14));
+    mDivider = divider;
     addView(divider, divLp);
 
     LinearLayout right = new LinearLayout(context);
@@ -84,7 +96,76 @@ final class MotoSpeedCard extends LinearLayout
     LayoutParams gpsLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     gpsLp.topMargin = dp(8);
     right.addView(mGps, gpsLp);
+    mFull = right;
     addView(right, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+    mCompact = new LinearLayout(context);
+    mCompact.setOrientation(VERTICAL);
+    mCompact.setGravity(Gravity.CENTER_VERTICAL);
+    LinearLayout row = new LinearLayout(context);
+    row.setOrientation(HORIZONTAL);
+    row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setPadding(dp(1), 0, dp(3), 0);
+    mRose2 = new Rose(context);
+    mHeading2 = text(12, 1f);
+    row.addView(mini(mRose2, dp(14), mHeading2), new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    row.addView(separator());
+    ImageView mountain2 = new ImageView(context);
+    mountain2.setImageResource(R.drawable.ic_moto_mountain);
+    mountain2.setColorFilter(0x99FFFFFF);
+    mAltitude2 = text(12, 1f);
+    row.addView(mini(mountain2, dp(13), mAltitude2), new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    row.addView(separator());
+    mGpsIcon2 = new ImageView(context);
+    mGpsIcon2.setImageResource(R.drawable.ic_moto_gps);
+    mGps2 = text(12, 1f);
+    row.addView(mini(mGpsIcon2, dp(11), mGps2), new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    mCompact.addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    mCompact.setVisibility(GONE);
+    addView(mCompact, new LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+  }
+
+  /// The weather tile shown under the icon row while there is a forecast.
+  void setTile(@NonNull View tile)
+  {
+    LayoutParams lp = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40));
+    lp.topMargin = dp(7);
+    mCompact.addView(tile, lp);
+  }
+
+  void showWeather(boolean weather)
+  {
+    mFull.setVisibility(weather ? GONE : VISIBLE);
+    mCompact.setVisibility(weather ? VISIBLE : GONE);
+    setPadding(dp(weather ? 10 : 14), weather ? dp(9) : 0, weather ? dp(9) : dp(13), weather ? dp(9) : 0);
+    // The tile needs the width for its rain line.
+    mSpeedCol.getLayoutParams().width = dp(weather ? 64 : 76);
+    ((LayoutParams) mDivider.getLayoutParams()).setMargins(dp(weather ? 6 : 9), dp(14), dp(weather ? 10 : 13), dp(14));
+    mSpeedCol.requestLayout();
+  }
+
+  /// One icon + value, centred in its share of the row.
+  @NonNull
+  private LinearLayout mini(@NonNull View icon, int iconSize, @NonNull TextView value)
+  {
+    LinearLayout m = new LinearLayout(getContext());
+    m.setOrientation(HORIZONTAL);
+    m.setGravity(Gravity.CENTER);
+    m.addView(icon, new LayoutParams(iconSize, iconSize));
+    value.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    LayoutParams vLp = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    vLp.leftMargin = dp(4);
+    m.addView(value, vLp);
+    return m;
+  }
+
+  @NonNull
+  private View separator()
+  {
+    View v = new View(getContext());
+    v.setBackgroundColor(0x33FFFFFF);
+    v.setLayoutParams(new LayoutParams(Math.max(1, dp(1) / 2), dp(12)));
+    return v;
   }
 
   @NonNull
@@ -121,6 +202,12 @@ final class MotoSpeedCard extends LinearLayout
     mHeading.setText(heading ? kDirs[Math.round(loc.getBearing() / 45f) % 8] : "—");
     mRose.set(heading, heading ? loc.getBearing() : 0f);
     mAltitude.setText(fix && loc.hasAltitude() ? Math.round(loc.getAltitude()) + " m" : "—");
+    mHeading2.setText(mHeading.getText());
+    mRose2.set(heading, heading ? loc.getBearing() : 0f);
+    mAltitude2.setText(mAltitude.getText());
+    mGps2.setText(fix && loc.hasAccuracy() ? "±" + Math.round(loc.getAccuracy()) + " m" : "…");
+    mGps2.setTextColor(gpsTint);
+    mGpsIcon2.setColorFilter(gpsTint);
     mGps.setText(gps);
     mGps.setTextColor(gpsTint);
     Drawable icon = getContext().getDrawable(R.drawable.ic_moto_gps);
