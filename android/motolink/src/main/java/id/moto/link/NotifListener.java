@@ -45,6 +45,36 @@ public final class NotifListener extends NotificationListenerService
   private final Set<String> mBurstPending = new HashSet<>();
   /// Key of the incoming-call notification Moto Nav is showing, or null.
   private String mRingingKey;
+  /// The bound listener, for Clear all from the head unit; null while unbound.
+  private static NotifListener sInstance;
+
+  /// Dismisses forwarded notifications by key; "burst|pkg" clears that app's clearable ones.
+  static void clear(java.util.List<String> ids)
+  {
+    NotifListener l = sInstance;
+    if (l == null || ids.isEmpty())
+      return;
+    Set<String> burstPkgs = new HashSet<>();
+    for (String id : ids)
+      if (id.startsWith("burst|"))
+        burstPkgs.add(id.substring(6));
+      else
+        l.cancelNotification(id);
+    if (burstPkgs.isEmpty())
+      return;
+    try
+    {
+      StatusBarNotification[] active = l.getActiveNotifications();
+      if (active != null)
+        for (StatusBarNotification sbn : active)
+          if (sbn.isClearable() && burstPkgs.contains(sbn.getPackageName()))
+            l.cancelNotification(sbn.getKey());
+    }
+    catch (RuntimeException ignored)
+    {
+      // The listener got unbound meanwhile.
+    }
+  }
 
   static boolean isEnabled(Context context)
   {
@@ -64,6 +94,8 @@ public final class NotifListener extends NotificationListenerService
   public void onDestroy()
   {
     mHandler.removeCallbacksAndMessages(null);
+    if (sInstance == this)
+      sInstance = null;
     super.onDestroy();
   }
 
@@ -71,6 +103,7 @@ public final class NotifListener extends NotificationListenerService
   @Override
   public void onListenerConnected()
   {
+    sInstance = this;
     StatusBarNotification[] active;
     try
     {
@@ -94,6 +127,7 @@ public final class NotifListener extends NotificationListenerService
   @Override
   public void onListenerDisconnected()
   {
+    sInstance = null;
     requestRebind(new ComponentName(this, NotifListener.class));
   }
 

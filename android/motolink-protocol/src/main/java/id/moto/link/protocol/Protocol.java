@@ -32,6 +32,8 @@ public final class Protocol
   public static final int PONG = 0x03;
   public static final int NOTIF = 0x10;
   public static final int NOTIF_REMOVED = 0x11;
+  /// Head unit → phone: dismiss these forwarded notifications (Clear all). Older phones ignore it.
+  public static final int NOTIF_CLEAR = 0x14;
   public static final int ICON_REQ = 0x12;
   public static final int ICON = 0x13;
   public static final int CALL = 0x20;
@@ -79,6 +81,7 @@ public final class Protocol
     case PONG: return "pong";
     case NOTIF: return "notif";
     case NOTIF_REMOVED: return "notif_removed";
+    case NOTIF_CLEAR: return "notif_clear";
     case ICON_REQ: return "icon_req";
     case ICON: return "icon";
     case CALL: return "call";

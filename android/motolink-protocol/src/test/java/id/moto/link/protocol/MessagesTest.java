@@ -162,6 +162,16 @@ public class MessagesTest
   }
 
   @Test
+  public void notifClearRoundTrip() throws ProtocolException
+  {
+    List<String> ids = Arrays.asList("0|com.whatsapp|1|null|10123", "burst|org.telegram.messenger");
+    assertEquals(ids, Messages.parseNotifClear(Messages.notifClear(ids)));
+    assertTrue(Messages.parseNotifClear(Message.json(Protocol.NOTIF_CLEAR, "{}")).isEmpty());
+    assertEquals(Arrays.asList("a"),
+                 Messages.parseNotifClear(Message.json(Protocol.NOTIF_CLEAR, "{\"ids\":[\"a\",\"\",3]}")));
+  }
+
+  @Test
   public void notifRemovedRoundTrip() throws ProtocolException
   {
     assertEquals("0|com.whatsapp|1|null|10123",

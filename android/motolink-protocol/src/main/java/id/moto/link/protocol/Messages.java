@@ -291,6 +291,22 @@ public final class Messages
     return id;
   }
 
+  public static Message notifClear(List<String> ids)
+  {
+    return Message.json(Protocol.NOTIF_CLEAR, Json.write(Collections.singletonMap("ids", ids)));
+  }
+
+  public static List<String> parseNotifClear(Message m) throws ProtocolException
+  {
+    Object ids = object(m, Protocol.NOTIF_CLEAR).get("ids");
+    List<String> out = new ArrayList<>();
+    if (ids instanceof List)
+      for (Object id : (List<?>) ids)
+        if (id instanceof String && !((String) id).isEmpty())
+          out.add((String) id);
+    return out;
+  }
+
   public static Message iconRequest(String hash)
   {
     return Message.json(Protocol.ICON_REQ, Json.write(Collections.singletonMap("icon", hash)));
