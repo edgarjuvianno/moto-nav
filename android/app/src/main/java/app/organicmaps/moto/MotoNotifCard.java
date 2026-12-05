@@ -98,13 +98,13 @@ final class MotoNotifCard extends FrameLayout
     mHome.addView(mClearLine, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, hairline()));
     mClear = new TextView(context);
     mClear.setText("Clear all");
-    mClear.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+    mClear.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
     mClear.setTypeface(Typeface.DEFAULT_BOLD);
     mClear.setLetterSpacing(0.02f);
     mClear.setGravity(Gravity.CENTER);
     mClear.setTextColor(0xFFD7101E);
     mClear.setOnClickListener(v -> mListener.onClearAll());
-    mHome.addView(mClear, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(26)));
+    mHome.addView(mClear, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(30)));
     addView(mHome, fill());
 
     mNav = new LinearLayout(context);
@@ -112,17 +112,17 @@ final class MotoNotifCard extends FrameLayout
     mNav.setGravity(Gravity.CENTER_VERTICAL);
     mNav.setPadding(dp(10), 0, dp(10), 0);
     mPager = new MotoPager(context);
-    mNav.addView(mPager, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(32)));
+    mNav.addView(mPager, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
     LinearLayout dotsRow = new LinearLayout(context);
     dotsRow.setOrientation(LinearLayout.HORIZONTAL);
     dotsRow.setGravity(Gravity.CENTER_VERTICAL);
-    dotsRow.setPadding(dp(34), dp(4), 0, 0);
+    dotsRow.setPadding(dp(40), dp(4), 0, 0);
     mDots = new LinearLayout(context);
     mDots.setOrientation(LinearLayout.HORIZONTAL);
     mDots.setGravity(Gravity.CENTER_VERTICAL);
     dotsRow.addView(mDots);
     mCount = new TextView(context);
-    mCount.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8);
+    mCount.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
     mCount.setPadding(dp(4), 0, 0, 0);
     dotsRow.addView(mCount);
     mNav.addView(dotsRow);
@@ -252,29 +252,31 @@ final class MotoNotifCard extends FrameLayout
       icon.setPadding(dp(5), dp(5), dp(5), dp(5));
       icon.setBackground(MotoColors.oval(c.surfaceHigh));
     }
-    row.addView(icon, new LinearLayout.LayoutParams(dp(26), dp(26)));
+    int iconSize = dp(mNavMode ? 30 : 28);
+    row.addView(icon, new LinearLayout.LayoutParams(iconSize, iconSize));
     LinearLayout col = new LinearLayout(getContext());
     col.setOrientation(LinearLayout.VERTICAL);
     LinearLayout top = new LinearLayout(getContext());
     top.setOrientation(LinearLayout.HORIZONTAL);
     top.setGravity(Gravity.CENTER_VERTICAL);
-    TextView title = text(12, c.text);
+    // Sender and text share a size on home; navigation keeps the title larger.
+    TextView title = text(mNavMode ? 14 : 12, c.text);
     title.setTypeface(Typeface.DEFAULT_BOLD);
     title.setText(it.title);
     top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    TextView time = text(9, c.textDim);
+    TextView time = text(11, c.textDim);
     time.setText(it.time);
     time.setPadding(dp(6), 0, 0, 0);
     top.addView(time);
     col.addView(top);
     if (!it.text.isEmpty())
     {
-      TextView msg = text(10, c.textDim);
+      TextView msg = text(12, c.textDim);
       msg.setText(it.text);
       col.addView(msg);
     }
     LinearLayout.LayoutParams colLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-    colLp.leftMargin = dp(8);
+    colLp.leftMargin = dp(10);
     row.addView(col, colLp);
     return row;
   }
