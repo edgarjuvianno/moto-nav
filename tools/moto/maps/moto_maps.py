@@ -660,7 +660,7 @@ def maps_only_release(args):
     log(f"Maps-only release files ({total / 1e6:.0f} MB, version {doc['moto_maps_v']}) in {out}")
     log(f"Updated data/countries.json, MOTO_MAPS_TAG and {LATEST_JSON.relative_to(REPO)}")
     # latest.json must not point at a release that is not published yet.
-    log(f"1. gh release create {tag} {out}/* --title {tag} --notes 'Indonesia maps {doc['moto_maps_v']}'")
+    log(f"1. gh release create {tag} {out}/* --latest=false --title {tag} --notes 'Indonesia maps {doc['moto_maps_v']}'")
     log(f"2. then commit and push data/countries.json private.h {LATEST_JSON.relative_to(REPO)}")
 
 

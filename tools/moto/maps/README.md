@@ -111,5 +111,6 @@ tools/moto/maps/moto_maps.py generate --refresh-pbf   # all pieces
 tools/moto/maps/moto_maps.py release --maps-only      # [--tag maps-YYMMDD] [--min-app X.Y.Z]
 ```
 It writes `maps-YYMMDD/` (mwms, `countries.json` with new sizes, `moto_maps_v` and `moto_maps_tag`; the data version `v` stays, `SHA256SUMS`)
-and updates `data/countries.json`, `MOTO_MAPS_TAG` and `maps/latest.json`. Publish the GitHub release first,
+and updates `data/countries.json`, `MOTO_MAPS_TAG` and `maps/latest.json`. Publish the GitHub release first
+with `--latest=false` (RYDNEX finds app updates through GitHub's latest release, which must stay an app release),
 then commit and push, so `latest.json` never points at a missing release.
