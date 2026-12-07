@@ -189,6 +189,8 @@ public final class MotoLinkServer
 
   /// The phone was asked to ring and hasn't reported back yet.
   private boolean mFinding;
+  private long mFindStart;
+  private boolean mFindRefused;
 
   private long mPairingUntil;
   private final Runnable mPairingTimeout = this::closePairing;
@@ -519,6 +521,12 @@ public final class MotoLinkServer
     mListener = listener;
   }
 
+  /// The last ring stopped right away because Find phone is off in RYDNEX LINK.
+  public boolean wasFindRefused()
+  {
+    return mFindRefused;
+  }
+
   public boolean isFinding()
   {
     return mFinding;
@@ -542,6 +550,8 @@ public final class MotoLinkServer
       return !ring;
     }
     mFinding = ring;
+    if (ring)
+      mFindStart = android.os.SystemClock.elapsedRealtime();
     send(phone, Messages.find(ring));
     changed();
     return true;
@@ -1163,6 +1173,8 @@ public final class MotoLinkServer
         if (!Messages.parseRing(m) && mFinding)
         {
           mFinding = false;
+          // LINK 1.4+ answers at once when Find phone is switched off there.
+          mFindRefused = android.os.SystemClock.elapsedRealtime() - mFindStart < 3000L;
           if (mPhoneListener != null)
             mPhoneListener.onPhoneFindStopped();
           changed();

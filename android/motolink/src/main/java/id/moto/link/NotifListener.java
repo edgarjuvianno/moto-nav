@@ -177,7 +177,7 @@ public final class NotifListener extends NotificationListenerService
     if (!isMessage(n))
       return;
     mPrefs.markSeen(pkg);
-    if (!LinkService.isLinked() || !mPrefs.enabled() || !mPrefs.isAllowed(pkg))
+    if (!LinkService.isLinked() || !Features.isOn(this, Features.FORWARD) || !mPrefs.isAllowed(pkg))
       return;
     if (mPrefs.skipSilent() && ranked && ranking.getImportance() < NotificationManager.IMPORTANCE_DEFAULT)
       return;

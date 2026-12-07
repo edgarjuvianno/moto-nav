@@ -54,6 +54,7 @@ public final class LinkService extends Service implements GattClient.Callback
   private static final String EXTRA_REASON = "reason";
   private static final String EXTRA_ADDRESS = "address";
   private static final String CHANNEL = "link";
+  private static final String CHANNEL_QUIET = "link_quiet";
   private static final int NOTIFICATION_ID = 1;
 
   private static final long BACKOFF_MIN_MS = 2_000L;
@@ -278,6 +279,9 @@ public final class LinkService extends Service implements GattClient.Callback
     logLastExit();
     NotificationManager nm = getSystemService(NotificationManager.class);
     nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Link to RYDNEX", NotificationManager.IMPORTANCE_LOW));
+    // The foreground service always needs a notification; with Link status off it stays out of the status bar.
+    nm.createNotificationChannel(
+        new NotificationChannel(CHANNEL_QUIET, "Link to RYDNEX (hidden)", NotificationManager.IMPORTANCE_MIN));
     registerReceiver(mAdapterReceiver, new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
                      Context.RECEIVER_NOT_EXPORTED);
     Intent battery = registerReceiver(mBatteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED),
@@ -480,10 +484,13 @@ public final class LinkService extends Service implements GattClient.Callback
         updateNotification();
         break;
       case Protocol.FIND:
-        if (Messages.parseRing(m))
+        if (!Messages.parseRing(m))
+          FindPhone.stop(false);
+        else if (Features.isOn(this, Features.FIND))
           FindPhone.start(this);
         else
-          FindPhone.stop(false);
+          // Off on this phone: tell RYDNEX right away so it doesn't wait for a ring that never comes.
+          forward(Messages.findState(false));
         break;
       case Protocol.NOTIF_CLEAR: NotifListener.clear(Messages.parseNotifClear(m)); break;
       case Protocol.PLACE_ACK:
@@ -533,7 +540,7 @@ public final class LinkService extends Service implements GattClient.Callback
       for (Message t : new TripQueue(this).pending(mState.address()))
         mClient.send(t);
     // The last forecast goes out right away; a fresher one follows if it is due.
-    Message weather = WeatherUpdater.stored(this);
+    Message weather = Features.isOn(this, Features.WEATHER) ? WeatherUpdater.stored(this) : null;
     if (weather != null)
       mClient.send(weather);
     mHandler.removeCallbacks(mWeatherTick);
@@ -654,7 +661,7 @@ public final class LinkService extends Service implements GattClient.Callback
     }
     PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
                                                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-    return new Notification.Builder(this, CHANNEL)
+    return new Notification.Builder(this, Features.isOn(this, Features.STATUS) ? CHANNEL : CHANNEL_QUIET)
         .setSmallIcon(R.drawable.ic_link)
         .setContentTitle("RYDNEX LINK")
         .setContentText(text)

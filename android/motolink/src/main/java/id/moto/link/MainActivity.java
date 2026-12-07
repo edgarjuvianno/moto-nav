@@ -3,6 +3,7 @@ package id.moto.link;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.Dialog;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
 import android.bluetooth.BluetoothManager;
@@ -12,7 +13,6 @@ import android.companion.AssociationInfo;
 import android.companion.AssociationRequest;
 import android.companion.BluetoothLeDeviceFilter;
 import android.companion.CompanionDeviceManager;
-import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
@@ -21,9 +21,12 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.IntentSender;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.graphics.Insets;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -31,7 +34,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelUuid;
 import android.os.Parcelable;
-import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.SpannableStringBuilder;
 import android.text.style.ForegroundColorSpan;
@@ -41,10 +43,12 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 import id.moto.link.protocol.Forecast;
@@ -65,6 +69,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
   private static final String TAG = "MotoLink";
   private static final int REQ_NEARBY = 1;
   private static final int REQ_NOTIFICATIONS = 2;
+  private static final int REQ_FIND = 5;
   private static final int REQ_ASSOCIATE = 3;
   private static final int REQ_LOCATION = 4;
   private static final long BOND_TIMEOUT_MS = 60_000L;
@@ -95,9 +100,15 @@ public final class MainActivity extends Activity implements LinkState.Listener
   private LinearLayout mPlaces;
   private LinearLayout mTrips;
   /// Shown under Setup while notification access is missing: sideloaded apps need "restricted settings" first.
-  private LinearLayout mRestricted;
   private LinearLayout mWeather;
-  private LinearLayout mSteps;
+  private LinearLayout mStatusCard;
+  private LinearLayout mNotifsCard;
+  private LinearLayout mNeededBox;
+  private LinearLayout mNeeded;
+  private LinearLayout mFeatures;
+  private LinearLayout mUpdateRow;
+  /// A feature whose permission is being granted on an Android settings page.
+  private Features mAwaiting;
   /// Progress or error of the pairing flow, shown under the Pair step; null when idle.
   private String mPairingNote;
 
@@ -201,6 +212,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
                                                                       ViewGroup.LayoutParams.WRAP_CONTENT);
     unitsLp.topMargin = dp(10);
     status.addView(mUnitsRow, unitsLp);
+    mStatusCard = status;
     root.addView(status);
     mTrips = card();
     root.addView(mTrips);
@@ -220,6 +232,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
     mNotifsDetail = text("", 16, false, mText);
     notifs.addView(mNotifsDetail);
     notifs.setOnClickListener(v -> startActivity(new Intent(this, NotificationsActivity.class)));
+    mNotifsCard = notifs;
     root.addView(notifs);
 
     mPlaces = card();
@@ -228,21 +241,16 @@ public final class MainActivity extends Activity implements LinkState.Listener
     placesHint.setPadding(dp(4), dp(2), dp(4), dp(6));
     root.addView(placesHint);
 
-    TextView setup = text("Setup", 12, true, mAccent);
-    setup.setAllCaps(true);
-    setup.setLetterSpacing(0.08f);
-    setup.setPadding(dp(4), dp(12), 0, dp(4));
-    root.addView(setup);
-    mSteps = card();
-    root.addView(mSteps);
-    mRestricted = card();
-    mRestricted.setBackground(rounded(mDark ? 0xFF1F252D : 0xFFDDE2E8, dp(18)));
-    mRestricted.addView(text("If access is greyed out", 12, true, mWarn));
-    mRestricted.addView(text("Open App info → ⋮ → Allow restricted settings, then come back.", 14, false, mText));
-    mRestricted.setOnClickListener(v -> startActivity(
-        new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))));
-    root.addView(mRestricted);
-    root.addView(updateCard());
+    mNeededBox = new LinearLayout(this);
+    mNeededBox.setOrientation(LinearLayout.VERTICAL);
+    mNeededBox.addView(sectionLabel("Needed"));
+    mNeeded = card();
+    mNeededBox.addView(mNeeded);
+    root.addView(mNeededBox);
+    root.addView(sectionLabel("Features · off until you turn them on"));
+    mFeatures = card();
+    root.addView(mFeatures);
+    mUpdateRow = updateRow();
 
     FrameLayout frame = new FrameLayout(this);
     frame.addView(scroll);
@@ -475,6 +483,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
     super.onResume();
     mState.addListener(this);
     mHandler.post(mTick);
+    onBackFromSettings();
     WeatherUpdater.update(this);
     if (mState.isPaired())
       LinkService.start(this, "app");
@@ -516,7 +525,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
       label = "Not paired";
       title = "No head unit";
       if (mPairingNote == null)
-        detail.append("On RYDNEX open Settings → Phone link → Pair new phone, then tap Pair here.");
+        detail.append("On RYDNEX open Settings → Phone link → + Pair a phone, then tap Pair here.");
       break;
     case CONNECTED:
       label = "Connected";
@@ -539,7 +548,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
       break;
     case REPAIR_NEEDED:
       label = "Not accepted";
-      detail.append("RYDNEX uses another phone. On RYDNEX open Settings → Phone link, pick this phone and tap Use "
+      detail.append("RYDNEX uses another phone. On RYDNEX open Settings → Phone link, tap Use next to "
                     + "this phone, then Connect now. If that doesn't help, pair again.");
       break;
     case UPDATE_NEEDED:
@@ -590,7 +599,9 @@ public final class MainActivity extends Activity implements LinkState.Listener
     renderTrips(hm);
     renderWeather(hm);
     renderPlaces(hm);
-    renderSteps();
+    mNotifsCard.setVisibility(Features.isOn(this, Features.FORWARD) ? View.VISIBLE : View.GONE);
+    mWeather.setVisibility(Features.isOn(this, Features.WEATHER) ? mWeather.getVisibility() : View.GONE);
+    renderSetup();
   }
 
   /// The last forecast sent to RYDNEX; hidden until there is one.
@@ -738,31 +749,20 @@ public final class MainActivity extends Activity implements LinkState.Listener
 
   // ---- App update ----
 
-  private LinearLayout updateCard()
+  /// The last row of Features; it asks to allow installs only when Update is tapped.
+  private LinearLayout updateRow()
   {
-    LinearLayout card = card();
-    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) card.getLayoutParams();
-    lp.topMargin = dp(16);
-    TextView label = text("App update", 12, true, mAccent);
-    label.setAllCaps(true);
-    label.setLetterSpacing(0.08f);
-    card.addView(label);
-    card.addView(text("RYDNEX LINK " + BuildConfig.VERSION_NAME, 16, true, mText));
-    mUpdateStatus = text("", 14, false, mDim);
-    mUpdateStatus.setVisibility(View.GONE);
-    card.addView(mUpdateStatus);
-    mUpdateButton = button("Check for updates", false, v -> checkUpdate());
-    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                                                                  ViewGroup.LayoutParams.WRAP_CONTENT);
-    blp.topMargin = dp(10);
-    card.addView(mUpdateButton, blp);
-    return card;
+    mUpdateButton = button("Check", false, v -> checkUpdate());
+    LinearLayout row = setupRow(
+        null, "Update", "RYDNEX LINK " + BuildConfig.VERSION_NAME + " · asks to allow installs only when you tap it",
+        mDim, mUpdateButton);
+    mUpdateStatus = (TextView) ((LinearLayout) row.getChildAt(0)).getChildAt(1);
+    return row;
   }
 
   private void updateStatus(String status)
   {
     mUpdateStatus.setText(status);
-    mUpdateStatus.setVisibility(View.VISIBLE);
   }
 
   private void checkUpdate()
@@ -844,59 +844,239 @@ public final class MainActivity extends Activity implements LinkState.Listener
     return "Last seen " + hm.format(new Date(seen)) + ", " + ago + ".";
   }
 
-  private void renderSteps()
+  private TextView sectionLabel(String s)
   {
-    mSteps.removeAllViews();
-    boolean nearby = LinkService.hasPermission(this);
-    step(1, "Nearby devices", nearby ? "Allowed" : "To connect to RYDNEX", nearby, "Allow",
-         v -> requestPermissions(new String[] {Manifest.permission.BLUETOOTH_CONNECT}, REQ_NEARBY));
-    boolean access = NotifListener.isEnabled(this);
-    step(2, "Notification access", access ? "Allowed" : "To forward notifications and calls", access, "Allow",
-         v -> openListenerSettings());
-    mRestricted.setVisibility(access ? View.GONE : View.VISIBLE);
-    boolean location = WeatherUpdater.hasPermission(this);
-    step(3, "Location", location ? "Approximate, for the weather" : "Approximate, for the weather on RYDNEX",
-         location, "Allow",
-         v -> requestPermissions(new String[] {Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION));
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-    {
-      boolean posted = checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
-      step(4, "Notifications", posted ? "Allowed" : "Shows the link status while connected", posted, "Allow",
-           v -> requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS));
-    }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
-    {
-      boolean fullScreen = getSystemService(NotificationManager.class).canUseFullScreenIntent();
-      step(5, "Full-screen alarm", fullScreen ? "Allowed" : "Find phone shows over the lock screen", fullScreen, "Allow",
-           v -> startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
-                                         Uri.parse("package:" + getPackageName()))));
-    }
-    PowerManager pm = getSystemService(PowerManager.class);
-    boolean unrestricted = pm.isIgnoringBatteryOptimizations(getPackageName());
-    step(6, "Run in background", unrestricted ? "Unrestricted" : "Keeps the link up with the screen off", unrestricted,
-         "Allow", v -> requestBatteryExemption());
+    TextView t = text(s, 12, true, mAccent);
+    t.setAllCaps(true);
+    t.setLetterSpacing(0.08f);
+    t.setPadding(dp(4), dp(12), 0, dp(4));
+    return t;
   }
 
-  private void step(int n, String title, String desc, boolean done, String action, View.OnClickListener onClick)
+  private void renderSetup()
   {
+    boolean nearby = LinkService.hasPermission(this);
+    mNeeded.removeAllViews();
+    setupRow(mNeeded, "Nearby devices", nearby ? "Allowed" : "To connect to RYDNEX", mDim,
+             nearby
+                 ? text("✓", 18, true, mOk)
+                 : button("Allow", true,
+                          v -> requestPermissions(new String[] {Manifest.permission.BLUETOOTH_CONNECT}, REQ_NEARBY)));
+    // While it's missing nothing works, so it sits right under the status.
+    mRoot.removeView(mNeededBox);
+    mRoot.addView(mNeededBox, nearby ? mRoot.indexOfChild(mFeatures) - 1 : mRoot.indexOfChild(mStatusCard) + 1);
+
+    mFeatures.removeAllViews();
+    for (Features f : Features.values())
+      featureRow(f);
+    ((ViewGroup) mUpdateRow.getParent() == null ? mFeatures : (ViewGroup) mUpdateRow.getParent())
+        .removeView(mUpdateRow);
+    addDivider(mFeatures);
+    mFeatures.addView(mUpdateRow);
+  }
+
+  private void addDivider(LinearLayout card)
+  {
+    if (card.getChildCount() == 0)
+      return;
+    View line = new View(this);
+    line.setBackgroundColor(mDark ? 0xFF1F252D : 0xFFE3E7EC);
+    card.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+  }
+
+  /// Title and one line under it, the action on the right. Added to the card when one is given.
+  private LinearLayout setupRow(LinearLayout card, String title, String sub, int subColor, View action)
+  {
+    if (card != null)
+      addDivider(card);
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
+    row.setMinimumHeight(dp(60));
     row.setPadding(0, dp(8), 0, dp(8));
-    TextView num = text(done ? "✓" : String.valueOf(n), 13, true, done ? 0xFFFFFFFF : mDim);
-    num.setGravity(Gravity.CENTER);
-    num.setBackground(rounded(done ? mOk : (mDark ? 0xFF1F252D : 0xFFDDE2E8), dp(13)));
-    row.addView(num, new LinearLayout.LayoutParams(dp(26), dp(26)));
     LinearLayout texts = new LinearLayout(this);
     texts.setOrientation(LinearLayout.VERTICAL);
-    texts.setPadding(dp(12), 0, dp(8), 0);
+    texts.setPadding(0, 0, dp(10), 0);
     texts.addView(text(title, 16, true, mText));
-    TextView d = text(desc, 13, false, mDim);
-    texts.addView(d);
+    texts.addView(text(sub, 13, false, subColor));
     row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    if (action != null && !done)
-      row.addView(button(action, !done, onClick));
-    mSteps.addView(row);
+    row.addView(action);
+    if (card != null)
+      card.addView(row);
+    return row;
+  }
+
+  private void featureRow(Features f)
+  {
+    if (Features.wasRemoved(this, f))
+    {
+      setupRow(mFeatures, f.title, "Turned off · " + f.permission + " was removed", mWarn,
+               button("Turn on", true, v -> turnOn(f)));
+      return;
+    }
+    boolean on = Features.isOn(this, f);
+    Switch sw = toggle();
+    sw.setChecked(on);
+    sw.setOnCheckedChangeListener((b, checked) -> {
+      if (checked)
+      {
+        // Stays off until Android allows it.
+        b.setChecked(false);
+        turnOn(f);
+      }
+      else
+      {
+        Features.setWanted(this, f, false);
+        render();
+      }
+    });
+    setupRow(mFeatures, f.title, on ? "On · " + f.permission + " allowed" : f.needs, mDim, sw)
+        .setOnClickListener(v -> sw.toggle());
+  }
+
+  private GradientDrawable knob(int fill, int ring)
+  {
+    GradientDrawable d = new GradientDrawable();
+    d.setShape(GradientDrawable.OVAL);
+    d.setSize(dp(24), dp(24));
+    d.setColor(fill);
+    d.setStroke(dp(3), ring);
+    return d;
+  }
+
+  private Switch toggle()
+  {
+    int[][] states = {{android.R.attr.state_checked}, {}};
+    GradientDrawable track = new GradientDrawable();
+    track.setCornerRadius(dp(12));
+    track.setSize(dp(44), dp(24));
+    // The knob carries a ring in the track colour, so a white knob still shows on a white card.
+    StateListDrawable knob = new StateListDrawable();
+    knob.addState(new int[] {android.R.attr.state_checked}, knob(0xFFFFFFFF, mAccent));
+    knob.addState(new int[0], knob(mDim, mDark ? 0xFF2A313A : 0xFFD3D9E0));
+    Switch sw = new Switch(this);
+    sw.setTrackDrawable(track);
+    sw.setTrackTintList(new ColorStateList(states, new int[] {mAccent, mDark ? 0xFF2A313A : 0xFFD3D9E0}));
+    sw.setThumbDrawable(knob);
+    sw.setSwitchMinWidth(dp(44));
+    sw.setShowText(false);
+    return sw;
+  }
+
+  /// Explains the feature first; Continue asks Android for what is still missing.
+  private void turnOn(Features f)
+  {
+    if (Features.granted(this, f))
+    {
+      Features.setWanted(this, f, true);
+      if (f == Features.WEATHER)
+        WeatherUpdater.update(this);
+      render();
+      return;
+    }
+    sheet(f.title, f.explain, f.lines, "Not now", "Continue", () -> askFor(f));
+  }
+
+  private void askFor(Features f)
+  {
+    switch (f)
+    {
+    case FORWARD:
+      mAwaiting = f;
+      openListenerSettings();
+      break;
+    case WEATHER: requestPermissions(new String[] {Manifest.permission.ACCESS_COARSE_LOCATION}, REQ_LOCATION); break;
+    case STATUS: requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFICATIONS); break;
+    default:
+      if (!Features.canPost(this))
+        requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, REQ_FIND);
+      else
+      {
+        mAwaiting = f;
+        startActivity(
+            new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getPackageName())));
+      }
+    }
+  }
+
+  /// Back from an Android settings page: on if allowed, otherwise the restricted-settings guide for
+  /// notification access, which Android 13+ greys out for apps not installed from a store.
+  private void onBackFromSettings()
+  {
+    Features f = mAwaiting;
+    mAwaiting = null;
+    if (f == null)
+      return;
+    if (Features.granted(this, f))
+      Features.setWanted(this, f, true);
+    else if (f == Features.FORWARD && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+      sheet("Android blocked this for now",
+            "Apps installed outside the Play Store need one extra step before notification access can be turned on.",
+            new String[] {"1Tap Open app info below", "2Tap ⋮ in the top corner → Allow restricted settings",
+                          "3Come back and turn the feature on again"},
+            "Cancel", "Open app info",
+            ()
+                -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                            Uri.parse("package:" + getPackageName()))));
+  }
+
+  /// A bottom sheet: title, body, lines marked ✓ (does), ✕ (never does) or a step number, and two buttons.
+  private void sheet(String title, String body, String[] lines, String cancel, String action, Runnable onAction)
+  {
+    Dialog dialog = new Dialog(this);
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setPadding(dp(24), dp(22), dp(24), dp(24));
+    GradientDrawable bg = new GradientDrawable();
+    bg.setColor(mCard);
+    bg.setCornerRadii(new float[] {dp(22), dp(22), dp(22), dp(22), 0, 0, 0, 0});
+    box.setBackground(bg);
+    TextView t = text(title, 24, true, mText);
+    t.setTypeface(Fonts.condensedBold(this));
+    box.addView(t);
+    TextView b = text(body, 15, false, mDim);
+    b.setPadding(0, dp(6), 0, dp(10));
+    box.addView(b);
+    for (String line : lines)
+    {
+      LinearLayout row = new LinearLayout(this);
+      row.setGravity(Gravity.CENTER_VERTICAL);
+      row.setPadding(0, dp(5), 0, dp(5));
+      char mark = line.charAt(0);
+      boolean step = Character.isDigit(mark);
+      TextView m = text(String.valueOf(mark), step ? 13 : 16, true, step ? mText : mark == '✕' ? mAccent : mOk);
+      m.setGravity(Gravity.CENTER);
+      if (step)
+        m.setBackground(rounded(mDark ? 0xFF1F252D : 0xFFDDE2E8, dp(13)));
+      LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(dp(26), dp(26));
+      mlp.rightMargin = dp(12);
+      row.addView(m, mlp);
+      row.addView(text(line.substring(1), 15, false, mText),
+                  new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+      box.addView(row);
+    }
+    LinearLayout acts = new LinearLayout(this);
+    acts.setPadding(0, dp(16), 0, 0);
+    TextView no = button(cancel, false, v -> dialog.dismiss());
+    LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, dp(48), 1f);
+    half.rightMargin = dp(10);
+    acts.addView(no, half);
+    TextView go = button(action, true, v -> {
+      dialog.dismiss();
+      onAction.run();
+    });
+    acts.addView(go, new LinearLayout.LayoutParams(0, dp(48), 1f));
+    box.addView(acts);
+    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    dialog.setContentView(box);
+    Window w = dialog.getWindow();
+    if (w != null)
+    {
+      w.setBackgroundDrawable(new ColorDrawable(0));
+      w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      w.setGravity(Gravity.BOTTOM);
+    }
+    dialog.show();
   }
 
   // ---- Permissions ----
@@ -910,8 +1090,23 @@ public final class MainActivity extends Activity implements LinkState.Listener
       startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
     if (granted && requestCode == REQ_NEARBY && mState.isPaired())
       LinkService.start(this, "permission");
-    if (granted && requestCode == REQ_LOCATION)
-      WeatherUpdater.update(this);
+    Features f = requestCode == REQ_LOCATION      ? Features.WEATHER
+               : requestCode == REQ_NOTIFICATIONS ? Features.STATUS
+               : requestCode == REQ_FIND          ? Features.FIND
+                                                  : null;
+    if (granted && f != null)
+    {
+      if (Features.granted(this, f))
+        Features.setWanted(this, f, true);
+      else if (f == Features.FIND)
+      {
+        // Notifications allowed; the full-screen alarm is a settings page of its own.
+        askFor(f);
+        return;
+      }
+      if (f == Features.WEATHER)
+        WeatherUpdater.update(this);
+    }
     render();
   }
 
@@ -928,19 +1123,6 @@ public final class MainActivity extends Activity implements LinkState.Listener
     catch (ActivityNotFoundException e)
     {
       startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
-    }
-  }
-
-  private void requestBatteryExemption()
-  {
-    try
-    {
-      startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                               Uri.parse("package:" + getPackageName())));
-    }
-    catch (RuntimeException e)
-    {
-      startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
     }
   }
 

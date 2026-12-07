@@ -57,7 +57,8 @@ final class WeatherUpdater
   {
     Context app = context.getApplicationContext();
     long now = System.currentTimeMillis();
-    if (sBusy || !hasPermission(app) || now - sLastAttempt < RETRY_MS || now - storedTime(app) < INTERVAL_MS)
+    if (sBusy || !Features.isOn(app, Features.WEATHER) || now - sLastAttempt < RETRY_MS
+        || now - storedTime(app) < INTERVAL_MS)
       return;
     sBusy = true;
     sLastAttempt = now;

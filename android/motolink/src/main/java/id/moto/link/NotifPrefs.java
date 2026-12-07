@@ -25,15 +25,12 @@ final class NotifPrefs
     mPrefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
   }
 
+  /// The old "Send notifications" switch, now only read once to carry it over to Features.FORWARD.
   boolean enabled()
   {
     return mPrefs.getBoolean(KEY_ENABLED, true);
   }
 
-  void setEnabled(boolean on)
-  {
-    mPrefs.edit().putBoolean(KEY_ENABLED, on).apply();
-  }
 
   boolean hideText()
   {

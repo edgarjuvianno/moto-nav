@@ -10,7 +10,7 @@ import android.graphics.Insets;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.InsetDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -90,7 +90,6 @@ public final class NotificationsActivity extends Activity
     root.addView(top);
 
     LinearLayout options = card();
-    add(options, row(null, "Send notifications", null, mPrefs.enabled(), mPrefs::setEnabled));
     add(options, row(null, "Hide message text", "RYDNEX shows only the app and sender", mPrefs.hideText(),
                      mPrefs::setHideText));
     add(options, row(null, "Skip silent notifications", "Low-priority ones stay on the phone",
@@ -266,20 +265,30 @@ public final class NotificationsActivity extends Activity
   }
 
   /// Red pill switch matching RYDNEX: white knob on red when on, dim knob on grey when off.
+  private GradientDrawable knob(int fill, int ring)
+  {
+    GradientDrawable d = new GradientDrawable();
+    d.setShape(GradientDrawable.OVAL);
+    d.setSize(dp(24), dp(24));
+    d.setColor(fill);
+    d.setStroke(dp(3), ring);
+    return d;
+  }
+
   private Switch toggle()
   {
     int[][] states = {{android.R.attr.state_checked}, {}};
     GradientDrawable track = new GradientDrawable();
     track.setCornerRadius(dp(12));
     track.setSize(dp(44), dp(24));
-    GradientDrawable knob = new GradientDrawable();
-    knob.setShape(GradientDrawable.OVAL);
-    knob.setSize(dp(18), dp(18));
+    // The knob carries a ring in the track colour, so a white knob still shows on a white card.
+    StateListDrawable knob = new StateListDrawable();
+    knob.addState(new int[] {android.R.attr.state_checked}, knob(0xFFFFFFFF, mAccent));
+    knob.addState(new int[0], knob(mDim, mHigh));
     Switch sw = new Switch(this);
     sw.setTrackDrawable(track);
     sw.setTrackTintList(new ColorStateList(states, new int[] {mAccent, mHigh}));
-    sw.setThumbDrawable(new InsetDrawable(knob, dp(3)));
-    sw.setThumbTintList(new ColorStateList(states, new int[] {0xFFFFFFFF, mDim}));
+    sw.setThumbDrawable(knob);
     sw.setSwitchMinWidth(dp(44));
     sw.setShowText(false);
     return sw;

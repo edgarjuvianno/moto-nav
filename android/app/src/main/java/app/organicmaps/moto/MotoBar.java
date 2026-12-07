@@ -3116,6 +3116,8 @@ public final class MotoBar extends LinearLayout
     mFindModal = null;
     if (modal != null && modal.getParent() instanceof ViewGroup)
       ((ViewGroup) modal.getParent()).removeView(modal);
+    if (MotoLinkServer.get(getContext()).wasFindRefused())
+      toast("Find phone is off in RYDNEX LINK on your phone");
     updatePhoneStatus();
   }
 
