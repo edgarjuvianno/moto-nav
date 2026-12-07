@@ -40,15 +40,22 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import app.organicmaps.downloader.MapManagerHelper;
 import app.organicmaps.sdk.Framework;
+import app.organicmaps.sdk.downloader.CountryItem;
+import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.sound.TtsPlayer;
 import app.organicmaps.sdk.util.Config;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
+import java.util.EnumMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 public final class MotoSettingsActivity extends AppCompatActivity implements MotoVoices.Listener, MotoAsr.ModelsListener
 {
@@ -124,11 +131,31 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private LinearLayout mAsrList;
   private SwitchCompat mAsrSwitch;
   private LinearLayout mThemeRow;
+  @Nullable
+  private LinearLayout mMapsList;
+  private View mMapsBack;
+  private TextView mMapsCaption;
+  private TextView mUpdateAll;
+  private TextView mStorage;
+  @Nullable
+  private MotoIslands mIsland;
+  private int mMapsSlot;
+  private boolean mMapsPending;
+  private final Runnable mRenderMaps = () ->
+  {
+    mMapsPending = false;
+    renderMaps();
+  };
   private TextView mThemeHint;
   private final TextView[] mTiles = new TextView[6];
   private TextView mStatus;
   @Nullable
-  private TextView mPhoneLinkStatus;
+  private LinearLayout mLinkLeft;
+  private LinearLayout mLinkRight;
+  @Nullable
+  private TextView mLinkCountdown;
+  @Nullable
+  private String mLinkBuiltFor;
   private final Handler mHandler = new Handler(Looper.getMainLooper());
   private final Runnable mStatusTick = new Runnable() {
     @Override
@@ -176,11 +203,11 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     mNeededCard = bareCard();
     mFeaturesCard = bareCard();
     mPages[PAGE_SETUP] = page(mNeededCard, mFeaturesCard);
-    mPages[PAGE_PHONE_LINK] = page(phoneLinkCard(), null);
+    mPages[PAGE_PHONE_LINK] = phoneLinkPage();
     mPages[PAGE_VOICE] = voicePage();
     mPages[3] = page(ignitionCard(), roadCard());
     mPages[4] = page(themeCard(), splashCard());
-    mPages[5] = page(mapsCard(), null);
+    mPages[5] = mapsPage();
     mPages[PAGE_ABOUT] = page(updateCard(), statusCard());
     for (View page : mPages)
       pages.addView(page);
@@ -194,6 +221,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       first = PAGE_ABOUT;
     else if (getIntent().getBooleanExtra(EXTRA_SETUP, false))
       first = PAGE_SETUP;
+    else if (getIntent().getBooleanExtra(EXTRA_PHONE_LINK, false))
+      first = PAGE_PHONE_LINK;
     else
       first = MotoSetup.missingRequired(this) > 0 ? PAGE_SETUP : PAGE_PHONE_LINK;
     showPage(first);
@@ -308,6 +337,20 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         restrictedSettingsSheet();
     }
     renderSetup();
+    renderMaps();
+    mMapsSlot = MapManager.nativeSubscribe(new MapManager.StorageCallback() {
+      @Override
+      public void onStatusChanged(List<MapManager.StorageCallbackData> data)
+      {
+        renderMapsSoon();
+      }
+
+      @Override
+      public void onProgress(String countryId, long localSize, long remoteSize)
+      {
+        renderMapsSoon();
+      }
+    });
     MotoLinkServer.get(this).setListener(this::renderPhoneLink);
     mHandler.post(mStatusTick);
   }
@@ -320,6 +363,18 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     MotoAsr.setModelsListener(null);
     MotoLinkServer.get(this).setListener(null);
     mHandler.removeCallbacks(mStatusTick);
+    MapManager.nativeUnsubscribe(mMapsSlot);
+    mHandler.removeCallbacks(mRenderMaps);
+    mMapsPending = false;
+  }
+
+  /// Progress comes in many small steps; one redraw for each burst is enough.
+  private void renderMapsSoon()
+  {
+    if (mMapsPending)
+      return;
+    mMapsPending = true;
+    mHandler.postDelayed(mRenderMaps, 300L);
   }
 
   @Override
@@ -574,7 +629,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         getSharedPreferences("moto", Context.MODE_PRIVATE).edit().putString("forced_theme", m[0]).apply();
         renderTheme();
       });
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), 1f);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(40), 1f);
       lp.leftMargin = mThemeRow.getChildCount() > 0 ? dp(4) : 0;
       mThemeRow.addView(t, lp);
     }
@@ -662,25 +717,281 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     return info;
   }
 
+  /// Left: World map and the Indonesia islands (tap one for its parts). Right: map look and storage.
   @NonNull
-  private View mapsCard()
+  private View mapsPage()
   {
-    LinearLayout card = card("Maps");
-    card.addView(text("Offline maps update automatically over Wi-Fi.", 13, false, mColors.textDim));
-    TextView update = pill("Manage and update maps", v -> {
-      Intent intent = new Intent(this, app.organicmaps.downloader.DownloaderActivity.class);
-      intent.putExtra(app.organicmaps.downloader.DownloaderActivity.EXTRA_OPEN_DOWNLOADED, true);
-      startActivity(intent);
+    LinearLayout page = new LinearLayout(this);
+    page.setPadding(0, dp(4), 0, dp(10));
+
+    LinearLayout card = bareCard();
+    LinearLayout capRow = new LinearLayout(this);
+    capRow.setGravity(Gravity.CENTER_VERTICAL);
+    capRow.setMinimumHeight(dp(48));
+    mMapsBack = iconButton(app.organicmaps.R.drawable.ic_moto_back, false, v -> {
+      mIsland = null;
+      renderMaps();
     });
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48));
-    lp.topMargin = dp(10);
-    card.addView(update, lp);
+    LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(dp(40), dp(40));
+    blp.rightMargin = dp(10);
+    capRow.addView(mMapsBack, blp);
+    mMapsCaption = caption("");
+    capRow.addView(mMapsCaption, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    mUpdateAll = button("Update all", false, v -> {
+      String root = MapManager.nativeGetRoot();
+      if (!MapManager.nativeHasSpaceToUpdate(root))
+        Toast.makeText(this, "Not enough storage for the update", Toast.LENGTH_LONG).show();
+      else
+        MapManagerHelper.warnOn3gUpdate(this, root, () -> MapManagerHelper.startUpdate(this, root));
+    });
+    capRow.addView(mUpdateAll);
+    card.addView(capRow);
+    mMapsList = column();
+    ScrollView scroll = new ScrollView(this);
+    scroll.setVerticalScrollBarEnabled(false);
+    scroll.setVerticalFadingEdgeEnabled(true);
+    scroll.setFadingEdgeLength(dp(40));
+    scroll.addView(mMapsList);
+    card.addView(scroll, new LinearLayout.LayoutParams(MATCH, 0, 1f));
+    page.addView(card, cardParams());
+
+    LinearLayout look = bareCard();
+    look.addView(caption("Map look"));
     Framework.Params3dMode mode = new Framework.Params3dMode();
     Framework.nativeGet3dMode(mode);
-    card.addView(switchRow("Light map", "No 3D buildings, keeps the phone cooler",
-                           "Flat map without 3D buildings. Less work for the phone, so it stays cooler.",
-                           !mode.enabled && !mode.buildings, on -> Framework.nativeSet3dMode(!on, !on)));
-    return card;
+    addSwitchRow(look, "Light map", "No 3D buildings, cooler phone", !mode.enabled && !mode.buildings,
+                 on -> Framework.nativeSet3dMode(!on, !on));
+    SharedPreferences prefs = getSharedPreferences("moto", MODE_PRIVATE);
+    addSwitchRow(look, "Auto update", "Over Wi-Fi only", isMapsAutoUpdate(this),
+                 on -> prefs.edit().putBoolean(KEY_MAPS_AUTO_UPDATE, on).apply());
+    mStorage =
+        (TextView) ((ViewGroup) ((ViewGroup) addSetupRow(look, "Storage", " ", mColors.textDim, text("", 16, false, 0)))
+                        .getChildAt(0))
+            .getChildAt(1);
+    TextView note = text("Maps work offline; nothing is sent while riding.", 14, false, mColors.textDim);
+    note.setPadding(0, dp(6), 0, dp(4));
+    look.addView(note);
+    LinearLayout right = column();
+    right.addView(look);
+    page.addView(right, cardParams());
+    return page;
+  }
+
+  static final String KEY_MAPS_AUTO_UPDATE = "maps_auto_update";
+
+  static boolean isMapsAutoUpdate(@NonNull Context c)
+  {
+    return c.getSharedPreferences("moto", MODE_PRIVATE).getBoolean(KEY_MAPS_AUTO_UPDATE, true);
+  }
+
+  @NonNull
+  private ImageView iconButton(int icon, boolean primary, @NonNull View.OnClickListener onClick)
+  {
+    ImageView b = new ImageView(this);
+    b.setImageResource(icon);
+    b.setColorFilter(primary ? mColors.onAccent : mColors.text);
+    b.setScaleType(ImageView.ScaleType.CENTER);
+    b.setBackground(MotoColors.oval(primary ? mColors.accent : mColors.surfaceHigh));
+    b.setOnClickListener(onClick);
+    return b;
+  }
+
+  @NonNull
+  private static String mb(long bytes)
+  {
+    return Math.max(1, Math.round(bytes / 1048576.0)) + " MB";
+  }
+
+  /// The state of a set of map parts, for an island row or a part row.
+  private static final class Parts
+  {
+    final List<String> ids = new ArrayList<>();
+    final List<String> present = new ArrayList<>();
+    final List<String> missing = new ArrayList<>();
+    final List<String> updatable = new ArrayList<>();
+    final List<String> busy = new ArrayList<>();
+    final List<String> failed = new ArrayList<>();
+    long missingSize;
+    long presentSize;
+    long totalSize;
+
+    void add(@NonNull CountryItem item)
+    {
+      ids.add(item.id);
+      totalSize += item.totalSize;
+      switch (item.status)
+      {
+      case CountryItem.STATUS_PROGRESS, CountryItem.STATUS_APPLYING, CountryItem.STATUS_ENQUEUED -> busy.add(item.id);
+      case CountryItem.STATUS_FAILED -> failed.add(item.id);
+      case CountryItem.STATUS_UPDATABLE -> updatable.add(item.id);
+      default ->
+      {
+      }
+      }
+      if (item.present)
+      {
+        present.add(item.id);
+        presentSize += item.size;
+      }
+      else if (item.status == CountryItem.STATUS_DOWNLOADABLE)
+      {
+        missing.add(item.id);
+        missingSize += item.totalSize;
+      }
+    }
+  }
+
+  private void renderMaps()
+  {
+    if (mMapsList == null)
+      return;
+    Map<MotoIslands, Parts> islands = new EnumMap<>(MotoIslands.class);
+    for (MotoIslands island : MotoIslands.values())
+      islands.put(island, new Parts());
+    List<CountryItem> children = new ArrayList<>();
+    MapManager.nativeListItems(MotoIslands.COUNTRY, 0, 0, false, false, children);
+    children.sort((a, b) -> a.id.compareTo(b.id));
+    for (CountryItem item : children)
+    {
+      MotoIslands island = MotoIslands.of(item.id);
+      if (island != null)
+        islands.get(island).add(item);
+    }
+    boolean anyUpdate = false;
+    for (Parts p : islands.values())
+      anyUpdate |= !p.updatable.isEmpty();
+    mUpdateAll.setVisibility(anyUpdate ? View.VISIBLE : View.GONE);
+    mMapsBack.setVisibility(mIsland == null ? View.GONE : View.VISIBLE);
+    mMapsCaption.setText((mIsland == null ? "Indonesia maps" : mIsland.title).toUpperCase(Locale.ROOT));
+    mMapsList.removeAllViews();
+    if (mIsland == null)
+    {
+      long world = 0;
+      for (String id : MotoIslands.WORLD)
+        world += CountryItem.fill(id).totalSize;
+      ImageView lock = new ImageView(this);
+      lock.setImageResource(app.organicmaps.R.drawable.ic_moto_lock);
+      lock.setColorFilter(mColors.textDim);
+      lock.setScaleType(ImageView.ScaleType.CENTER);
+      addSetupRow(mMapsList, "World map", "Required base map · " + mb(world), mColors.textDim, wrap(lock));
+      // Downloaded islands first.
+      for (boolean downloaded : new boolean[] {true, false})
+        for (MotoIslands island : MotoIslands.values())
+        {
+          Parts p = islands.get(island);
+          if (p.present.isEmpty() != downloaded)
+            mapsRow(island.title, p, p.ids.size() + " parts", v -> {
+              mIsland = island;
+              renderMaps();
+            });
+        }
+    }
+    else
+      for (CountryItem item : children)
+        if (MotoIslands.of(item.id) == mIsland)
+        {
+          Parts p = new Parts();
+          p.add(item);
+          mapsRow(MotoIslands.partName(item.id), p, "", null);
+        }
+    StatFs fs = new StatFs(Environment.getDataDirectory().getPath());
+    mStorage.setText(String.format(Locale.ENGLISH, "%.1f GB free", fs.getAvailableBytes() / 1e9));
+  }
+
+  @NonNull
+  private View wrap(@NonNull View v)
+  {
+    LinearLayout box = new LinearLayout(this);
+    box.addView(v, new LinearLayout.LayoutParams(dp(48), dp(48)));
+    return box;
+  }
+
+  /// One island or part: Download · size, progress with Cancel, Retry, or update + delete once downloaded.
+  private void mapsRow(@NonNull String title, @NonNull Parts p, @NonNull String count,
+                       @Nullable View.OnClickListener open)
+  {
+    String prefix = count.isEmpty() ? "" : count + " · ";
+    String sub;
+    int subColor = mColors.textDim;
+    View action;
+    if (!p.busy.isEmpty())
+    {
+      sub = "Downloading · " + MapManager.nativeGetOverallProgress(p.busy.toArray(new String[0])) + "%";
+      action = button("Cancel", false, v -> {
+        for (String id : p.busy)
+          MapManager.nativeCancel(id);
+      });
+    }
+    else if (!p.failed.isEmpty())
+    {
+      sub = "Download failed";
+      subColor = mColors.warn;
+      action = button("Retry", true, v -> {
+        for (String id : p.failed)
+          MapManagerHelper.retryDownload(this, id);
+      });
+    }
+    else if (p.present.isEmpty())
+    {
+      sub = count;
+      action = button("Download · " + mb(p.missingSize), false, v -> download(p.missing, p.missingSize));
+    }
+    else
+    {
+      String size = p.missing.isEmpty() ? mb(p.presentSize) : p.present.size() + " of " + p.ids.size() + " downloaded";
+      sub = (count.isEmpty() ? "" : p.ids.size() + " parts · ") + (p.updatable.isEmpty() ? size : "update ready");
+      LinearLayout icons = new LinearLayout(this);
+      if (!p.updatable.isEmpty())
+      {
+        icons.addView(iconButton(app.organicmaps.R.drawable.ic_update, true, v -> update(p.updatable)),
+                      new LinearLayout.LayoutParams(dp(48), dp(48)));
+        View gap = new View(this);
+        icons.addView(gap, new LinearLayout.LayoutParams(dp(8), 1));
+      }
+      icons.addView(iconButton(app.organicmaps.R.drawable.ic_delete, false, v -> confirmMapsDelete(title, p)),
+                    new LinearLayout.LayoutParams(dp(48), dp(48)));
+      action = icons;
+    }
+    View row = addSetupRow(mMapsList, title, sub.isEmpty() ? prefix : sub, subColor, action);
+    if (open != null)
+      row.setOnClickListener(open);
+  }
+
+  private void download(@NonNull List<String> ids, long size)
+  {
+    if (!MapManager.nativeHasSpaceToDownloadAmount(size))
+    {
+      Toast.makeText(this, "Not enough storage for this map", Toast.LENGTH_LONG).show();
+      return;
+    }
+    String[] all = ids.toArray(new String[0]);
+    MapManagerHelper.warnOn3g(this, size, () -> MapManagerHelper.startDownload(this, all));
+  }
+
+  private void update(@NonNull List<String> ids)
+  {
+    for (String id : ids)
+      if (!MapManager.nativeHasSpaceToUpdate(id))
+      {
+        Toast.makeText(this, "Not enough storage for the update", Toast.LENGTH_LONG).show();
+        return;
+      }
+    MapManagerHelper.warnOn3gUpdate(this, ids.get(0), () -> {
+      for (String id : ids)
+        MapManagerHelper.startUpdate(this, id);
+    });
+  }
+
+  private void confirmMapsDelete(@NonNull String title, @NonNull Parts p)
+  {
+    String what = p.ids.size() > 1 ? p.present.size() + " map parts" : "this map part";
+    sheet("Delete " + title + "?",
+          "Removes " + what + " (" + mb(p.presentSize) + "). Places there won't show offline until you download it "
+              + "again.",
+          new String[0], "Delete", () -> {
+            for (String id : p.present)
+              MapManager.nativeDelete(id);
+          });
   }
 
   @NonNull
@@ -744,6 +1055,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   static final String EXTRA_UPDATE_NOW = "update_now";
   /// Opened from a feature that is off, such as the music card.
   static final String EXTRA_SETUP = "setup";
+  static final String EXTRA_PHONE_LINK = "phone_link";
 
   private void styleAction(@NonNull TextView action, @NonNull String label, boolean primary)
   {
@@ -799,84 +1111,249 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     });
   }
 
+  /// Left: the phone in use and its actions (or pairing). Right: every paired phone and + Pair a phone.
   @NonNull
-  private View phoneLinkCard()
+  private View phoneLinkPage()
   {
-    // One row: phone icon, title with the phone in use, chevron. The whole card opens the Phone link screen.
-    LinearLayout card = card("");
-    card.removeAllViews();
-    LinearLayout row = new LinearLayout(this);
-    row.setOrientation(LinearLayout.HORIZONTAL);
-    row.setGravity(Gravity.CENTER_VERTICAL);
-    ImageView icon = new ImageView(this);
-    icon.setImageResource(app.organicmaps.R.drawable.ic_moto_phone);
-    icon.setColorFilter(mColors.accent);
-    int pad = dp(9);
-    icon.setPadding(pad, pad, pad, pad);
-    GradientDrawable tile = MotoColors.rounded(mColors.accent, dp(12));
-    tile.setAlpha(40);
-    icon.setBackground(tile);
-    LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(44), dp(44));
-    ilp.rightMargin = dp(14);
-    row.addView(icon, ilp);
-    LinearLayout texts = column();
-    texts.addView(text("Phone link", 18, true, mColors.text));
-    mPhoneLinkStatus = text("", 14, false, mColors.textDim);
-    mPhoneLinkStatus.setSingleLine(true);
-    texts.addView(mPhoneLinkStatus);
-    row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    row.addView(text("›", 24, false, mColors.textDim));
-    card.addView(row);
-    card.setOnClickListener(v -> startActivity(new Intent(this, MotoPhoneLinkActivity.class)));
-    return card;
+    LinearLayout page = new LinearLayout(this);
+    page.setPadding(0, dp(4), 0, dp(10));
+    mLinkLeft = bareCard();
+    mLinkRight = bareCard();
+    LinearLayout left = column();
+    left.addView(mLinkLeft);
+    page.addView(left, cardParams());
+    LinearLayout right = column();
+    right.addView(mLinkRight);
+    page.addView(right, cardParams());
+    ScrollView scroll = new ScrollView(this);
+    scroll.setVerticalScrollBarEnabled(false);
+    scroll.addView(page);
+    return scroll;
   }
 
-  /// A one-line summary; pairing and the phone's actions live on the Phone link screen.
+  /// Rebuilt only when something shown changes; the pairing countdown ticks on its own.
   private void renderPhoneLink()
   {
-    if (mPhoneLinkStatus == null)
+    if (mLinkLeft == null)
       return;
     MotoLinkServer link = MotoLinkServer.get(this);
-    String status;
-    int dot = mColors.textDim;
-    if (!link.isStarted())
-      status = "Allow Nearby devices in Setup first";
-    else if (link.isPairing())
+    List<MotoLinkServer.Phone> phones = link.getPhones();
+    StringBuilder key = new StringBuilder();
+    key.append(link.isStarted())
+        .append(link.isPairing())
+        .append(link.getPhoneInUse())
+        .append(link.isLinked())
+        .append(link.isVersionMismatch())
+        .append(link.getPhoneBattery())
+        .append(link.getLinkedSince());
+    for (MotoLinkServer.Phone p : phones)
+      key.append('/').append(p.name).append(p.app).append(seenShort(p.lastSeen));
+    if (!key.toString().equals(mLinkBuiltFor))
     {
-      status = "Ready to pair";
-      dot = mColors.accent;
+      mLinkBuiltFor = key.toString();
+      mLinkLeft.removeAllViews();
+      mLinkRight.removeAllViews();
+      mLinkCountdown = null;
+      buildPhoneLink(link, phones);
     }
-    else if (!link.isPaired())
-      status = link.getPhones().isEmpty() ? "No phone paired" : "No phone in use";
-    else if (link.isLinked())
+    if (mLinkCountdown != null)
     {
-      status = link.getPhoneName() + " in use · connected";
-      dot = mColors.ok;
+      long left = (link.pairingRemainingMs() + 999) / 1000;
+      mLinkCountdown.setText(String.format(Locale.ENGLISH, "Waiting for your phone · %d:%02d", left / 60, left % 60));
+    }
+  }
+
+  private void buildPhoneLink(@NonNull MotoLinkServer link, @NonNull List<MotoLinkServer.Phone> phones)
+  {
+    LinearLayout l = mLinkLeft;
+    if (!link.isStarted())
+    {
+      l.addView(caption("Phone link"));
+      addSetupRow(l, "Phone link is off", "Shows phone notifications, calls and weather", mColors.textDim,
+                  button("Turn on", true, v -> showPage(PAGE_SETUP)));
+      mLinkRight.setVisibility(View.GONE);
+      return;
+    }
+    mLinkRight.setVisibility(View.VISIBLE);
+    String inUse = link.getPhoneInUse();
+    MotoLinkServer.Phone used = inUse == null ? null : link.getPhone(inUse);
+    if (link.isPairing())
+    {
+      l.addView(caption("Ready to pair · visible as RYDNEX"));
+      mLinkCountdown = text("", 14, false, mColors.textDim);
+      l.addView(mLinkCountdown);
+      pairSteps(l);
+      l.addView(buttonRow(button("Cancel", false, v -> link.closePairing())));
+    }
+    else if (used == null)
+    {
+      l.addView(caption("In use"));
+      addSetupRow(l, phones.isEmpty() ? "No phone paired" : "No phone in use",
+                  phones.isEmpty() ? "Pair one to see its notifications here" : "Pick one under Phones",
+                  mColors.textDim, text("", 16, false, 0));
+      if (phones.isEmpty())
+      {
+        pairSteps(l);
+        l.addView(buttonRow(button("Pair a phone", true, v -> link.openPairing())));
+      }
     }
     else
     {
-      long seen = link.getLastSeen();
-      status = link.getPhoneName() + " in use · " + (seen > 0 ? "seen " + ago(seen) : "not seen yet");
+      boolean linked = link.isLinked();
+      boolean mismatch = link.isVersionMismatch();
+      l.addView(caption("In use"));
+      String app = used.app.isEmpty() ? "" : " · LINK " + used.app;
+      int battery = link.getPhoneBattery();
+      String state = mismatch          ? "Update needed"
+                   : linked            ? "Connected" + (battery < 0 ? "" : " · " + battery + "%")
+                   : used.lastSeen > 0 ? "Seen " + seenLong(used.lastSeen)
+                                       : "Not seen yet";
+      SpannableString sub = new SpannableString("● " + state + app);
+      sub.setSpan(new ForegroundColorSpan(mismatch ? mColors.bad
+                                          : linked ? mColors.ok
+                                                   : mColors.textDim),
+                  0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+      View row = addSetupRow(l, used.name, "", mColors.textDim, text("", 16, false, 0));
+      TextView subView = (TextView) ((ViewGroup) ((ViewGroup) row).getChildAt(0)).getChildAt(1);
+      subView.setText(sub);
+      subView.setVisibility(View.VISIBLE);
+      if (mismatch)
+      {
+        TextView why = text(used.name + " speaks protocol v" + link.getPhoneVersion() + ", RYDNEX needs v"
+                                + id.moto.link.protocol.Protocol.VERSION + ". Update the older app.",
+                            14, false, mColors.textDim);
+        why.setPadding(0, 0, 0, dp(6));
+        l.addView(why);
+      }
+      TextView find = button("Find phone", true, v -> {
+        if (link.setFindPhone(true))
+          startActivity(new Intent(this, app.organicmaps.MwmActivity.class)
+                            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+        else
+          Toast.makeText(this, "Connect your phone first", Toast.LENGTH_SHORT).show();
+      });
+      find.setAlpha(linked && !mismatch ? 1f : 0.4f);
+      LinearLayout buttons = new LinearLayout(this);
+      buttons.setPadding(0, dp(2), 0, dp(10));
+      LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+      wide.rightMargin = dp(8);
+      buttons.addView(find, wide);
+      buttons.addView(button("Rename", false, v -> renamePhone(link, used)));
+      l.addView(buttons);
+      // A divider comes from the row before it only, so add one by hand under the buttons.
+      View line = new View(this);
+      line.setBackgroundColor(mColors.surfaceHigh);
+      l.addView(line, new LinearLayout.LayoutParams(MATCH, dp(1)));
+      long since = link.getLinkedSince();
+      addSetupRow(l,
+                  linked && since > 0
+                      ? "Connected since " + new SimpleDateFormat("HH:mm", Locale.ENGLISH).format(new Date(since))
+                      : "Not connected",
+                  "What it sends: set in LINK", mColors.textDim, button("Forget", false, v -> forgetPhone(link, used)));
     }
-    int count = link.getPhones().size();
-    if (count > 1 && !link.isPairing())
-      status += " · " + count + " phones";
-    SpannableString line = new SpannableString("● " + status);
-    line.setSpan(new ForegroundColorSpan(dot), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-    mPhoneLinkStatus.setText(line);
+
+    LinearLayout r = mLinkRight;
+    r.addView(caption("Phones · " + phones.size()));
+    for (MotoLinkServer.Phone p : phones)
+    {
+      boolean isUsed = p.address.equals(inUse);
+      String seen = p.lastSeen > 0 ? "Seen " + seenShort(p.lastSeen) : "Not seen yet";
+      addSetupRow(r, p.name, isUsed ? "In use" : seen, mColors.textDim,
+                  isUsed ? text("✓", 18, true, mColors.ok) : button("Use", false, v -> link.usePhone(p.address)));
+    }
+    if (!link.isPairing())
+    {
+      TextView pair = button("+ Pair a phone", false, v -> link.openPairing());
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT);
+      lp.topMargin = dp(8);
+      lp.bottomMargin = dp(4);
+      r.addView(pair, lp);
+    }
   }
 
   @NonNull
-  private static String ago(long time)
+  private View buttonRow(@NonNull View b)
   {
-    long min = Math.max(0, (System.currentTimeMillis() - time) / 60000);
-    if (min < 1)
-      return "just now";
-    if (min < 60)
-      return min + " min ago";
-    if (min < 48 * 60)
-      return (min / 60) + " h ago";
-    return (min / 1440) + " days ago";
+    LinearLayout row = new LinearLayout(this);
+    row.setPadding(0, dp(12), 0, dp(4));
+    row.addView(b);
+    return row;
+  }
+
+  private void pairSteps(@NonNull LinearLayout card)
+  {
+    String[][] items = {{"Install RYDNEX LINK on your phone", "From Releases, next to RYDNEX"},
+                        {"Open RYDNEX LINK and tap Pair", "Pick RYDNEX from the list"},
+                        {"Confirm the code", "Both screens show the same 6 digits"}};
+    for (int i = 0; i < items.length; ++i)
+    {
+      LinearLayout row = new LinearLayout(this);
+      row.setGravity(Gravity.CENTER_VERTICAL);
+      row.setPadding(0, dp(10), 0, 0);
+      TextView num = text(String.valueOf(i + 1), 14, true, mColors.text);
+      num.setGravity(Gravity.CENTER);
+      num.setBackground(MotoColors.oval(mColors.surfaceHigh));
+      LinearLayout.LayoutParams numLp = new LinearLayout.LayoutParams(dp(30), dp(30));
+      numLp.rightMargin = dp(14);
+      row.addView(num, numLp);
+      LinearLayout texts = column();
+      texts.addView(text(items[i][0], 16, true, mColors.text));
+      texts.addView(text(items[i][1], 14, false, mColors.textDim));
+      row.addView(texts);
+      card.addView(row);
+    }
+  }
+
+  private void renamePhone(@NonNull MotoLinkServer link, @NonNull MotoLinkServer.Phone phone)
+  {
+    android.widget.EditText input = new android.widget.EditText(this);
+    input.setSingleLine(true);
+    input.setText(phone.name);
+    input.setSelectAllOnFocus(true);
+    input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+    input.setTextColor(mColors.text);
+    input.setHighlightColor(mColors.dark ? 0xFF5A1A1F : 0xFFF6C4C7);
+    input.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(14)));
+    input.setPadding(dp(16), dp(12), dp(16), dp(12));
+    input.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+    input.requestFocus();
+    sheet("Rename phone", "Shown on the head unit only.", new String[0], input, "Save",
+          () -> link.setPhoneAlias(phone.address, input.getText().toString()));
+  }
+
+  private void forgetPhone(@NonNull MotoLinkServer link, @NonNull MotoLinkServer.Phone phone)
+  {
+    sheet("Forget " + phone.name + "?", "RYDNEX stops connecting to it. Pair it again to use it.", new String[0],
+          "Forget", () -> {
+            link.forgetPhone(phone.address);
+            Toast.makeText(this, "Also remove the phone from Bluetooth settings", Toast.LENGTH_LONG).show();
+            startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
+          });
+  }
+
+  /// "today", "yesterday" or "12 Nov".
+  @NonNull
+  private static String seenShort(long time)
+  {
+    if (time <= 0)
+      return "";
+    long days = dayIndex(System.currentTimeMillis()) - dayIndex(time);
+    if (days == 0)
+      return "today";
+    if (days == 1)
+      return "yesterday";
+    return new SimpleDateFormat("d MMM", Locale.ENGLISH).format(new Date(time));
+  }
+
+  @NonNull
+  private static String seenLong(long time)
+  {
+    return seenShort(time) + " " + new SimpleDateFormat("HH:mm", Locale.ENGLISH).format(new Date(time));
+  }
+
+  private static long dayIndex(long time)
+  {
+    return (time + java.util.TimeZone.getDefault().getOffset(time)) / 86_400_000L;
   }
 
   @NonNull
@@ -1146,6 +1623,13 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private void sheet(@NonNull String title, @NonNull String body, @NonNull String[] lines, @NonNull String action,
                      @NonNull Runnable onAction)
   {
+    sheet(title, body, lines, null, action, onAction);
+  }
+
+  /// With an extra view (such as a text field) under the body.
+  private void sheet(@NonNull String title, @NonNull String body, @NonNull String[] lines, @Nullable View extra,
+                     @NonNull String action, @NonNull Runnable onAction)
+  {
     android.app.Dialog dialog = new android.app.Dialog(this);
     LinearLayout box = column();
     box.setPadding(dp(22), dp(20), dp(22), dp(20));
@@ -1154,6 +1638,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     TextView p = text(body, 16, false, mColors.textDim);
     p.setPadding(0, dp(4), 0, dp(8));
     box.addView(p);
+    if (extra != null)
+      box.addView(extra);
     for (String line : lines)
     {
       TextView l = text(line, 16, false, mColors.text);
@@ -1182,6 +1668,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     {
       w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
       w.setLayout(dp(480), ViewGroup.LayoutParams.WRAP_CONTENT);
+      if (extra instanceof android.widget.EditText)
+        w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
     }
     dialog.show();
   }
@@ -1264,7 +1752,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     ring.setPadding(dp(5), dp(5), dp(5), dp(5));
     if (now)
     {
-      android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+      GradientDrawable d = new GradientDrawable();
       d.setCornerRadius(dp(17));
       d.setStroke(dp(3), mColors.accent);
       ring.setBackground(d);
@@ -1392,98 +1880,12 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     void set(boolean value);
   }
 
-  /// A 52 dp row that toggles anywhere on it. With a full text, an info button opens it under the row.
-  @NonNull
-  private View switchRow(@NonNull String title, @NonNull String desc, @Nullable String full, boolean value,
-                         @NonNull BoolSink sink)
-  {
-    LinearLayout box = new LinearLayout(this);
-    box.setOrientation(LinearLayout.VERTICAL);
-    LinearLayout row = new LinearLayout(this);
-    row.setOrientation(LinearLayout.HORIZONTAL);
-    row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setMinimumHeight(dp(52));
-    row.setPadding(dp(10), dp(4), dp(10), dp(4));
-    android.graphics.drawable.StateListDrawable bg = new android.graphics.drawable.StateListDrawable();
-    bg.addState(new int[] {android.R.attr.state_pressed}, MotoColors.rounded(mColors.surfaceHigh, dp(12)));
-    bg.addState(new int[0], MotoColors.rounded(0, dp(12)));
-    row.setBackground(bg);
-    LinearLayout texts = new LinearLayout(this);
-    texts.setOrientation(LinearLayout.VERTICAL);
-    texts.addView(text(title, 16, true, mColors.text));
-    TextView line = text(desc, 13, false, mColors.textDim);
-    line.setSingleLine(true);
-    line.setEllipsize(android.text.TextUtils.TruncateAt.END);
-    texts.addView(line);
-    row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    TextView more = null;
-    if (full != null)
-    {
-      TextView fullText = text(full, 13, false, mColors.textDim);
-      fullText.setPadding(dp(10), 0, dp(10), dp(8));
-      fullText.setVisibility(View.GONE);
-      more = fullText;
-      ImageView info = new ImageView(this);
-      info.setImageResource(app.organicmaps.R.drawable.ic_moto_info);
-      info.setColorFilter(mColors.textDim);
-      info.setPadding(dp(10), dp(10), dp(10), dp(10));
-      info.setContentDescription("More");
-      info.setOnClickListener(
-          v -> fullText.setVisibility(fullText.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
-      row.addView(info, new LinearLayout.LayoutParams(dp(40), dp(40)));
-    }
-    SwitchCompat sw = new SwitchCompat(this);
-    sw.setChecked(value);
-    sw.setOnCheckedChangeListener((b, on) -> sink.set(on));
-    sw.setScaleX(1.25f);
-    sw.setScaleY(1.25f);
-    // Room on both sides for the 1.25x scale, which draws past the view's own bounds.
-    LinearLayout.LayoutParams swlp =
-        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    swlp.leftMargin = dp(14);
-    swlp.rightMargin = dp(8);
-    row.addView(sw, swlp);
-    row.setOnClickListener(v -> sw.toggle());
-    box.addView(row);
-    if (more != null)
-      box.addView(more);
-    return box;
-  }
-
   @NonNull
   private LinearLayout column()
   {
     LinearLayout c = new LinearLayout(this);
     c.setOrientation(LinearLayout.VERTICAL);
     return c;
-  }
-
-  @NonNull
-  private LinearLayout card(@NonNull String title)
-  {
-    LinearLayout c = new LinearLayout(this);
-    c.setOrientation(LinearLayout.VERTICAL);
-    c.setPadding(dp(18), dp(14), dp(18), dp(16));
-    c.setBackground(MotoColors.rounded(mColors.card, dp(20)));
-    TextView t = text(title, 18, true, mColors.text);
-    t.setPadding(0, 0, 0, dp(4));
-    c.addView(t);
-    LinearLayout.LayoutParams lp =
-        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    lp.setMargins(dp(4), dp(4), dp(4), dp(8));
-    c.setLayoutParams(lp);
-    return c;
-  }
-
-  @NonNull
-  private TextView pill(@NonNull String label, @NonNull View.OnClickListener onClick)
-  {
-    TextView t = text(label, 14, true, mColors.text);
-    t.setGravity(Gravity.CENTER);
-    t.setPadding(dp(16), dp(10), dp(16), dp(10));
-    t.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(18)));
-    t.setOnClickListener(onClick);
-    return t;
   }
 
   @NonNull

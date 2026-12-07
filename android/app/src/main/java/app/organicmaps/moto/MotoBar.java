@@ -659,7 +659,8 @@ public final class MotoBar extends LinearLayout
     if (now - mLastUpdateCheck < 30 * 60_000L)
       return;
     mLastUpdateCheck = now;
-    if (RoutingController.get().isNavigating() || mRiding || !isUnmeteredWifi())
+    if (!MotoSettingsActivity.isMapsAutoUpdate(getContext()) || RoutingController.get().isNavigating() || mRiding
+        || !isUnmeteredWifi())
       return;
     // RYDNEX updates are checked by MotoUpdater.watchConnectivity() whenever the head unit gets internet.
     try
@@ -1250,7 +1251,9 @@ public final class MotoBar extends LinearLayout
       @Override
       public void onOpenPhoneLink()
       {
-        runUnlocked(() -> mActivity.startActivity(new Intent(mActivity, MotoPhoneLinkActivity.class)));
+        runUnlocked(()
+                        -> mActivity.startActivity(new Intent(mActivity, MotoSettingsActivity.class)
+                                                       .putExtra(MotoSettingsActivity.EXTRA_PHONE_LINK, true)));
       }
 
       @Override
