@@ -40,8 +40,7 @@ import id.moto.link.protocol.Messages;
 import id.moto.link.protocol.Protocol;
 import id.moto.link.protocol.ProtocolException;
 import id.moto.link.protocol.Reassembler;
-import org.json.JSONException;
-import org.json.JSONObject;
+import java.security.SecureRandom;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -52,6 +51,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /// Moto Link GATT server: the head unit side of the link to the RYDNEX LINK phone app.
 /// All state lives on the main thread; binder callbacks are copied and posted there.
@@ -102,7 +103,10 @@ public final class MotoLinkServer
   private static final String KEY_LAST_SEEN = "phone_last_seen";
   private static final String KEY_WEATHER = "weather";
 
-
+  private static final int PIN_TRIES = 3;
+  private static final long PAIRING_SCAN_MS = 45_000L;
+  /// Bluetooth's pairing protocol gives up after about 30 s without an answer.
+  private static final long BOND_PROMPT_MS = 30_000L;
   private static final long PAIRING_WINDOW_MS = 120_000L;
   private static final long NOTIFY_TIMEOUT_MS = 30_000L;
   private static final long NOTIFY_RETRY_MS = 100L;
@@ -193,6 +197,30 @@ public final class MotoLinkServer
   private boolean mFindRefused;
 
   private long mPairingUntil;
+  /// Shown on the head unit while pairing is open; a new phone must send it in its hello.
+  private String mPairingPin = "";
+  private int mWrongPins;
+  @Nullable
+  private String mWrongPinPhone;
+  private boolean mClosedByWrongPins;
+  @Nullable
+  private String mOldLinkPhone;
+  /// A phone Android is bonding with while pairing is open, and since when (elapsedRealtime).
+  @Nullable
+  private String mBondingPhone;
+  private long mBondingSince;
+  /// Android shows its pairing prompt as a dialog in front only if a Bluetooth scan ran in the last minute,
+  /// otherwise as a notification that times out unseen. Keep a scan fresh while pairing is open.
+  private final Runnable mPairingScan = new Runnable() {
+    @Override
+    public void run()
+    {
+      BluetoothAdapter adapter = adapter();
+      if (adapter != null && canScan())
+        adapter.startDiscovery();
+      mHandler.postDelayed(this, PAIRING_SCAN_MS);
+    }
+  };
   private final Runnable mPairingTimeout = this::closePairing;
 
   private final ArrayDeque<Packet> mQueue = new ArrayDeque<>();
@@ -237,6 +265,26 @@ public final class MotoLinkServer
         mHandler.postDelayed(MotoLinkServer.this::open, ADAPTER_SETTLE_MS);
       else if (state == BluetoothAdapter.STATE_TURNING_OFF || state == BluetoothAdapter.STATE_OFF)
         close();
+    }
+  };
+
+  private final BroadcastReceiver mBondReceiver = new BroadcastReceiver() {
+    @Override
+    public void onReceive(Context context, Intent intent)
+    {
+      BluetoothDevice device = intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);
+      int state = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE);
+      if (device == null || !isPairing())
+        return;
+      if (state == BluetoothDevice.BOND_BONDING)
+      {
+        String name = device.getName();
+        mBondingPhone = name == null || name.isEmpty() ? "A phone" : name;
+        mBondingSince = SystemClock.elapsedRealtime();
+      }
+      else
+        mBondingPhone = null;
+      changed();
     }
   };
 
@@ -637,6 +685,8 @@ public final class MotoLinkServer
                                                     ContextCompat.RECEIVER_NOT_EXPORTED);
     if (battery != null)
       mBatteryReceiver.onReceive(mContext, battery);
+    ContextCompat.registerReceiver(mContext, mBondReceiver, new IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),
+                                   ContextCompat.RECEIVER_NOT_EXPORTED);
     open();
   }
 
@@ -648,6 +698,7 @@ public final class MotoLinkServer
     mStarted = false;
     mContext.unregisterReceiver(mAdapterReceiver);
     mContext.unregisterReceiver(mBatteryReceiver);
+    mContext.unregisterReceiver(mBondReceiver);
     close();
   }
 
@@ -754,6 +805,69 @@ public final class MotoLinkServer
     return Math.max(0, mPairingUntil - SystemClock.elapsedRealtime());
   }
 
+  @NonNull
+  public String getPairingPin()
+  {
+    return mPairingPin;
+  }
+
+  /// Name of the last phone that sent a wrong PIN in this pairing window, or null.
+  @Nullable
+  public String getWrongPinPhone()
+  {
+    return mWrongPinPhone;
+  }
+
+  /// Name of the phone Android is bonding with right now while pairing is open, or null.
+  @Nullable
+  public String getBondingPhone()
+  {
+    return mBondingPhone;
+  }
+
+  /// Time left to accept Android's pairing prompt before Bluetooth gives up.
+  public long bondingRemainingMs()
+  {
+    return Math.max(0, mBondingSince + BOND_PROMPT_MS - SystemClock.elapsedRealtime());
+  }
+
+  @Nullable
+  private BluetoothAdapter adapter()
+  {
+    BluetoothManager manager = (BluetoothManager) mContext.getSystemService(Context.BLUETOOTH_SERVICE);
+    return manager == null ? null : manager.getAdapter();
+  }
+
+  private boolean canScan()
+  {
+    return ContextCompat.checkSelfPermission(mContext, Manifest.permission.BLUETOOTH_SCAN)
+ == PackageManager.PERMISSION_GRANTED;
+  }
+
+  /// Name of a phone that tried to pair with a LINK app too old to send a PIN, or null.
+  @Nullable
+  public String getOldLinkPhone()
+  {
+    return mOldLinkPhone;
+  }
+
+  public int pinTriesLeft()
+  {
+    return PIN_TRIES - mWrongPins;
+  }
+
+  /// The last pairing window closed after {@link #PIN_TRIES} wrong PINs.
+  public boolean wasClosedByWrongPins()
+  {
+    return mClosedByWrongPins;
+  }
+
+  /// Hides the "pairing closed" notice once the rider has left Settings.
+  public void clearPairingNotice()
+  {
+    mClosedByWrongPins = false;
+  }
+
   public boolean isAdvertising()
   {
     return mAdvertising;
@@ -766,7 +880,15 @@ public final class MotoLinkServer
   public void openPairing()
   {
     start();
+    mPairingPin = String.format(Locale.ROOT, "%04d", new SecureRandom().nextInt(10_000));
+    mWrongPins = 0;
+    mWrongPinPhone = null;
+    mOldLinkPhone = null;
+    mBondingPhone = null;
+    mClosedByWrongPins = false;
     mPairingUntil = SystemClock.elapsedRealtime() + PAIRING_WINDOW_MS;
+    mHandler.removeCallbacks(mPairingScan);
+    mPairingScan.run();
     mHandler.removeCallbacks(mPairingTimeout);
     mHandler.postDelayed(mPairingTimeout, PAIRING_WINDOW_MS);
     Log.i(TAG, "Pairing window open");
@@ -776,16 +898,22 @@ public final class MotoLinkServer
 
   public void closePairing()
   {
+    mClosedByWrongPins = false;
     if (mPairingUntil == 0)
       return;
     mPairingUntil = 0;
+    mBondingPhone = null;
     mHandler.removeCallbacks(mPairingTimeout);
+    mHandler.removeCallbacks(mPairingScan);
+    BluetoothAdapter adapter = adapter();
+    if (adapter != null && canScan())
+      adapter.cancelDiscovery();
     Log.i(TAG, "Pairing window closed");
     restartAdvertising();
     changed();
   }
 
-  /// Drops a stored phone. Its bond stays in Android; the caller opens Bluetooth settings to remove it.
+  /// Drops a stored phone. Its bond stays in Android, which is harmless: the phone is refused until it pairs again.
   /// Forgetting the phone in use leaves none in use until the rider picks one.
   public void forgetPhone(@NonNull String address)
   {
@@ -794,6 +922,10 @@ public final class MotoLinkServer
     SharedPreferences.Editor e = mPrefs.edit().putString(KEY_PHONES, all.toString());
     if (address.equals(pairedAddress()))
     {
+      // Our own disconnect doesn't drop the link while the phone holds it, so ask the phone to let go.
+      Peer peer = mPeers.get(address);
+      if (peer != null)
+        send(peer, Messages.forgotten());
       dropPhoneInUse();
       e.remove(KEY_ADDRESS);
     }
@@ -1231,6 +1363,21 @@ public final class MotoLinkServer
     }
   }
 
+  /// LINK sends the pairing PIN from 1.6 on.
+  static boolean sendsPin(@NonNull String app)
+  {
+    String[] v = app.split("\\.");
+    try
+    {
+      int major = Integer.parseInt(v[0]);
+      return major > 1 || (major == 1 && v.length > 1 && Integer.parseInt(v[1]) >= 6);
+    }
+    catch (NumberFormatException e)
+    {
+      return false;
+    }
+  }
+
   private void onHello(@NonNull Peer peer, @NonNull Messages.Hello hello)
   {
     BluetoothDevice device = peer.device;
@@ -1240,6 +1387,21 @@ public final class MotoLinkServer
       if (!isPairing() || device.getBondState() != BluetoothDevice.BOND_BONDED)
       {
         disconnect(peer);
+        return;
+      }
+      if (hello.pin.isEmpty())
+      {
+        // Not a wrong guess: LINK older than 1.6 can't send a PIN, a newer one is a forgotten phone reconnecting.
+        if (!sendsPin(hello.app))
+          mOldLinkPhone = hello.name.isEmpty() ? "A phone" : hello.name;
+        send(peer, Messages.pairRefused(pinTriesLeft()));
+        mHandler.postDelayed(() -> disconnect(peer), 1000);
+        changed();
+        return;
+      }
+      if (!hello.pin.equals(mPairingPin))
+      {
+        onWrongPin(peer, hello.name);
         return;
       }
       dropPhoneInUse();
@@ -1291,6 +1453,22 @@ public final class MotoLinkServer
       return;
     mSeenSaved = now;
     putPhone(address, "seen", now);
+  }
+
+  private void onWrongPin(@NonNull Peer peer, @NonNull String phone)
+  {
+    ++mWrongPins;
+    mWrongPinPhone = phone.isEmpty() ? "A phone" : phone;
+    Log.w(TAG, "Wrong pairing PIN, " + pinTriesLeft() + " tries left");
+    send(peer, Messages.pairRefused(pinTriesLeft()));
+    // Give the refusal time to reach the phone before the link drops.
+    mHandler.postDelayed(() -> disconnect(peer), 1000);
+    if (pinTriesLeft() <= 0)
+    {
+      closePairing();
+      mClosedByWrongPins = true;
+    }
+    changed();
   }
 
   private void changed()

@@ -302,6 +302,7 @@ def allowedPermissions = [
     "name='android.permission.BLUETOOTH_ADMIN' maxSdkVersion='30'",
     "name='android.permission.BLUETOOTH_CONNECT'",
     "name='android.permission.BLUETOOTH_ADVERTISE'",
+    "name='android.permission.BLUETOOTH_SCAN'",
     // on-time Bluetooth off when parked
     "name='android.permission.SCHEDULE_EXACT_ALARM' maxSdkVersion='32'",
     "name='android.permission.USE_EXACT_ALARM'",

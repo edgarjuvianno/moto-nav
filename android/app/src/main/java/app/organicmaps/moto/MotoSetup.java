@@ -127,7 +127,12 @@ public final class MotoSetup
     switch (f)
     {
     case VOICE_COMMANDS: return new String[] {Manifest.permission.RECORD_AUDIO};
-    case PHONE_LINK: return nearbyPermissions();
+    // Scan is optional (it only brings Android's pairing prompt to the front), so it isn't checked by granted().
+    case PHONE_LINK:
+      return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        ? new String[] {Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE,
+                        Manifest.permission.BLUETOOTH_SCAN}
+        : new String[0];
     case INTERCOM: return callLogPermissions();
     default: return new String[0];
     }

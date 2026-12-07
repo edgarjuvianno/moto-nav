@@ -69,7 +69,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private final View[] mPages = new View[PAGES.length];
   private final TextView[] mRailItems = new TextView[PAGES.length];
   private int mPage = -1;
-  private TextView mTitle;
   private View mSetupDot;
   private LinearLayout mNeededCard;
   private LinearLayout mFeaturesCard;
@@ -97,6 +96,9 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
           onFeatureAllowed(feature);
         renderSetup();
       });
+  /// Opens pairing once the scan permission is answered either way; without it pairing still works.
+  private final ActivityResultLauncher<String> mScanPermission = registerForActivityResult(
+      new ActivityResultContracts.RequestPermission(), granted -> MotoLinkServer.get(this).openPairing());
   private final ActivityResultLauncher<Intent> mSetupRole =
       registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), r -> {
         MotoSetup.Feature feature = mPendingFeature;
@@ -155,6 +157,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   @Nullable
   private TextView mLinkCountdown;
   @Nullable
+  private TextView mBondCountdown;
+  @Nullable
   private String mLinkBuiltFor;
   private final Handler mHandler = new Handler(Looper.getMainLooper());
   private final Runnable mStatusTick = new Runnable() {
@@ -180,24 +184,30 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
     mColors = MotoColors.of(this);
 
-    LinearLayout root = new LinearLayout(this);
-    root.setOrientation(LinearLayout.HORIZONTAL);
+    // Full-width header above the rail: Back sits away from the rail items, the title stays "Settings".
+    LinearLayout root = column();
     root.setBackgroundColor(mColors.dark ? 0xFF0A0B0D : 0xFFE8EBEF);
-    root.addView(rail(), new LinearLayout.LayoutParams(dp(98), ViewGroup.LayoutParams.MATCH_PARENT));
-
-    LinearLayout pane = column();
-    pane.setPadding(dp(14), dp(8), dp(12), 0);
     LinearLayout header = new LinearLayout(this);
     header.setOrientation(LinearLayout.HORIZONTAL);
     header.setGravity(Gravity.CENTER_VERTICAL);
+    header.setPadding(dp(10), dp(6), dp(12), dp(6));
     header.addView(MotoColors.backButton(this, mColors.surfaceHigh, mColors.text, v -> finish()),
                    MotoColors.backParams(this));
-    mTitle = text("", 24, true, mColors.text);
-    mTitle.setPadding(dp(12), 0, 0, 0);
-    header.addView(mTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    TextView title = text("Settings", 24, true, mColors.text);
+    title.setPadding(dp(12), 0, 0, 0);
+    header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     header.addView(new MotoHeaderStatus(this, mColors));
-    pane.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+    root.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(60)));
 
+    LinearLayout body = new LinearLayout(this);
+    body.setOrientation(LinearLayout.HORIZONTAL);
+    LinearLayout.LayoutParams railLp = new LinearLayout.LayoutParams(dp(98), ViewGroup.LayoutParams.MATCH_PARENT);
+    railLp.topMargin = dp(4);
+    body.addView(rail(), railLp);
+    root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+    LinearLayout pane = column();
+    pane.setPadding(dp(14), 0, dp(12), 0);
     android.widget.FrameLayout pages = new android.widget.FrameLayout(this);
     // Today's cards, one rail item each; the new page designs replace them milestone by milestone.
     mNeededCard = bareCard();
@@ -212,7 +222,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     for (View page : mPages)
       pages.addView(page);
     pane.addView(pages, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-    root.addView(pane, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+    body.addView(pane, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
     int first;
     if (savedInstanceState != null)
@@ -247,8 +257,12 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   {
     LinearLayout rail = column();
     rail.setGravity(Gravity.CENTER_HORIZONTAL);
-    rail.setPadding(dp(7), dp(8), dp(7), dp(8));
-    rail.setBackgroundColor(mColors.dark ? 0xFF121418 : 0xFFF5F6F8);
+    rail.setPadding(dp(7), dp(3), dp(7), dp(3));
+    GradientDrawable bg = new GradientDrawable();
+    bg.setColor(mColors.dark ? 0xFF121418 : 0xFFF5F6F8);
+    float r = dp(20);
+    bg.setCornerRadii(new float[] {0, 0, r, r, 0, 0, 0, 0});
+    rail.setBackground(bg);
     for (int i = 0; i < PAGES.length; i++)
     {
       int index = i;
@@ -256,8 +270,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       item.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
       item.setLineSpacing(0, 0.95f);
       item.setGravity(Gravity.CENTER_VERTICAL);
-      item.setMinHeight(dp(48));
-      item.setPadding(dp(12), dp(6), dp(4), dp(6));
+      item.setMinHeight(dp(43));
+      item.setPadding(dp(12), dp(3), dp(4), dp(3));
       item.setOnClickListener(v -> showPage(index));
       mRailItems[i] = item;
       android.widget.FrameLayout slot = new android.widget.FrameLayout(this);
@@ -273,7 +287,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       }
       LinearLayout.LayoutParams lp =
           new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-      lp.bottomMargin = dp(2);
+      lp.bottomMargin = dp(1);
       rail.addView(slot, lp);
     }
     return rail;
@@ -313,7 +327,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       item.setTextColor(on ? mColors.accent : mColors.textDim);
       item.setTypeface(on ? Typeface.DEFAULT_BOLD : Typeface.create("sans-serif-medium", Typeface.NORMAL));
     }
-    mTitle.setText(PAGES[index]);
   }
 
   @Override
@@ -362,6 +375,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     MotoVoices.setListener(null);
     MotoAsr.setModelsListener(null);
     MotoLinkServer.get(this).setListener(null);
+    MotoLinkServer.get(this).clearPairingNotice();
     mHandler.removeCallbacks(mStatusTick);
     MapManager.nativeUnsubscribe(mMapsSlot);
     mHandler.removeCallbacks(mRenderMaps);
@@ -1145,7 +1159,13 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         .append(link.isLinked())
         .append(link.isVersionMismatch())
         .append(link.getPhoneBattery())
-        .append(link.getLinkedSince());
+        .append(link.getLinkedSince())
+        .append(link.getPairingPin())
+        .append(link.getWrongPinPhone())
+        .append(link.pinTriesLeft())
+        .append(link.getOldLinkPhone())
+        .append(link.wasClosedByWrongPins())
+        .append(link.getBondingPhone());
     for (MotoLinkServer.Phone p : phones)
       key.append('/').append(p.name).append(p.app).append(seenShort(p.lastSeen));
     if (!key.toString().equals(mLinkBuiltFor))
@@ -1154,12 +1174,18 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       mLinkLeft.removeAllViews();
       mLinkRight.removeAllViews();
       mLinkCountdown = null;
+      mBondCountdown = null;
       buildPhoneLink(link, phones);
     }
     if (mLinkCountdown != null)
     {
       long left = (link.pairingRemainingMs() + 999) / 1000;
-      mLinkCountdown.setText(String.format(Locale.ENGLISH, "Waiting for your phone · %d:%02d", left / 60, left % 60));
+      mLinkCountdown.setText(String.format(Locale.ENGLISH, "READY TO PAIR · %d:%02d LEFT", left / 60, left % 60));
+    }
+    if (mBondCountdown != null)
+    {
+      long left = (link.bondingRemainingMs() + 999) / 1000;
+      mBondCountdown.setText(String.format(Locale.ENGLISH, "Android is asking to pair · 0:%02d", left));
     }
   }
 
@@ -1179,11 +1205,41 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     MotoLinkServer.Phone used = inUse == null ? null : link.getPhone(inUse);
     if (link.isPairing())
     {
-      l.addView(caption("Ready to pair · visible as RYDNEX"));
-      mLinkCountdown = text("", 14, false, mColors.textDim);
+      mLinkCountdown = caption("Ready to pair");
       l.addView(mLinkCountdown);
-      pairSteps(l);
-      l.addView(buttonRow(button("Cancel", false, v -> link.closePairing())));
+      String pin = link.getPairingPin();
+      TextView pinView = text(String.join(" ", pin.split("")), 46, true, mColors.text);
+      pinView.setLetterSpacing(0.06f);
+      pinView.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(16)));
+      pinView.setPadding(dp(18), dp(8), dp(18), dp(8));
+      LinearLayout.LayoutParams pinLp =
+          new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      pinLp.topMargin = dp(8);
+      l.addView(pinView, pinLp);
+      TextView pinHint = text("Type this PIN in RYDNEX LINK", 14, false, mColors.textDim);
+      pinHint.setPadding(0, dp(6), 0, 0);
+      l.addView(pinHint);
+      String wrong = link.getWrongPinPhone();
+      String old = link.getOldLinkPhone();
+      if (wrong != null)
+      {
+        int left = link.pinTriesLeft();
+        warnRow(l, wrong + " typed a wrong PIN", left + (left == 1 ? " try" : " tries") + " left, then pairing closes");
+      }
+      else if (old != null)
+        warnRow(l, old + " needs a newer RYDNEX LINK", "Update RYDNEX LINK to 1.6.0 or later, then pair");
+      else if (link.getBondingPhone() != null)
+        // Shown in case Android posts its pairing prompt as a notification instead of a dialog.
+        mBondCountdown = warnRow(l, "Android is asking to pair", "Pull down from the top, tap Pair & connect");
+      else
+        pairSteps(l);
+      l.addView(endButton(button("Cancel", false, v -> link.closePairing())));
+    }
+    else if (link.wasClosedByWrongPins())
+    {
+      l.addView(caption("In use"));
+      warnRow(l, "Pairing closed", "3 wrong PINs. Open it again for a new PIN");
+      l.addView(endButton(button("Pair a phone", true, v -> openPairing(link))));
     }
     else if (used == null)
     {
@@ -1194,7 +1250,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       if (phones.isEmpty())
       {
         pairSteps(l);
-        l.addView(buttonRow(button("Pair a phone", true, v -> link.openPairing())));
+        l.addView(buttonRow(button("Pair a phone", true, v -> openPairing(link))));
       }
     }
     else
@@ -1263,7 +1319,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     }
     if (!link.isPairing())
     {
-      TextView pair = button("+ Pair a phone", false, v -> link.openPairing());
+      TextView pair = button("+ Pair a phone", false, v -> openPairing(link));
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT);
       lp.topMargin = dp(8);
       lp.bottomMargin = dp(4);
@@ -1280,11 +1336,29 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     return row;
   }
 
+  /// Phone link permissions granted before the pairing scan existed lack BLUETOOTH_SCAN; asking for it now is
+  /// silent because its group is already allowed.
+  private void openPairing(@NonNull MotoLinkServer link)
+  {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        && checkSelfPermission(android.Manifest.permission.BLUETOOTH_SCAN)
+               != android.content.pm.PackageManager.PERMISSION_GRANTED)
+      mScanPermission.launch(android.Manifest.permission.BLUETOOTH_SCAN);
+    else
+      link.openPairing();
+  }
+
+  private View endButton(@NonNull View b)
+  {
+    LinearLayout row = (LinearLayout) buttonRow(b);
+    row.setGravity(Gravity.END);
+    return row;
+  }
+
   private void pairSteps(@NonNull LinearLayout card)
   {
-    String[][] items = {{"Install RYDNEX LINK on your phone", "From Releases, next to RYDNEX"},
-                        {"Open RYDNEX LINK and tap Pair", "Pick RYDNEX from the list"},
-                        {"Confirm the code", "Both screens show the same 6 digits"}};
+    String[][] items = {{"Open RYDNEX LINK, tap Pair", "Pick RYDNEX, then type the PIN"},
+                        {"Tap Pair on both screens", "Android shows the same 6 digits"}};
     for (int i = 0; i < items.length; ++i)
     {
       LinearLayout row = new LinearLayout(this);
@@ -1324,11 +1398,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private void forgetPhone(@NonNull MotoLinkServer link, @NonNull MotoLinkServer.Phone phone)
   {
     sheet("Forget " + phone.name + "?", "RYDNEX stops connecting to it. Pair it again to use it.", new String[0],
-          "Forget", () -> {
-            link.forgetPhone(phone.address);
-            Toast.makeText(this, "Also remove the phone from Bluetooth settings", Toast.LENGTH_LONG).show();
-            startActivity(new Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS));
-          });
+          "Forget", () -> link.forgetPhone(phone.address));
   }
 
   /// "today", "yesterday" or "12 Nov".
@@ -1473,6 +1543,16 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     b.setBackground(MotoColors.rounded(primary ? mColors.accent : mColors.surfaceHigh, dp(24)));
     b.setOnClickListener(onClick);
     return b;
+  }
+
+  /// A row whose title is amber: something went wrong and the rider should look.
+  @NonNull
+  private TextView warnRow(@NonNull LinearLayout card, @NonNull String title, @NonNull String sub)
+  {
+    LinearLayout row = (LinearLayout) addSetupRow(card, title, sub, mColors.textDim, text("", 16, false, 0));
+    TextView t = (TextView) ((LinearLayout) row.getChildAt(0)).getChildAt(0);
+    t.setTextColor(mColors.warn);
+    return t;
   }
 
   /// A 64 dp row: title and one line under it, the action on the right; rows after the first get a divider.
