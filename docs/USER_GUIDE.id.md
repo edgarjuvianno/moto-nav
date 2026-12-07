@@ -110,14 +110,14 @@ Yang kamu dapat:
 - Cuaca untuk lokasi HP, dengan grafik peluang hujan 12 jam dan banner peringatan kalau akan hujan dalam satu jam ke depan.
 - **Kirim tempat dari HP**: di Google Maps, tekan **Share → RYDNEX LINK**, lalu **Navigate**, **Show on map**, atau **Save place**. Kalau motor sedang mati, tempatnya menunggu dan terkirim saat RYDNEX tersambung. Saat sedang navigasi, rute baru menunggu tombol **Go** supaya rute yang berjalan tidak terganti.
 - Persentase baterai HP utama, dengan peringatan saat 20% atau kurang.
-- **Find phone**: buka menu aplikasi → **Find phone**. HP utama berdering dengan volume alarm penuh, walaupun mode senyap, sampai kamu tekan **Found it** di salah satu layar, atau selama 60 detik.
+- **Find phone**: buka menu aplikasi → **Find phone**. Fitur **Find phone** di RYDNEX LINK harus nyala. HP utama berdering dengan volume alarm penuh, walaupun mode senyap, sampai kamu tekan **Found it** di salah satu layar, atau selama 60 detik.
 
 Cara setup:
 1. Install `RYDNEX-LINK-…apk` dari [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest) di HP utama. Kalau Google Play Protect bilang app diblokir, lihat [Install saat diblokir Play Protect](#install-saat-diblokir-play-protect) di bawah.
 2. Di head unit, nyalakan Bluetooth. Di **Settings → Setup**, nyalakan **Phone link**.
 3. Di head unit, buka **Settings → Phone link → + Pair a phone**. Mode pairing terbuka selama 2 menit.
 4. Di HP utama, buka RYDNEX LINK dan tekan **Pair**. Pilih RYDNEX, lalu konfirmasi kode yang sama di kedua layar.
-5. Selesaikan sisa daftar **Setup** di RYDNEX LINK: Notification access, Location (perkiraan, untuk cuaca), Notifications, Full-screen alarm, dan Run in background. Kalau Notification access tidak bisa ditekan, buka **App info → ⋮ → Allow restricted settings** dulu.
+5. Di RYDNEX LINK, izinkan **Nearby devices** di bagian **Needed** kalau masih ada. Lalu nyalakan **Features** yang kamu mau: **Forward notifications & calls**, **Weather on RYDNEX**, **Link status**, dan **Find phone**. Tiap fitur menjelaskan apa yang akan diminta Android sebelum muncul prompt, dan yang dimatikan tidak butuh izin apa pun. Kalau Android tidak mau memberi akses notifikasi, app menunjukkan cara mengizinkan restricted settings (**App info → ⋮ → Allow restricted settings**).
 6. Di RYDNEX LINK, buka **Notifications** dan nyalakan app yang ingin tampil di motor. Semua app mati di awal. Telepon biasa selalu masuk.
 
 Setelah itu HP tersambung sendiri beberapa detik setelah head unit menyala. RYDNEX mengingat semua HP yang pernah di-pairing, tapi hanya HP yang dipakai yang tersambung. Di **Settings → Phone link**, tekan **Use** di sebelah HP lain untuk pindah, **Rename** untuk ganti nama, atau **Forget** untuk menghapusnya.

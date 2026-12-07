@@ -108,14 +108,14 @@ What you get:
 - Weather for your phone's area, with a 12-hour rain chart and a heads-up banner when rain is expected in the next hour.
 - **Places from your phone**: in Google Maps, tap **Share → RYDNEX LINK**, then **Navigate**, **Show on map** or **Save place**. If the bike is off, the place waits and goes out when RYDNEX connects. While you're navigating, a new route waits for **Go** instead of replacing yours.
 - Your main phone's battery level, with a warning at 20% or below.
-- **Find phone**: open the app drawer → **Find phone**. Your main phone rings at full alarm volume, even on silent, until you tap **Found it** on either screen, or for 60 seconds.
+- **Find phone**: open the app drawer → **Find phone**. Needs **Find phone** switched on in RYDNEX LINK. Your main phone rings at full alarm volume, even on silent, until you tap **Found it** on either screen, or for 60 seconds.
 
 Setup:
 1. Install `RYDNEX-LINK-…apk` from [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest) on your main phone. If Google Play Protect says the app was blocked, see [Installing when Play Protect blocks it](#installing-when-play-protect-blocks-it) below.
 2. On the head unit, turn Bluetooth on. In **Settings → Setup**, switch on **Phone link**.
 3. On the head unit, open **Settings → Phone link → + Pair a phone**. Pairing stays open for 2 minutes.
 4. On the main phone, open RYDNEX LINK and tap **Pair**. Pick RYDNEX, then confirm the same code on both screens.
-5. Finish the rest of RYDNEX LINK's **Setup** list: Notification access, Location (approximate, for the weather), Notifications, Full-screen alarm and Run in background. If Notification access is greyed out, open **App info → ⋮ → Allow restricted settings** first.
+5. In RYDNEX LINK, allow **Nearby devices** under **Needed** if it's still there. Then switch on the **Features** you want: **Forward notifications & calls**, **Weather on RYDNEX**, **Link status** and **Find phone**. Each one explains what Android will ask before the prompt, and everything off works without it. If Android won't give notification access, the app shows how to allow restricted settings (**App info → ⋮ → Allow restricted settings**).
 6. In RYDNEX LINK, open **Notifications** and switch on the apps you want on the bike. Every app starts off. Phone calls always come through.
 
 From then on the phone connects by itself within seconds of the head unit turning on. RYDNEX remembers every paired phone, but only the one in use connects. In **Settings → Phone link**, tap **Use** next to another phone to switch, **Rename** to change its name, or **Forget** to remove it.
