@@ -138,6 +138,12 @@ UNIT_TEST(Downloader_GetExternalMapUrl)
   TEST(downloader::GetExternalMapUrl("diffs/260928/260901/Indonesia_Bali.mwmdiff").empty(), ());
   TEST(downloader::GetExternalMapUrl("maps/260928/Indonesia_Bali.mwm/x").empty(), ());
 
+  downloader::SetExternalMapsTag("maps-261205");
+  TEST_EQUAL(downloader::GetExternalMapUrl("maps/260928/Indonesia_Bali.mwm"),
+             std::string(MOTO_MAPS_URL) + "maps-261205/Indonesia_Bali.mwm", ());
+  downloader::SetExternalMapsTag({});
+  TEST_EQUAL(downloader::GetExternalMapUrl("maps/260928/Indonesia_Bali.mwm"), base + "Indonesia_Bali.mwm", ());
+
   TEST(downloader::IsExternalMap("Indonesia_Bali"), ());
   TEST(!downloader::IsExternalMap("Germany"), ());
 }

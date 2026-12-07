@@ -171,6 +171,7 @@ private:
 
   /// Stores timestamp for update checks
   int64_t m_currentVersion = 0;
+  MotoMaps m_motoMaps;
 
   CountryTree m_countries;
 
@@ -313,6 +314,11 @@ public:
   int64_t ParseIndexAndGetDataVersion(std::string const & index) const;
   void ApplyCountries(std::string const & countriesBuffer, Storage & storage);
   /// @}
+
+  int64_t GetMotoMapsVersion() const { return m_motoMaps.m_version; }
+  /// Switches to a maps-only release (countries.json of the same data version and a newer maps version) and
+  /// saves it to the writable dir. False if not newer or while maps are downloading.
+  bool ApplyMotoCountries(std::string const & countriesBuffer);
 
   /// \brief Returns root country id of the country tree.
   CountryId const GetRootId() const;

@@ -143,7 +143,17 @@ struct CountriesInfo
   }
 };
 
+// A RYDNEX maps-only release: new external mwms for the same data version, downloaded from release m_tag.
+struct MotoMaps
+{
+  int64_t m_version = 0;
+  std::string m_tag;
+};
+
 /// @return version of country file or -1 if error was encountered
-int64_t LoadCountriesFromBuffer(std::string const & buffer, CountryTree & countries, CountriesInfo & countriesInfo);
-int64_t LoadCountriesFromFile(std::string const & path, CountryTree & countries, CountriesInfo & countriesInfo);
+int64_t LoadCountriesFromBuffer(std::string const & buffer, CountryTree & countries, CountriesInfo & countriesInfo,
+                                MotoMaps * motoMaps = nullptr);
+/// Of the resource and the writable file, loads the newer one (data version, then maps version).
+int64_t LoadCountriesFromFile(std::string const & path, CountryTree & countries, CountriesInfo & countriesInfo,
+                              MotoMaps * motoMaps = nullptr);
 }  // namespace storage

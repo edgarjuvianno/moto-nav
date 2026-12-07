@@ -17,6 +17,8 @@ namespace countries_json
 struct CountryNode
 {
   int64_t v = -1;
+  int64_t moto_maps_v = 0;
+  std::string moto_maps_tag;
   CountryId id;
   std::vector<std::string> old;
   std::vector<std::string> country_name_synonyms;
@@ -296,7 +298,8 @@ bool LoadCountriesImpl(countries_json::CountryNode const & root, StoreCountries 
   return true;
 }
 
-int64_t LoadCountriesFromBuffer(std::string const & jsonBuffer, CountryTree & countries, CountriesInfo & countriesInfo)
+int64_t LoadCountriesFromBuffer(std::string const & jsonBuffer, CountryTree & countries, CountriesInfo & countriesInfo,
+                                MotoMaps * motoMaps)
 {
   countries.Clear();
   countriesInfo.Clear();
@@ -311,6 +314,8 @@ int64_t LoadCountriesFromBuffer(std::string const & jsonBuffer, CountryTree & co
   }
 
   version = root.v;
+  if (motoMaps)
+    *motoMaps = {root.moto_maps_v, std::move(root.moto_maps_tag)};
   StoreCountries store(countries, countriesInfo);
   if (!LoadCountriesImpl(root, store))
     return -1;
@@ -331,8 +336,10 @@ std::unique_ptr<Reader> GetReaderImpl(Platform & pl, std::string const & file, s
 }
 }  // namespace
 
-int64_t LoadCountriesFromFile(std::string const & path, CountryTree & countries, CountriesInfo & countriesInfo)
+int64_t LoadCountriesFromFile(std::string const & path, CountryTree & countries, CountriesInfo & countriesInfo,
+                              MotoMaps * motoMaps)
 {
+  MotoMaps moto;
   std::string json;
   int64_t version = -1;
 
@@ -345,7 +352,7 @@ int64_t LoadCountriesFromFile(std::string const & path, CountryTree & countries,
   if (reader)
   {
     reader->ReadAsString(json);
-    version = LoadCountriesFromBuffer(json, countries, countriesInfo);
+    version = LoadCountriesFromBuffer(json, countries, countriesInfo, &moto);
   }
 
   reader = GetReaderImpl(pl, path, "w");
@@ -353,19 +360,23 @@ int64_t LoadCountriesFromFile(std::string const & path, CountryTree & countries,
   {
     CountryTree newCountries;
     CountriesInfo newCountriesInfo;
+    MotoMaps newMoto;
 
     reader->ReadAsString(json);
-    int64_t const newVersion = LoadCountriesFromBuffer(json, newCountries, newCountriesInfo);
+    int64_t const newVersion = LoadCountriesFromBuffer(json, newCountries, newCountriesInfo, &newMoto);
 
-    if (newVersion > version)
+    if (newVersion > version || (newVersion == version && newMoto.m_version > moto.m_version))
     {
       version = newVersion;
+      moto = std::move(newMoto);
 
       countries = std::move(newCountries);
       countriesInfo = std::move(newCountriesInfo);
     }
   }
 
+  if (motoMaps)
+    *motoMaps = std::move(moto);
   return version;
 }
 

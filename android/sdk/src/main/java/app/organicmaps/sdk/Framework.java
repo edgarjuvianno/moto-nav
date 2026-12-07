@@ -160,6 +160,16 @@ public class Framework
 
   private static native long nativeGetDataVersion();
 
+  /// RYDNEX maps-only releases (0 = the maps the app was built with).
+  public static native long nativeGetMotoMapsVersion();
+
+  /// Base url of the GitHub release downloads, the release tag follows.
+  @NonNull
+  public static native String nativeGetMotoMapsUrl();
+
+  /// Applies countries.json of a maps-only release; false if not newer or while maps download. Main thread only.
+  public static native boolean nativeApplyMotoCountries(@NonNull String json);
+
   public static Date getDataVersion()
   {
     long dataVersion = nativeGetDataVersion();

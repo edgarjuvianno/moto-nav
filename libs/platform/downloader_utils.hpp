@@ -12,6 +12,8 @@ std::string GetFileDownloadUrl(std::string const & fileName, int64_t dataVersion
 bool IsExternalMap(std::string_view countryName);
 // Absolute url of an external map, or an empty string.
 std::string GetExternalMapUrl(std::string const & relativeUrl);
+// Release the external maps are downloaded from; empty means the one the app was built with (MOTO_MAPS_TAG).
+void SetExternalMapsTag(std::string tag);
 bool IsUrlSupported(std::string const & url);
 std::string GetFilePathByUrl(std::string const & url);
 }  // namespace downloader

@@ -22,6 +22,8 @@
 #include "storage/storage_defines.hpp"
 #include "storage/storage_helpers.hpp"
 
+#include "private.h"
+
 #include "drape_frontend/user_event_stream.hpp"
 #include "drape_frontend/visual_params.hpp"
 
@@ -1167,6 +1169,21 @@ Java_app_organicmaps_sdk_Framework_nativeUpdateSavedDataVersion(JNIEnv * env, jc
 JNIEXPORT jlong Java_app_organicmaps_sdk_Framework_nativeGetDataVersion(JNIEnv * env, jclass)
 {
   return frm()->GetCurrentDataVersion();
+}
+
+JNIEXPORT jlong Java_app_organicmaps_sdk_Framework_nativeGetMotoMapsVersion(JNIEnv *, jclass)
+{
+  return frm()->GetStorage().GetMotoMapsVersion();
+}
+
+JNIEXPORT jstring Java_app_organicmaps_sdk_Framework_nativeGetMotoMapsUrl(JNIEnv * env, jclass)
+{
+  return jni::ToJavaString(env, MOTO_MAPS_URL);
+}
+
+JNIEXPORT jboolean Java_app_organicmaps_sdk_Framework_nativeApplyMotoCountries(JNIEnv * env, jclass, jstring json)
+{
+  return frm()->GetStorage().ApplyMotoCountries(jni::ToNativeString(env, json));
 }
 
 JNIEXPORT jint Java_app_organicmaps_sdk_Framework_nativeGetDrawScale(JNIEnv * env, jclass)

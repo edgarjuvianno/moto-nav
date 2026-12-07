@@ -702,8 +702,9 @@ void Storage::LoadCountriesFile(std::string const & pathToCountriesFile)
 {
   if (m_countries.IsEmpty())
   {
-    m_currentVersion = LoadCountriesFromFile(pathToCountriesFile, m_countries, m_countriesInfo);
-    LOG(LINFO, ("Loaded countries list for version:", m_currentVersion));
+    m_currentVersion = LoadCountriesFromFile(pathToCountriesFile, m_countries, m_countriesInfo, &m_motoMaps);
+    downloader::SetExternalMapsTag(m_motoMaps.m_tag);
+    LOG(LINFO, ("Loaded countries list for version:", m_currentVersion, "maps", m_motoMaps.m_version));
     if (m_currentVersion < 0)
       LOG(LERROR, ("Can't load countries file", pathToCountriesFile));
   }
@@ -1222,6 +1223,36 @@ void Storage::ApplyCountries(std::string const & countriesBuffer, Storage & stor
   // LoadDiffScheme();
 
   /// @todo Start World and WorldCoasts download ?!
+}
+
+bool Storage::ApplyMotoCountries(std::string const & countriesBuffer)
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+
+  if (!m_downloadingCountries.empty() || !m_diffsBeingApplied.empty())
+    return false;
+
+  CountryTree countries;
+  CountriesInfo countriesInfo;
+  MotoMaps moto;
+  if (LoadCountriesFromBuffer(countriesBuffer, countries, countriesInfo, &moto) != m_currentVersion ||
+      moto.m_version <= m_motoMaps.m_version || moto.m_tag.empty())
+    return false;
+
+  {
+    FileWriter writer(base::JoinPath(GetPlatform().WritableDir(), COUNTRIES_FILE));
+    writer.Write(countriesBuffer.data(), countriesBuffer.size());
+  }
+
+  // Same leaves as before: only sizes and hashes change, which marks the rebuilt mwms as out of date.
+  m_countries = std::move(countries);
+  m_motoMaps = std::move(moto);
+  downloader::SetExternalMapsTag(m_motoMaps.m_tag);
+  LOG(LINFO, ("Maps", m_motoMaps.m_version, "from", m_motoMaps.m_tag, "applied"));
+  for (auto const & [countryId, files] : m_localFiles)
+    if (downloader::IsExternalMap(countryId))
+      NotifyStatusChangedForHierarchy(countryId);
+  return true;
 }
 
 CountryId const Storage::GetRootId() const

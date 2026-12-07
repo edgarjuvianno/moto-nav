@@ -12,6 +12,8 @@
 
 #include "private.h"
 
+#include <mutex>
+
 namespace
 {
 std::string const kMapsPath = "maps";
@@ -30,6 +32,18 @@ std::string GetFileDownloadUrl(std::string const & fileName, int64_t dataVersion
                    url::UrlEncode(fileName));
 }
 
+namespace
+{
+std::mutex g_externalMapsTagMutex;
+std::string g_externalMapsTag = MOTO_MAPS_TAG;
+}  // namespace
+
+void SetExternalMapsTag(std::string tag)
+{
+  std::lock_guard lock(g_externalMapsTagMutex);
+  g_externalMapsTag = tag.empty() ? MOTO_MAPS_TAG : std::move(tag);
+}
+
 bool IsExternalMap(std::string_view countryName)
 {
   return countryName.starts_with(MOTO_MAPS_PREFIX);
@@ -41,7 +55,8 @@ std::string GetExternalMapUrl(std::string const & relativeUrl)
   auto const parts = strings::Tokenize(relativeUrl, "/");
   if (parts.size() != 3 || parts[0] != kMapsPath || !IsExternalMap(url::UrlDecode(parts[2])))
     return {};
-  return std::string(MOTO_MAPS_URL) + MOTO_MAPS_TAG + "/" + std::string(parts[2]);
+  std::lock_guard lock(g_externalMapsTagMutex);
+  return std::string(MOTO_MAPS_URL) + g_externalMapsTag + "/" + std::string(parts[2]);
 }
 
 bool IsUrlSupported(std::string const & url)

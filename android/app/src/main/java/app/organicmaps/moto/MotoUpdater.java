@@ -66,6 +66,32 @@ public final class MotoUpdater
     {
       return compare(version, currentVersion()) > 0;
     }
+
+    static int compare(@NonNull String a, @NonNull String b)
+    {
+      String[] x = a.split("[.\\-]");
+      String[] y = b.split("[.\\-]");
+      for (int i = 0; i < Math.max(x.length, y.length); i++)
+      {
+        int p = i < x.length ? parse(x[i]) : 0;
+        int q = i < y.length ? parse(y[i]) : 0;
+        if (p != q)
+          return Integer.compare(p, q);
+      }
+      return 0;
+    }
+
+    private static int parse(@NonNull String s)
+    {
+      try
+      {
+        return Integer.parseInt(s.replaceAll("\\D", ""));
+      }
+      catch (NumberFormatException e)
+      {
+        return 0;
+      }
+    }
   }
 
   public interface CheckCallback
@@ -159,9 +185,9 @@ public final class MotoUpdater
       {
         if (caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED))
           MAIN.post(() -> checkInBackground(app, (release, error) -> {
-            if (release != null)
-              notifyUpdate(app, release);
-          }));
+                      if (release != null)
+                        notifyUpdate(app, release);
+                    }));
       }
     });
   }
@@ -180,13 +206,12 @@ public final class MotoUpdater
     PendingIntent tap = PendingIntent.getActivity(context, NOTIFICATION_ID, open,
                                                   PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     String size = release.size > 0 ? " · " + Math.max(1, release.size / (1024 * 1024)) + " MB" : "";
-    androidx.core.app.NotificationCompat.Builder b =
-        new androidx.core.app.NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(android.R.drawable.stat_sys_download_done)
-            .setContentTitle("RYDNEX " + release.version + " is ready")
-            .setContentText("Tap to update now" + size)
-            .setContentIntent(tap)
-            .setAutoCancel(true);
+    androidx.core.app.NotificationCompat.Builder b = new androidx.core.app.NotificationCompat.Builder(context, CHANNEL)
+                                                         .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                                                         .setContentTitle("RYDNEX " + release.version + " is ready")
+                                                         .setContentText("Tap to update now" + size)
+                                                         .setContentIntent(tap)
+                                                         .setAutoCancel(true);
     try
     {
       nm.notify(NOTIFICATION_ID, b.build());
@@ -204,6 +229,7 @@ public final class MotoUpdater
     if (sBusy || now - prefs.getLong(KEY_LAST_CHECK, 0) < 6 * 3600_000L)
       return;
     prefs.edit().putLong(KEY_LAST_CHECK, now).apply();
+    MotoMapsUpdater.check();
     check((release, error) -> {
       if (release == null || !release.isNewer())
         return;
@@ -404,7 +430,7 @@ public final class MotoUpdater
   }
 
   @NonNull
-  private static byte[] readAll(@NonNull InputStream in) throws Exception
+  static byte[] readAll(@NonNull InputStream in) throws Exception
   {
     java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
     byte[] buf = new byte[16 * 1024];
@@ -429,31 +455,5 @@ public final class MotoUpdater
     for (byte b : md.digest())
       sb.append(String.format(Locale.ROOT, "%02x", b));
     return sb.toString();
-  }
-
-  static int compare(@NonNull String a, @NonNull String b)
-  {
-    String[] x = a.split("[.\\-]");
-    String[] y = b.split("[.\\-]");
-    for (int i = 0; i < Math.max(x.length, y.length); i++)
-    {
-      int p = i < x.length ? parse(x[i]) : 0;
-      int q = i < y.length ? parse(y[i]) : 0;
-      if (p != q)
-        return Integer.compare(p, q);
-    }
-    return 0;
-  }
-
-  private static int parse(@NonNull String s)
-  {
-    try
-    {
-      return Integer.parseInt(s.replaceAll("\\D", ""));
-    }
-    catch (NumberFormatException e)
-    {
-      return 0;
-    }
   }
 }

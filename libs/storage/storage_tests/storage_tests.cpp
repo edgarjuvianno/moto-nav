@@ -21,6 +21,7 @@
 
 #include "platform/country_file.hpp"
 #include "platform/downloader_defines.hpp"
+#include "platform/downloader_utils.hpp"
 #include "platform/local_country_file.hpp"
 #include "platform/local_country_file_utils.hpp"
 #include "platform/mwm_version.hpp"
@@ -49,6 +50,7 @@
 #include <vector>
 
 #include "defines.hpp"
+#include "private.h"
 
 namespace storage_tests
 {
@@ -1489,5 +1491,44 @@ UNIT_CLASS_TEST(StorageTest, MultipleMaps)
 
   // Unfortunately, whole country was not downloaded.
   TEST_EQUAL(storage.CountryStatusEx(nodeId), Status::NotDownloaded, ());
+}
+UNIT_TEST(StorageTest_ApplyMotoCountries)
+{
+  WritableDirChanger writableDirChanger(kMapTestDir);
+  auto const countries = [](int64_t v, int64_t mapsV, std::string const & tag, int size)
+  {
+    return "{\"v\":" + strings::to_string(v) + ",\"moto_maps_v\":" + strings::to_string(mapsV) +
+           ",\"moto_maps_tag\":\"" + tag +
+           "\",\"id\":\"Countries\",\"g\":[{\"id\":\"Indonesia_Bali\",\"s\":" + strings::to_string(size) +
+           ",\"h\":\"x\"}]}";
+  };
+  Storage storage(countries(260928, 0, "", 1000), make_unique<TestMapFilesDownloader>());
+  SCOPE_GUARD(cleanup, []
+  {
+    downloader::SetExternalMapsTag({});
+    base::DeleteFileX(base::JoinPath(GetPlatform().WritableDir(), COUNTRIES_FILE));
+  });
+  TEST_EQUAL(storage.GetMotoMapsVersion(), 0, ());
+
+  TEST(!storage.ApplyMotoCountries(countries(261205, 261205, "maps-261205", 2000)), ("Other data version"));
+  TEST(!storage.ApplyMotoCountries(countries(260928, 0, "maps-261205", 2000)), ("Not newer"));
+  TEST(!storage.ApplyMotoCountries(countries(260928, 261205, "", 2000)), ("No tag"));
+  TEST(!storage.ApplyMotoCountries("not json"), ());
+  TEST_EQUAL(storage.GetCountryFile("Indonesia_Bali").GetRemoteSize(), 1000, ());
+
+  TEST(storage.ApplyMotoCountries(countries(260928, 261205, "maps-261205", 2000)), ());
+  TEST_EQUAL(storage.GetMotoMapsVersion(), 261205, ());
+  TEST_EQUAL(storage.GetCountryFile("Indonesia_Bali").GetRemoteSize(), 2000, ());
+  TEST_EQUAL(downloader::GetExternalMapUrl("maps/260928/Indonesia_Bali.mwm"),
+             std::string(MOTO_MAPS_URL) + "maps-261205/Indonesia_Bali.mwm", ());
+  TEST(!storage.ApplyMotoCountries(countries(260928, 261205, "maps-261205", 3000)), ("Same maps version"));
+
+  // The saved file wins over the resource one on the next start.
+  CountryTree loaded;
+  CountriesInfo info;
+  MotoMaps moto;
+  TEST_EQUAL(LoadCountriesFromFile(COUNTRIES_FILE, loaded, info, &moto), 260928, ());
+  TEST_EQUAL(moto.m_version, 261205, ());
+  TEST_EQUAL(moto.m_tag, "maps-261205", ());
 }
 }  // namespace storage_tests
