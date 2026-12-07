@@ -36,12 +36,10 @@ Catatan: tampilan app memakai bahasa Inggris, jadi nama menu dan tombol di pandu
 1. Di HP head unit, download `RYDNEX-vX.Y.Z-arm64.apk` terbaru dari [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest), lalu buka. Izinkan instalasi dari browser atau file manager kalau diminta.
 2. Tekan tombol Home, lalu pilih **RYDNEX** → **Always** supaya RYDNEX jadi layar utama. Kalau tidak muncul pilihan, buka **Pengaturan Android → Aplikasi → Aplikasi default → Aplikasi layar utama**.
 3. Buka RYDNEX, lalu izinkan **Lokasi** dan **Notifikasi**.
-4. Buka menu aplikasi (tombol kotak-kotak di kiri bawah) → **Settings**. Kartu **Setup** di paling atas menampilkan langkah yang belum beres, dan setiap langkah punya tombolnya sendiri:
-   - **Home screen**, **Location**, dan **Microphone**: tekan **Set** atau **Allow**.
-   - **Guidance voice**: tekan **Download** untuk lompat ke daftar suara. Download satu, misalnya Lessac atau Amy, lalu tekan **Use**.
-   - **Voice commands model**: tekan **Download** untuk lompat ke Whisper. Disarankan **Base English** (sekitar 157 MB).
-   - Tambahan opsional: kontrol musik, koneksi HP, dan tombol intercom. Lihat bagian 7 dan 8.
-5. Download peta offline wilayahmu: **Settings → Maps → Manage and update maps**.
+4. Buka menu aplikasi (tombol kotak-kotak di kiri bawah) → **Settings**. Selama masih ada langkah yang belum beres, Settings terbuka di **Setup**:
+   - **Needed:** **Home screen**, **Location**, dan **Guidance voice**. Tekan **Set**, **Allow**, atau **Download** di sebelahnya.
+   - **Features:** perintah suara, kontrol musik, koneksi HP, dan tombol intercom mati sampai kamu nyalakan. RYDNEX menjelaskan dulu apa yang dibutuhkan sebelum Android bertanya. Lihat bagian 5, 7, dan 8.
+5. Download peta offline wilayahmu: **Settings → Maps**, lalu tekan **Download** di sebelah pulau.
 
 Kalau masih ada langkah yang belum beres, RYDNEX akan mengingatkan lewat banner di layar utama.
 
@@ -100,7 +98,7 @@ Kalimat pendek dan jelas paling mudah dikenali. Kata seperti "nearest" atau "nea
 - **Simpan lokasi sekarang:** tekan ⭐ → **Save my current location**.
 - **Simpan tempat:** ketuk tempat di peta atau di hasil pencarian, lalu tekan **☆ Save**.
 - Beri nama panggilan pendek yang gampang diucapkan, misalnya **home**, **office**, atau **gym**. Lalu bilang "take me home" atau "navigate to office".
-- **Ganti nama atau hapus:** buka **Settings → Saved places**. Ketuk untuk ganti nama, tekan lama untuk menghapus.
+- **Hapus:** buka menu aplikasi → **Bookmarks**, ketuk tempatnya, lalu tekan **Delete**.
 
 ## 7. Menghubungkan HP utama (RYDNEX LINK)
 
@@ -116,13 +114,13 @@ Yang kamu dapat:
 
 Cara setup:
 1. Install `RYDNEX-LINK-…apk` dari [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest) di HP utama. Kalau Google Play Protect bilang app diblokir, lihat [Install saat diblokir Play Protect](#install-saat-diblokir-play-protect) di bawah.
-2. Di head unit, nyalakan Bluetooth. Di **Settings → Setup**, tekan **Allow** di sebelah **Phone link**.
-3. Di head unit, buka **Settings → Phone link → Pair phone**. Mode pairing terbuka selama 2 menit.
+2. Di head unit, nyalakan Bluetooth. Di **Settings → Setup**, nyalakan **Phone link**.
+3. Di head unit, buka **Settings → Phone link → + Pair a phone**. Mode pairing terbuka selama 2 menit.
 4. Di HP utama, buka RYDNEX LINK dan tekan **Pair**. Pilih RYDNEX, lalu konfirmasi kode yang sama di kedua layar.
 5. Selesaikan sisa daftar **Setup** di RYDNEX LINK: Notification access, Location (perkiraan, untuk cuaca), Notifications, Full-screen alarm, dan Run in background. Kalau Notification access tidak bisa ditekan, buka **App info → ⋮ → Allow restricted settings** dulu.
 6. Di RYDNEX LINK, buka **Notifications** dan nyalakan app yang ingin tampil di motor. Semua app mati di awal. Telepon biasa selalu masuk.
 
-Setelah itu HP tersambung sendiri beberapa detik setelah head unit menyala. RYDNEX mengingat satu HP; pairing HP baru akan menggantikannya.
+Setelah itu HP tersambung sendiri beberapa detik setelah head unit menyala. RYDNEX mengingat semua HP yang pernah di-pairing, tapi hanya HP yang dipakai yang tersambung. Di **Settings → Phone link**, tekan **Use** di sebelah HP lain untuk pindah, **Rename** untuk ganti nama, atau **Forget** untuk menghapusnya.
 
 ### Install saat diblokir Play Protect
 
@@ -136,7 +134,7 @@ Di beberapa negara, termasuk Indonesia, Google Play Protect memblokir app yang d
 
 Kebanyakan intercom punya fungsi asisten suara atau "redial". RYDNEX bisa mengubah **redial** jadi "mulai mendengarkan", jadi kamu bisa memberi perintah suara tanpa menyentuh layar.
 
-1. Di **Settings → Voice input**, nyalakan **Intercom redial starts voice**. Izinkan **Log panggilan**, lalu pilih RYDNEX sebagai aplikasi pengalihan panggilan saat Android bertanya.
+1. Di **Settings → Voice**, nyalakan **Intercom redial starts voice** di akhir daftar Voice input. Izinkan **Log panggilan**, lalu pilih RYDNEX sebagai aplikasi pengalihan panggilan saat Android bertanya.
 2. Pairing intercom dengan HP head unit.
 3. Kembali ke peta sekali. RYDNEX akan menambahkan "RYDNEX voice" sebagai nomor terakhir yang dipanggil.
 4. Di jalan, pakai fungsi **redial** di intercom. Di banyak intercom caranya ketuk dua kali tombol telepon; cek manual intercom-mu. Alih-alih menelepon, RYDNEX langsung mendengarkan.
@@ -202,17 +200,14 @@ Buka dari menu aplikasi → **Settings**.
 
 <img src="screenshots/settings.jpg" width="600" alt="Settings"/>
 
-- **Setup:** daftar langkah yang belum beres, lengkap dengan tombolnya. Tampil "Everything is set up" kalau semua sudah selesai.
-- **Voice guidance:** download, pilih, dan hapus suara. Atur kecepatan dan volume, pilih apakah nama jalan dibacakan, dan **Test voice**.
-- **Voice input:** download atau hapus model Whisper.
-- **Saved places:** ganti nama atau hapus tempat tersimpan.
-- **Theme:** **Auto** mengikuti sensor cahaya; bisa juga dipaksa **Light** atau **Dark**.
-- **Splash:** ketuk **Light** atau **Dark** untuk memilih foto sendiri, misalnya foto motormu. Tekan **Preview** untuk mencoba dan **Use default** untuk kembali ke bawaan. **Falling petals** menambahkan efek kelopak bunga.
-- **Ignition automation:** hanya muncul kalau HP sudah root (lihat di bawah).
-- **System notifications:** hanya muncul kalau HP sudah root. **Hide system pop-ups** menyembunyikan pop-up notifikasi Android di atas peta; RYDNEX tetap menampilkannya lewat banner sendiri. Default-nya mati. Suara dan panel notifikasi tidak berubah.
-- **Maps:** kelola dan update peta offline. Peta juga update otomatis lewat Wi-Fi saat tidak riding.
-- **Device status:** baterai, suhu, memori, dan penyimpanan.
-- **About:** versi app dan **Check for updates**.
+Halaman-halamannya ada di kiri:
+- **Setup:** langkah yang masih dibutuhkan, dan fitur opsional yang bisa dinyalakan atau dimatikan.
+- **Phone link:** HP yang sedang dipakai dengan **Find phone**, **Rename**, dan **Forget**, semua HP yang pernah di-pairing, dan **+ Pair a phone**. Lihat bagian 7.
+- **Voice:** suara panduan (download, pakai, **Test**, kecepatan, dan nama jalan) serta voice input: tombol perintah suara, model Whisper, dan tombol intercom.
+- **Ride:** otomatis ikut kunci kontak dan **Hide system pop-ups** (keduanya butuh root, lihat di bawah), plus trip minggu ini. **Hide system pop-ups** menyembunyikan pop-up notifikasi Android di atas peta; RYDNEX tetap menampilkannya lewat banner sendiri. Suara dan panel notifikasi tidak berubah.
+- **Display:** **Theme**: **Auto** mengikuti sensor cahaya; bisa juga dipaksa **Light** atau **Dark**. **Falling petals** menambahkan kelopak bunga di atas splash milikmu. **Splash**: ketuk gambar Light atau Dark untuk memilih foto sendiri, misalnya foto motormu; **Preview** untuk mencoba dan **Use default** untuk kembali ke bawaan.
+- **Maps:** peta dunia (selalu dibutuhkan) dan Indonesia per pulau. Tekan **Download** di sebelah pulau, tombol update merah kalau ada update, atau ikon tempat sampah untuk menghapus. Ketuk pulau untuk memilih bagian tertentu saja. **Light map** mematikan gedung 3D, dan **Auto update** meng-update peta lewat Wi-Fi saat tidak riding.
+- **About:** versi app, **Check again** untuk cek update, dan status perangkat: baterai, suhu, memori, dan penyimpanan. Kotaknya berubah kuning kalau panas atau hampir habis.
 
 **Peringatan panas** muncul saat baterai HP head unit mencapai 43 °C atau CPU 80 °C. Tutup dengan ✕; peringatan juga hilang sendiri setelah HP dingin. Kalau sering muncul, beri peneduh atau istirahatkan HP sebentar.
 
@@ -222,13 +217,13 @@ Kalau HP head unit sudah di-root dengan Magisk, RYDNEX bisa mengikuti kunci kont
 - **Kontak ON (charger tersambung):** layar menyala, lokasi aktif, dan mode pesawat mati.
 - **Kontak OFF (charger dicabut):** layar langsung mati. Setelah 15 detik, lokasi dimatikan dan mode pesawat dinyalakan supaya hemat baterai. Bluetooth dimatikan 10 menit kemudian, jadi HP atau intercom yang tersambung masih tetap terhubung sebentar.
 - **Tidak ada perangkat Bluetooth:** saat kontak ON, Bluetooth dimatikan kalau 10 menit tidak ada HP atau intercom yang tersambung. Bluetooth menyala lagi di kontak ON berikutnya.
-- **Parkir 48 jam:** HP mati otomatis.
+- **Parkir lama (opsional):** nyalakan **Power off when parked** supaya HP mati setelah waktu di **Off after** (12 sampai 96 jam, default 48). Default-nya mati, karena kebanyakan HP tidak menyala sendiri saat listrik kembali.
 
-Untuk memakainya, nyalakan **Settings → Ignition automation → Follow the ignition** dan beri izin superuser untuk RYDNEX di Magisk. Supaya toast "granted superuser" dari Magisk tidak muncul terus, buka Magisk → Superuser → RYDNEX dan matikan notifikasinya.
+Untuk memakainya, nyalakan **Settings → Ride → Follow the ignition** dan beri izin superuser untuk RYDNEX di Magisk. Supaya toast "granted superuser" dari Magisk tidak muncul terus, buka Magisk → Superuser → RYDNEX dan matikan notifikasinya.
 
 ## 13. Update
 
-Buka **Settings → About → Check for updates**. RYDNEX akan mengunduh rilis terbaru dari GitHub, mengeceknya, lalu memasangnya:
+Buka **Settings → About → Check again**. RYDNEX akan mengunduh rilis terbaru dari GitHub, mengeceknya, lalu memasangnya:
 - Dengan root, update terpasang tanpa konfirmasi dan RYDNEX restart sendiri.
 - Tanpa root, Android akan minta konfirmasi.
 
@@ -240,12 +235,12 @@ RYDNEX gratis. Download hanya dari [Releases](https://github.com/edgarjuvianno/m
 
 | Masalah | Coba ini |
 | --- | --- |
-| Tidak ada suara panduan arah | Download suara di **Settings → Voice guidance** lalu tekan **Use**. Cek volume media dan pastikan intercom tersambung. |
-| Muncul "Download a voice input model in Settings" | Download Whisper Base English di **Settings → Voice input**. |
+| Tidak ada suara panduan arah | Download suara di **Settings → Voice** lalu tekan **Use**. Cek volume media dan pastikan intercom tersambung. |
+| Muncul "Download a voice input model in Settings" | Download Whisper Base English di **Settings → Voice**. |
 | Perintah suara salah dengar | Bicara dalam bahasa Inggris dengan kalimat pendek, setelah layar mendengarkan muncul. Pakai tempat tersimpan untuk nama lokal. |
 | GPS terus "searching" | Pastikan lokasi aktif dan HP bisa "melihat" langit. Fix pertama setelah lama mati bisa butuh satu menit. |
 | Notifications bertuliskan "Pair your phone in Settings → Phone link", atau kartu cuaca tidak muncul | Cek **Settings → Setup → Phone link**, lalu ikuti [bagian 7](#7-menghubungkan-hp-utama-rydnex-link). Di HP utama, buka RYDNEX LINK dan selesaikan daftar Setup-nya. |
-| Panel musik kosong | Di **Settings → Setup**, tekan **Set** di sebelah **Music controls** lalu izinkan RYDNEX. |
+| Panel musik kosong | Di **Settings → Setup**, nyalakan **Music controls** lalu izinkan RYDNEX. |
 | Tombol menu aplikasi tidak bisa ditekan | Terkunci saat riding. Berhenti dulu. |
 | Ignition automation tidak ada di Settings | HP belum root, atau Magisk menolak RYDNEX. |
 | Cek update bilang "No published release found" | Belum ada rilis di GitHub saat ini. Coba lagi nanti. |

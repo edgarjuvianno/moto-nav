@@ -34,12 +34,10 @@ This guide walks you through setting up RYDNEX on a spare Android phone mounted 
 1. Download the latest `RYDNEX-vX.Y.Z-arm64.apk` from [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest) on the head unit phone and open it. Allow installing from your browser or file manager when Android asks.
 2. Press the phone's Home button and choose **RYDNEX** → **Always** to make it the home screen. If Android doesn't ask, go to **Android Settings → Apps → Default apps → Home app**.
 3. Open RYDNEX and allow **Location** and **Notifications** when asked.
-4. Open the app drawer (grid button, bottom left) → **Settings**. The **Setup** card at the top lists what's left and has a button for each step:
-   - **Home screen**, **Location** and **Microphone**: tap **Set** or **Allow**.
-   - **Guidance voice**: tap **Download** to jump to the voices. Download one, such as Lessac or Amy, and tap **Use**.
-   - **Voice commands model**: tap **Download** to jump to Whisper. **Base English** (about 157 MB) is recommended.
-   - The optional extras are music controls, the phone link and the intercom button. See sections 7 and 8.
-5. Download the offline maps for your area: **Settings → Maps → Manage and update maps**.
+4. Open the app drawer (grid button, bottom left) → **Settings**. Settings opens on **Setup** while steps are left:
+   - **Needed:** **Home screen**, **Location** and **Guidance voice**. Tap **Set**, **Allow** or **Download** next to each.
+   - **Features:** voice commands, music controls, the phone link and the intercom button are off until you switch them on. RYDNEX explains what each needs before Android asks. See sections 5, 7 and 8.
+5. Download the offline maps for your area: **Settings → Maps**, then **Download** next to an island.
 
 If a step is still missing, RYDNEX reminds you with a banner on the home screen.
 
@@ -98,7 +96,7 @@ Short and clear phrases work best. Words like "nearest" and "near me" are fine. 
 - **Save where you are:** tap ⭐ → **Save my current location**.
 - **Save a place:** tap a place on the map or in the search results, then tap **☆ Save**.
 - Give each place a short nickname you can say, such as **home**, **office** or **gym**. Then say "take me home" or "navigate to office".
-- **Rename or delete:** go to **Settings → Saved places**. Tap a place to rename it, or long-press it to delete it.
+- **Delete:** open the app drawer → **Bookmarks**, tap the place, then **Delete**.
 
 ## 7. Connecting your main phone (RYDNEX LINK)
 
@@ -114,13 +112,13 @@ What you get:
 
 Setup:
 1. Install `RYDNEX-LINK-…apk` from [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest) on your main phone. If Google Play Protect says the app was blocked, see [Installing when Play Protect blocks it](#installing-when-play-protect-blocks-it) below.
-2. On the head unit, turn Bluetooth on. In **Settings → Setup**, tap **Allow** next to **Phone link**.
-3. On the head unit, open **Settings → Phone link → Pair phone**. Pairing stays open for 2 minutes.
+2. On the head unit, turn Bluetooth on. In **Settings → Setup**, switch on **Phone link**.
+3. On the head unit, open **Settings → Phone link → + Pair a phone**. Pairing stays open for 2 minutes.
 4. On the main phone, open RYDNEX LINK and tap **Pair**. Pick RYDNEX, then confirm the same code on both screens.
 5. Finish the rest of RYDNEX LINK's **Setup** list: Notification access, Location (approximate, for the weather), Notifications, Full-screen alarm and Run in background. If Notification access is greyed out, open **App info → ⋮ → Allow restricted settings** first.
 6. In RYDNEX LINK, open **Notifications** and switch on the apps you want on the bike. Every app starts off. Phone calls always come through.
 
-From then on the phone connects by itself within seconds of the head unit turning on. RYDNEX remembers one phone; pairing a new one replaces it.
+From then on the phone connects by itself within seconds of the head unit turning on. RYDNEX remembers every paired phone, but only the one in use connects. In **Settings → Phone link**, tap **Use** next to another phone to switch, **Rename** to change its name, or **Forget** to remove it.
 
 ### Installing when Play Protect blocks it
 
@@ -134,7 +132,7 @@ In some countries, Indonesia included, Google Play Protect blocks apps installed
 
 Most intercoms have a voice assistant or "redial" action. RYDNEX can turn **redial** into "start listening", so you can give voice commands without touching the screen.
 
-1. In **Settings → Voice input**, turn on **Intercom redial starts voice**. Allow **Call logs**, then choose RYDNEX as the call redirecting app when Android asks.
+1. In **Settings → Voice**, turn on **Intercom redial starts voice** at the end of the Voice input list. Allow **Call logs**, then choose RYDNEX as the call redirecting app when Android asks.
 2. Pair the intercom with the head unit phone.
 3. Go back to the map once. RYDNEX adds a "RYDNEX voice" entry as your last dialled number.
 4. On the road, use your intercom's **redial** action. For many intercoms that's a double tap on the phone button; check your intercom's manual. Instead of calling, RYDNEX starts listening.
@@ -200,17 +198,14 @@ Open it from the drawer → **Settings**.
 
 <img src="screenshots/settings.jpg" width="600" alt="Settings"/>
 
-- **Setup:** what's left to set up, with a button for each step. It shows "Everything is set up" when you're done.
-- **Voice guidance:** download, choose and delete voices. Adjust speed and volume, choose whether street names are announced, and **Test voice**.
-- **Voice input:** download or delete Whisper models.
-- **Saved places:** rename or delete them.
-- **Theme:** **Auto** follows the light sensor; you can also force **Light** or **Dark**. Until the light sensor has seen daylight once, for example when it's broken or covered, Auto follows sunrise and sunset at your location instead, and the screen is kept at full brightness during the day.
-- **Splash:** tap **Light** or **Dark** to pick your own photo, such as your bike. Tap **Preview** to check it and **Use default** to go back. **Falling petals** adds drifting petals.
-- **Ignition automation:** only shown when the phone has root (see below).
-- **System notifications:** only shown when the phone has root. **Hide system pop-ups** stops Android's notification pop-ups over the map; RYDNEX shows them in its own banner instead. Off by default. Sounds and the notification shade are unchanged.
-- **Maps:** manage and update offline maps. Maps also update automatically over Wi-Fi when you're not riding.
-- **Device status:** battery, temperature, memory and storage.
-- **About:** the app version and **Check for updates**.
+The pages are listed on the left:
+- **Setup:** what's still needed, and the optional features you can switch on or off.
+- **Phone link:** the phone in use with **Find phone**, **Rename** and **Forget**, all paired phones and **+ Pair a phone**. See section 7.
+- **Voice:** guidance voices (download, use, **Test**, speed and street names) and voice input: the switch for voice commands, the Whisper models and the intercom button.
+- **Ride:** ignition automation and **Hide system pop-ups** (both need root, see below), plus this week's trips. **Hide system pop-ups** stops Android's notification pop-ups over the map; RYDNEX shows them in its own banner instead. Sounds and the notification shade are unchanged.
+- **Display:** **Theme**: **Auto** follows the light sensor; you can also force **Light** or **Dark**. Until the light sensor has seen daylight once, for example when it's broken or covered, Auto follows sunrise and sunset at your location instead, and the screen is kept at full brightness during the day. **Falling petals** adds drifting petals over your own splash. **Splash**: tap the Light or Dark picture to pick your own photo, such as your bike; **Preview** checks it and **Use default** goes back.
+- **Maps:** the World map, which is always needed, and Indonesia grouped by island. Tap **Download** next to an island, the red update button when an update is ready, or the bin to delete it. Tap an island to pick single parts. **Light map** turns 3D buildings off, and **Auto update** updates maps over Wi-Fi when you're not riding.
+- **About:** the app version, **Check again** for updates, and device status: battery, temperatures, memory and storage. A tile turns amber when it's hot or low.
 
 A **heat warning** appears when the head unit's battery reaches 43 °C or the CPU 80 °C. Close it with ✕; it also clears itself once the phone cools down. Shade the phone or let it rest if you see it often.
 
@@ -220,13 +215,13 @@ If the head unit phone is rooted with Magisk, RYDNEX can follow your ignition, u
 - **Ignition on (charger plugged in):** the screen wakes, location turns on and airplane mode turns off.
 - **Ignition off (charger unplugged):** the screen turns off right away. After 15 seconds, location turns off and airplane mode turns on to save battery. Bluetooth turns off 10 minutes later, so a connected phone or intercom stays connected for a while.
 - **No Bluetooth device:** with the ignition on, Bluetooth turns off after 10 minutes with no phone or intercom connected. It turns back on at the next ignition on.
-- **Parked for 48 hours (optional):** turn on **Power off when parked** to power the phone off. It's off by default, because most phones only show the charging animation when power returns and won't start RYDNEX until you press the power button. Turn it on only if your phone boots by itself on charger, for example after `fastboot oem off-mode-charge 0` on phones that support it.
+- **Parked for a while (optional):** turn on **Power off when parked** to power the phone off after the time set under **Off after** (12 to 96 hours, 48 by default). It's off by default, because most phones only show the charging animation when power returns and won't start RYDNEX until you press the power button. Turn it on only if your phone boots by itself on charger, for example after `fastboot oem off-mode-charge 0` on phones that support it.
 
-To use it, turn on **Settings → Ignition automation → Follow the ignition** and grant RYDNEX superuser access in Magisk. To hide Magisk's "granted superuser" toast, open Magisk → Superuser → RYDNEX and turn off notifications.
+To use it, turn on **Settings → Ride → Follow the ignition** and grant RYDNEX superuser access in Magisk. To hide Magisk's "granted superuser" toast, open Magisk → Superuser → RYDNEX and turn off notifications.
 
 ## 13. Updating
 
-Go to **Settings → About → Check for updates**. RYDNEX downloads the latest release from GitHub, checks it and installs it:
+Go to **Settings → About → Check again**. RYDNEX downloads the latest release from GitHub, checks it and installs it:
 - With root, the update installs silently and RYDNEX restarts.
 - Without root, Android asks you to confirm.
 
@@ -238,12 +233,12 @@ RYDNEX is free. Only download it from this repository's [Releases](https://githu
 
 | Problem | Try this |
 | --- | --- |
-| No voice directions | Download a voice in **Settings → Voice guidance** and tap **Use**. Check the media volume and that the intercom is connected. |
-| "Download a voice input model in Settings" | Download Whisper Base English in **Settings → Voice input**. |
+| No voice directions | Download a voice in **Settings → Voice** and tap **Use**. Check the media volume and that the intercom is connected. |
+| "Download a voice input model in Settings" | Download Whisper Base English in **Settings → Voice**. |
 | Voice commands misheard | Speak English, in short phrases, after the listening screen appears. Use saved places for local names. |
 | GPS stuck on "searching" | Make sure location is on and the phone can see the sky. The first fix after a long time off can take a minute. |
 | Notifications say "Pair your phone in Settings → Phone link", or no weather card | Check **Settings → Setup → Phone link**, then follow [section 7](#7-connecting-your-main-phone-rydnex-link). On the main phone, open RYDNEX LINK and finish its Setup list. |
-| Music panel shows nothing | In **Settings → Setup**, tap **Set** next to **Music controls** and allow RYDNEX. |
+| Music panel shows nothing | In **Settings → Setup**, switch on **Music controls** and allow RYDNEX. |
 | Apps button does nothing | It's locked while riding. Stop first. |
 | Ignition automation missing from Settings | The phone isn't rooted, or Magisk denied RYDNEX. |
 | Update check says "No published release found" | There's no release on GitHub right now. Try again later. |

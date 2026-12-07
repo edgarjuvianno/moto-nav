@@ -63,7 +63,7 @@ RYDNEX turns a spare Android phone into a dashboard for your motorcycle. It runs
 - When the screen turns off, RYDNEX comes back to the front, so the map is always the first thing you see
 
 **In-app updates**
-- Settings → About → Check for updates checks the latest GitHub release, then downloads and installs it
+- Settings → About → Check again checks the latest GitHub release, then downloads and installs it
 - On Wi-Fi it also checks every few hours and shows a banner when a new version is out
 
 ## Free, not for sale
@@ -96,14 +96,14 @@ Only official builds receive in-app updates. If you see RYDNEX being sold, pleas
 
 On your main phone, install `RYDNEX-LINK-vX.Y.Z.apk` from the same release to link it (see [Connecting your main phone](docs/USER_GUIDE.md#7-connecting-your-main-phone-rydnex-link)).
 
-To update later, use **Settings → About → Check for updates**. With root it installs silently; without root Android asks you to confirm. For everything else, see the [user guide](docs/USER_GUIDE.md).
+To update later, use **Settings → About → Check again**. With root it installs silently; without root Android asks you to confirm. For everything else, see the [user guide](docs/USER_GUIDE.md).
 
 ## Custom splash
 
 Show your own picture when the screen turns on, for example your bike:
 
-1. Open **Settings → Splash**.
-2. Tap **Light** or **Dark** and pick a photo. If you pick only one, it's used for both themes.
+1. Open **Settings → Display**.
+2. Under **Splash**, tap the Light or Dark picture and pick a photo. If you pick only one, it's used for both themes.
 3. Tap **Preview** to check it, or **Use default** to go back to the RYDNEX splash.
 
 Photos are cropped to fill the screen (2160 × 1080), and the loading bar runs across the lower right, so a picture with a calm lower-right area looks best. **Falling petals** adds drifting red petals on top. Your pictures stay on the phone and survive app updates.
