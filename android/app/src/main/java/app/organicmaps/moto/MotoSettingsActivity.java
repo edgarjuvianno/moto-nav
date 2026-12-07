@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -14,15 +15,14 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.StatFs;
 import android.os.SystemClock;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.graphics.drawable.GradientDrawable;
-import android.text.SpannableString;
-import android.text.Spanned;
-import android.text.style.ForegroundColorSpan;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -53,14 +53,20 @@ import java.util.Locale;
 
 public final class MotoSettingsActivity extends AppCompatActivity implements MotoVoices.Listener, MotoAsr.ModelsListener
 {
-  private ScrollView mScroll;
-  private View mVoiceCardView;
-  private View mAsrCardView;
+  // Rail pages, in rail order.
+  private static final String[] PAGES = {"Setup", "Phone link", "Voice", "Ride", "Display", "Maps", "About"};
+  private static final int PAGE_SETUP = 0;
+  private static final int PAGE_PHONE_LINK = 1;
+  private static final int PAGE_VOICE = 2;
+  private static final int PAGE_ABOUT = 6;
+  private static final String KEY_PAGE = "page";
+  private final View[] mPages = new View[PAGES.length];
+  private final TextView[] mRailItems = new TextView[PAGES.length];
+  private int mPage = -1;
+  private TextView mTitle;
+  private View mSetupDot;
   private TextView mSetupSummary;
   private LinearLayout mSetupList;
-  private View mSetupCard;
-  private LinearLayout mSetupTop;
-  private LinearLayout mLeft;
   @Nullable
   private MotoSetup.Item mPendingSetup;
   private final ActivityResultLauncher<String[]> mSetupPermissions =
@@ -135,7 +141,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
 
   private int dp(int value)
   {
-    return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
+    return Math.round(
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
   }
 
   @Override
@@ -146,56 +153,45 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     mColors = MotoColors.of(this);
 
     LinearLayout root = new LinearLayout(this);
-    root.setOrientation(LinearLayout.VERTICAL);
-    root.setBackgroundColor(mColors.background);
+    root.setOrientation(LinearLayout.HORIZONTAL);
+    root.setBackgroundColor(mColors.dark ? 0xFF0A0B0D : 0xFFE8EBEF);
+    root.addView(rail(), new LinearLayout.LayoutParams(dp(98), ViewGroup.LayoutParams.MATCH_PARENT));
 
+    LinearLayout pane = column();
+    pane.setPadding(dp(14), dp(8), dp(12), 0);
     LinearLayout header = new LinearLayout(this);
     header.setOrientation(LinearLayout.HORIZONTAL);
     header.setGravity(Gravity.CENTER_VERTICAL);
-    header.setPadding(dp(12), dp(10), dp(12), dp(10));
     header.addView(MotoColors.backButton(this, mColors.surfaceHigh, mColors.text, v -> finish()),
                    MotoColors.backParams(this));
-    TextView title = text("Settings", 22, true, mColors.text);
-    title.setPadding(dp(12), 0, 0, 0);
-    header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    mTitle = text("", 24, true, mColors.text);
+    mTitle.setPadding(dp(12), 0, 0, 0);
+    header.addView(mTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     header.addView(new MotoHeaderStatus(this, mColors));
-    root.addView(header);
+    pane.addView(header, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
 
-    ScrollView scroll = new ScrollView(this);
-    mScroll = scroll;
-    LinearLayout content = new LinearLayout(this);
-    content.setOrientation(LinearLayout.HORIZONTAL);
-    content.setPadding(dp(8), 0, dp(8), dp(16));
-    LinearLayout left = column();
-    LinearLayout right = column();
-    content.addView(left, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f));
-    content.addView(right, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    mSetupTop = column();
-    mSetupTop.setPadding(dp(8), 0, dp(8), 0);
-    LinearLayout page = column();
-    page.addView(mSetupTop);
-    page.addView(content);
-    scroll.addView(page);
-    root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+    android.widget.FrameLayout pages = new android.widget.FrameLayout(this);
+    // Today's cards, one rail item each; the new page designs replace them milestone by milestone.
+    mPages[PAGE_SETUP] = page(setupCard(), null);
+    mPages[PAGE_PHONE_LINK] = page(phoneLinkCard(), null);
+    mPages[PAGE_VOICE] = page(voiceCard(), asrCard());
+    mPages[3] = page(ignitionCard(), popupsCard());
+    mPages[4] = page(themeCard(), splashCard());
+    mPages[5] = page(mapsCard(), null);
+    mPages[PAGE_ABOUT] = page(updateCard(), statusCard());
+    for (View page : mPages)
+      pages.addView(page);
+    pane.addView(pages, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+    root.addView(pane, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
-    mLeft = left;
-    left.addView(phoneLinkCard());
-    mSetupCard = setupCard();
-    left.addView(section("Voice"));
-    mVoiceCardView = voiceCard();
-    left.addView(mVoiceCardView);
-    mAsrCardView = asrCard();
-    left.addView(mAsrCardView);
-    right.addView(updateCard());
-    right.addView(section("Ride"));
-    right.addView(ignitionCard());
-    right.addView(popupsCard());
-    right.addView(section("Display"));
-    right.addView(themeCard());
-    right.addView(splashCard());
-    right.addView(mapsCard());
-    right.addView(section("Device"));
-    right.addView(statusCard());
+    int first;
+    if (savedInstanceState != null)
+      first = savedInstanceState.getInt(KEY_PAGE, PAGE_SETUP);
+    else if (getIntent().getBooleanExtra(EXTRA_UPDATE_NOW, false))
+      first = PAGE_ABOUT;
+    else
+      first = setupStepsLeft() > 0 ? PAGE_SETUP : PAGE_PHONE_LINK;
+    showPage(first);
 
     ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
       Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -203,6 +199,96 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       return WindowInsetsCompat.CONSUMED;
     });
     setContentView(root);
+  }
+
+  @Override
+  protected void onSaveInstanceState(@NonNull Bundle outState)
+  {
+    super.onSaveInstanceState(outState);
+    outState.putInt(KEY_PAGE, mPage);
+  }
+
+  @NonNull
+  private View rail()
+  {
+    LinearLayout rail = column();
+    rail.setGravity(Gravity.CENTER_HORIZONTAL);
+    rail.setPadding(dp(7), dp(8), dp(7), dp(8));
+    rail.setBackgroundColor(mColors.dark ? 0xFF121418 : 0xFFF5F6F8);
+    for (int i = 0; i < PAGES.length; i++)
+    {
+      int index = i;
+      TextView item = text(PAGES[i].replace(' ', '\n'), 17, false, mColors.textDim);
+      item.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+      item.setLineSpacing(0, 0.95f);
+      item.setGravity(Gravity.CENTER_VERTICAL);
+      item.setMinHeight(dp(48));
+      item.setPadding(dp(12), dp(6), dp(4), dp(6));
+      item.setOnClickListener(v -> showPage(index));
+      mRailItems[i] = item;
+      android.widget.FrameLayout slot = new android.widget.FrameLayout(this);
+      slot.addView(item, new android.widget.FrameLayout.LayoutParams(dp(84), ViewGroup.LayoutParams.WRAP_CONTENT));
+      if (i == PAGE_SETUP)
+      {
+        mSetupDot = new View(this);
+        mSetupDot.setBackground(MotoColors.oval(mColors.accent));
+        android.widget.FrameLayout.LayoutParams dot = new android.widget.FrameLayout.LayoutParams(dp(10), dp(10));
+        dot.gravity = Gravity.END | Gravity.TOP;
+        dot.setMargins(0, dp(8), dp(6), 0);
+        slot.addView(mSetupDot, dot);
+      }
+      LinearLayout.LayoutParams lp =
+          new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      lp.bottomMargin = dp(2);
+      rail.addView(slot, lp);
+    }
+    return rail;
+  }
+
+  /// One rail page: a card per column, the page scrolls until its cards are redesigned to fit.
+  @NonNull
+  private View page(@NonNull View left, @Nullable View right)
+  {
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setPadding(0, dp(4), 0, dp(10));
+    LinearLayout l = column();
+    l.addView(left);
+    row.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    if (right != null)
+    {
+      LinearLayout r = column();
+      r.addView(right);
+      row.addView(r, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    }
+    ScrollView scroll = new ScrollView(this);
+    scroll.setVerticalScrollBarEnabled(false);
+    scroll.addView(row);
+    return scroll;
+  }
+
+  private void showPage(int index)
+  {
+    mPage = index;
+    for (int i = 0; i < PAGES.length; i++)
+    {
+      boolean on = i == index;
+      mPages[i].setVisibility(on ? View.VISIBLE : View.GONE);
+      TextView item = mRailItems[i];
+      item.setBackground(on ? MotoColors.rounded(mColors.dark ? 0xFF3A1216 : 0xFFFBE3E4, dp(14)) : null);
+      item.setTextColor(on ? mColors.accent : mColors.textDim);
+      item.setTypeface(on ? Typeface.DEFAULT_BOLD : Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    }
+    mTitle.setText(PAGES[index]);
+  }
+
+  private int setupStepsLeft()
+  {
+    int left = 0;
+    for (MotoSetup.Item item : MotoSetup.items(this))
+      if (item.required && !MotoSetup.isDone(this, item))
+        left++;
+    return left;
   }
 
   @Override
@@ -242,8 +328,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private View voiceCard()
   {
     LinearLayout card = card("Voice guidance");
-    card.addView(text("Download a voice to hear turn-by-turn directions. Voices work offline.", 13, false,
-                      mColors.textDim));
+    card.addView(
+        text("Download a voice to hear turn-by-turn directions. Voices work offline.", 13, false, mColors.textDim));
     mVoiceList = new LinearLayout(this);
     mVoiceList.setOrientation(LinearLayout.VERTICAL);
     mVoiceList.setPadding(0, dp(8), 0, dp(4));
@@ -342,14 +428,14 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
               .show();
           return true;
         });
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                                                                   ViewGroup.LayoutParams.WRAP_CONTENT);
+      LinearLayout.LayoutParams lp =
+          new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
       lp.topMargin = dp(4);
       mVoiceList.addView(row, lp);
     }
     if (selected == null)
-      mVoiceList.addView(text("No voice installed yet. Navigation stays silent until you download one.", 12,
-                              false, mColors.warn));
+      mVoiceList.addView(
+          text("No voice installed yet. Navigation stays silent until you download one.", 12, false, mColors.warn));
     else
       mVoiceList.addView(text("Long-press a downloaded voice to delete it.", 12, false, mColors.textDim));
   }
@@ -366,7 +452,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     LinearLayout card = card("Voice input");
     card.addView(text("Built-in English speech recognition for the mic button and the intercom. Works offline. "
                           + "Try \"navigate to …\", \"find a gas station\", \"next song\", \"pause music\", "
-                          + "\"open Musicolet\".", 13, false, mColors.textDim));
+                          + "\"open Musicolet\".",
+                      13, false, mColors.textDim));
     card.addView(label("Model"));
     mAsrList = new LinearLayout(this);
     mAsrList.setOrientation(LinearLayout.VERTICAL);
@@ -423,14 +510,14 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
               .show();
           return true;
         });
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                                                                   ViewGroup.LayoutParams.WRAP_CONTENT);
+      LinearLayout.LayoutParams lp =
+          new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
       lp.topMargin = dp(4);
       mAsrList.addView(row, lp);
     }
     if (selected == null)
-      mAsrList.addView(text("No model yet. The mic falls back to FUTO Voice Input if it is installed.", 12, false,
-                            mColors.warn));
+      mAsrList.addView(
+          text("No model yet. The mic falls back to FUTO Voice Input if it is installed.", 12, false, mColors.warn));
   }
 
   @NonNull
@@ -617,8 +704,9 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       if (!release.isNewer())
       {
         status.setTextColor(mColors.ok);
-        status.setText("✓ Up to date · checked "
-                       + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ENGLISH).format(new java.util.Date()));
+        status.setText(
+            "✓ Up to date · checked "
+            + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ENGLISH).format(new java.util.Date()));
         styleAction(action, "Check again", false);
         return;
       }
@@ -626,7 +714,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       status.setTextColor(mColors.text);
       status.setText("Update " + release.version + " is ready" + size);
       styleAction(action, "Update now", true);
-      Runnable install = () -> {
+      Runnable install = () ->
+      {
         action.setEnabled(false);
         styleAction(action, "Downloading…", false);
         MotoUpdater.downloadAndInstall(this, release, progress);
@@ -741,7 +830,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         (item.required ? required : optional).add(item);
     // Unfinished setup spans the page so the first thing to do is on top; required and optional sit side by side.
     boolean wide = !required.isEmpty();
-    placeSetupCard(wide);
+    mSetupDot.setVisibility(wide ? View.VISIBLE : View.GONE);
     LinearLayout requiredList = column();
     LinearLayout optionalList = requiredList;
     if (wide && !optional.isEmpty())
@@ -778,17 +867,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   }
 
   @NonNull
-  private void placeSetupCard(boolean wide)
-  {
-    ViewGroup target = wide ? mSetupTop : mLeft;
-    if (mSetupCard.getParent() == target)
-      return;
-    if (mSetupCard.getParent() != null)
-      ((ViewGroup) mSetupCard.getParent()).removeView(mSetupCard);
-    target.addView(mSetupCard, wide ? 0 : 1);
-  }
-
-  @NonNull
   private View setupRow(@NonNull MotoSetup.Item item, boolean done)
   {
     LinearLayout row = new LinearLayout(this);
@@ -810,7 +888,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     else
     {
       String label = item == MotoSetup.Item.VOICE || item == MotoSetup.Item.VOICE_INPUT ? "Download"
-                   : item == MotoSetup.Item.HOME || item == MotoSetup.Item.MEDIA ? "Set" : "Allow";
+                   : item == MotoSetup.Item.HOME || item == MotoSetup.Item.MEDIA        ? "Set"
+                                                                                        : "Allow";
       TextView b = pill(label, v -> fixSetup(item));
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42));
       lp.leftMargin = dp(10);
@@ -829,15 +908,9 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       else
         startActivity(new Intent(android.provider.Settings.ACTION_HOME_SETTINGS));
       return;
-    case VOICE:
-      mScroll.smoothScrollTo(0, mVoiceCardView.getTop());
-      return;
-    case VOICE_INPUT:
-      mScroll.smoothScrollTo(0, mAsrCardView.getTop());
-      return;
-    case MEDIA:
-      startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
-      return;
+    case VOICE: showPage(PAGE_VOICE); return;
+    case VOICE_INPUT: showPage(PAGE_VOICE); return;
+    case MEDIA: startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); return;
     case INTERCOM:
       if (MotoSetup.granted(this, MotoSetup.callLogPermissions()))
       {
@@ -845,8 +918,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         return;
       }
       break;
-    default:
-      break;
+    default: break;
     }
     String[] perms = MotoSetup.permissionsFor(item);
     if (perms.length == 0)
@@ -882,10 +954,12 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     thumbs.setPadding(0, dp(10), 0, 0);
     mSplashLight = splashThumb(false);
     mSplashDark = splashThumb(true);
-    thumbs.addView(splashSlot("Light", mSplashLight), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    thumbs.addView(splashSlot("Light", mSplashLight),
+                   new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     View gap = new View(this);
     thumbs.addView(gap, new LinearLayout.LayoutParams(dp(10), 1));
-    thumbs.addView(splashSlot("Dark", mSplashDark), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    thumbs.addView(splashSlot("Dark", mSplashDark),
+                   new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     card.addView(thumbs);
     mSplashStatus = text("", 13, false, mColors.textDim);
     mSplashStatus.setPadding(0, dp(6), 0, 0);
@@ -897,13 +971,13 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     lp.rightMargin = dp(10);
     buttons.addView(pill("Preview", v -> previewSplash()), lp);
     buttons.addView(pill("Use default", v -> {
-      MotoSplash.reset(this);
-      mSplashStatus.setText("Back to the default splash.");
-      renderSplashThumbs();
-    }), lp);
+                      MotoSplash.reset(this);
+                      mSplashStatus.setText("Back to the default splash.");
+                      renderSplashThumbs();
+                    }), lp);
     card.addView(buttons);
-    card.addView(switchRow("Falling petals", "Red petals drift across your own splash picture.", MotoSplash.petals(this),
-                           on -> MotoSplash.setPetals(this, on)));
+    card.addView(switchRow("Falling petals", "Red petals drift across your own splash picture.",
+                           MotoSplash.petals(this), on -> MotoSplash.setPetals(this, on)));
     renderSplashThumbs();
     return card;
   }
@@ -948,9 +1022,9 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       {
         android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
         o.inSampleSize = 8;
-        b = android.graphics.BitmapFactory.decodeResource(getResources(),
-                                                          dark ? app.organicmaps.R.drawable.moto_splash_dark
-                                                               : app.organicmaps.R.drawable.moto_splash_light, o);
+        b = android.graphics.BitmapFactory.decodeResource(
+            getResources(),
+            dark ? app.organicmaps.R.drawable.moto_splash_dark : app.organicmaps.R.drawable.moto_splash_light, o);
       }
       iv.setImageBitmap(b);
     }
@@ -962,10 +1036,11 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     MotoSplashView splash = new MotoSplashView(this);
     splash.setClickable(true);
     splash.setElevation(dp(40));
-    content.addView(splash, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                                                       ViewGroup.LayoutParams.MATCH_PARENT));
+    content.addView(
+        splash, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
     splash.start(2000L);
-    Runnable close = () -> splash.animate().alpha(0f).setDuration(300L).withEndAction(() -> content.removeView(splash)).start();
+    Runnable close =
+        () -> splash.animate().alpha(0f).setDuration(300L).withEndAction(() -> content.removeView(splash)).start();
     splash.setOnClickListener(v -> close.run());
     new Handler(Looper.getMainLooper()).postDelayed(close, 2600L);
   }
@@ -994,8 +1069,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       int status = b.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
       String state = status == BatteryManager.BATTERY_STATUS_CHARGING ? "charging"
                    : status == BatteryManager.BATTERY_STATUS_FULL     ? "full"
-                   : plugged != 0                                      ? "plugged, not charging"
-                                                                       : "on battery";
+                   : plugged != 0                                     ? "plugged, not charging"
+                                                                      : "on battery";
       sb.append(String.format(Locale.ENGLISH, "Battery  %d%% · %s\n", level * 100 / Math.max(1, scale), state));
       sb.append(String.format(Locale.ENGLISH, "Battery temperature  %.1f °C\n", temp));
       sb.append(String.format(Locale.ENGLISH, "Battery voltage  %.2f V\n", volt));
@@ -1027,10 +1102,12 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private abstract static class SimpleSeek implements SeekBar.OnSeekBarChangeListener
   {
     @Override
-    public void onStartTrackingTouch(SeekBar seekBar) {}
+    public void onStartTrackingTouch(SeekBar seekBar)
+    {}
 
     @Override
-    public void onStopTrackingTouch(SeekBar seekBar) {}
+    public void onStopTrackingTouch(SeekBar seekBar)
+    {}
   }
 
   @NonNull
@@ -1075,8 +1152,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       info.setColorFilter(mColors.textDim);
       info.setPadding(dp(10), dp(10), dp(10), dp(10));
       info.setContentDescription("More");
-      info.setOnClickListener(v -> fullText.setVisibility(fullText.getVisibility() == View.VISIBLE ? View.GONE
-                                                                                                    : View.VISIBLE));
+      info.setOnClickListener(
+          v -> fullText.setVisibility(fullText.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE));
       row.addView(info, new LinearLayout.LayoutParams(dp(40), dp(40)));
     }
     SwitchCompat sw = new SwitchCompat(this);
@@ -1119,15 +1196,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   }
 
   @NonNull
-  private TextView section(@NonNull String title)
-  {
-    TextView t = text(title.toUpperCase(Locale.ROOT), 12, true, mColors.textDim);
-    t.setLetterSpacing(0.08f);
-    t.setPadding(dp(14), dp(14), dp(14), dp(4));
-    return t;
-  }
-
-  @NonNull
   private LinearLayout column()
   {
     LinearLayout c = new LinearLayout(this);
@@ -1145,8 +1213,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     TextView t = text(title, 18, true, mColors.text);
     t.setPadding(0, 0, 0, dp(4));
     c.addView(t);
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                                                                 ViewGroup.LayoutParams.WRAP_CONTENT);
+    LinearLayout.LayoutParams lp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     lp.setMargins(dp(4), dp(4), dp(4), dp(8));
     c.setLayoutParams(lp);
     return c;
