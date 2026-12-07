@@ -97,10 +97,9 @@ public final class MotoAsr
   }
 
   public static final List<Model> MODELS = Arrays.asList(
-      new Model("tiny.en", "Whisper Tiny English", "Fastest, good for short commands", 110),
-      new Model("base.en", "Whisper Base English", "Most accurate for English commands", 157),
-      new Model("tiny", "Whisper Tiny", "Multilingual, less accurate on English", 104),
-      new Model("base", "Whisper Base", "Multilingual, less accurate on English", 161));
+      new Model("tiny.en", "Tiny English", "Whisper · fastest", 110),
+      new Model("base.en", "Base English", "Whisper · most accurate", 157),
+      new Model("tiny", "Tiny", "Multilingual · faster", 104), new Model("base", "Base", "Multilingual", 161));
 
   public static final String LANG_EN = "en";
 

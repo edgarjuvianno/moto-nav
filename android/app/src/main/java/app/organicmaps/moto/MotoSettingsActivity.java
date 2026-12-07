@@ -26,7 +26,6 @@ import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
@@ -123,6 +122,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private MotoColors mColors;
   private LinearLayout mVoiceList;
   private LinearLayout mAsrList;
+  private SwitchCompat mAsrSwitch;
   private LinearLayout mThemeRow;
   private TextView mStatus;
   @Nullable
@@ -175,7 +175,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     mFeaturesCard = bareCard();
     mPages[PAGE_SETUP] = page(mNeededCard, mFeaturesCard);
     mPages[PAGE_PHONE_LINK] = page(phoneLinkCard(), null);
-    mPages[PAGE_VOICE] = page(voiceCard(), asrCard());
+    mPages[PAGE_VOICE] = voicePage();
     mPages[3] = page(ignitionCard(), popupsCard());
     mPages[4] = page(themeCard(), splashCard());
     mPages[5] = page(mapsCard(), null);
@@ -326,56 +326,15 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     renderVoices();
   }
 
+  /// Voice page: guidance voice left, voice input right; both lists scroll inside their card.
   @NonNull
-  private View voiceCard()
+  private View voicePage()
   {
-    LinearLayout card = card("Voice guidance");
-    card.addView(
-        text("Download a voice to hear turn-by-turn directions. Voices work offline.", 13, false, mColors.textDim));
-    mVoiceList = new LinearLayout(this);
-    mVoiceList.setOrientation(LinearLayout.VERTICAL);
-    mVoiceList.setPadding(0, dp(8), 0, dp(4));
-    card.addView(mVoiceList);
+    LinearLayout page = new LinearLayout(this);
+    page.setOrientation(LinearLayout.HORIZONTAL);
+    page.setPadding(0, dp(4), 0, dp(10));
 
-    card.addView(label("Speed"));
-    TextView speedValue = text("", 13, true, mColors.text);
-    SeekBar speed = new SeekBar(this);
-    speed.setMax(10);
-    speed.setProgress(Math.round((MotoVoices.speed(this) - 0.7f) / 0.08f));
-    speedValue.setText(String.format(Locale.ENGLISH, "%.2fx", MotoVoices.speed(this)));
-    speed.setOnSeekBarChangeListener(new SimpleSeek() {
-      @Override
-      public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser)
-      {
-        float s = 0.7f + progress * 0.08f;
-        speedValue.setText(String.format(Locale.ENGLISH, "%.2fx", s));
-        if (fromUser)
-          MotoVoices.setSpeed(MotoSettingsActivity.this, s);
-      }
-    });
-    card.addView(sliderRow(speed, speedValue));
-
-    card.addView(label("Volume"));
-    TextView volumeValue = text("", 13, true, mColors.text);
-    SeekBar volume = new SeekBar(this);
-    volume.setMax(10);
-    volume.setProgress(Math.round(Config.TTS.getVolume() * 10));
-    volumeValue.setText(Math.round(Config.TTS.getVolume() * 100) + "%");
-    volume.setOnSeekBarChangeListener(new SimpleSeek() {
-      @Override
-      public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser)
-      {
-        volumeValue.setText(progress * 10 + "%");
-        if (fromUser)
-          TtsPlayer.INSTANCE.setVolume(progress / 10f);
-      }
-    });
-    card.addView(sliderRow(volume, volumeValue));
-
-    card.addView(switchRow("Announce street names", "Reads the next street name with each turn",
-                           Config.TTS.getAnnounceStreets(), Config.TTS::setAnnounceStreets));
-
-    TextView test = pill("Test voice", v -> {
+    TextView test = button("▶ Test", false, v -> {
       if (MotoVoices.selected(this) == null)
         Toast.makeText(this, "Download a voice first", Toast.LENGTH_SHORT).show();
       else if (TtsPlayer.getState() == TtsPlayer.State.READY_ON)
@@ -383,10 +342,96 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       else
         Toast.makeText(this, "Voice is loading, try again in a moment", Toast.LENGTH_SHORT).show();
     });
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48));
-    lp.topMargin = dp(12);
-    card.addView(test, lp);
+    mVoiceList = column();
+    page.addView(listCard("Guidance voice", test, mVoiceList), cardParams());
+
+    mAsrSwitch = new SwitchCompat(this);
+    mAsrSwitch.setScaleX(1.25f);
+    mAsrSwitch.setScaleY(1.25f);
+    mAsrList = column();
+    page.addView(listCard("Voice input", mAsrSwitch, mAsrList), cardParams());
+    return page;
+  }
+
+  /// A full-height half of the page.
+  @NonNull
+  private LinearLayout.LayoutParams cardParams()
+  {
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, MATCH, 1f);
+    lp.setMargins(dp(4), dp(4), dp(4), 0);
+    return lp;
+  }
+
+  private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
+
+  @NonNull
+  private View listCard(@NonNull String title, @NonNull View action, @NonNull LinearLayout list)
+  {
+    LinearLayout card = bareCard();
+    LinearLayout capRow = new LinearLayout(this);
+    capRow.setGravity(Gravity.CENTER_VERTICAL);
+    capRow.setMinimumHeight(dp(48));
+    capRow.addView(caption(title), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    LinearLayout.LayoutParams alp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    alp.rightMargin = action instanceof SwitchCompat ? dp(8) : 0;
+    capRow.addView(action, alp);
+    card.addView(capRow);
+    ScrollView scroll = new ScrollView(this);
+    scroll.setVerticalScrollBarEnabled(false);
+    // Fades into the card where more rows follow.
+    scroll.setVerticalFadingEdgeEnabled(true);
+    scroll.setFadingEdgeLength(dp(40));
+    scroll.addView(list);
+    card.addView(scroll, new LinearLayout.LayoutParams(MATCH, 0, 1f));
     return card;
+  }
+
+  /// A list row; the one in use sits on a tint without dividers around it.
+  @NonNull
+  private View listRow(@NonNull LinearLayout list, @NonNull String title, @NonNull String sub, @NonNull View action,
+                       boolean current)
+  {
+    View row = addSetupRow(list, title, sub, mColors.textDim, action);
+    if (current)
+    {
+      int before = list.getChildCount() - 2;
+      if (before >= 0 && "div".equals(list.getChildAt(before).getTag()))
+        list.removeViewAt(before);
+      row.setTag("cur");
+      row.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(14)));
+      row.setPadding(dp(8), 0, dp(8), 0);
+      LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) row.getLayoutParams();
+      lp.leftMargin = -dp(8);
+      lp.rightMargin = -dp(8);
+      row.setLayoutParams(lp);
+    }
+    return row;
+  }
+
+  @NonNull
+  private View actionFor(int progress, boolean selected, boolean installed, @NonNull String size, @NonNull Runnable use,
+                         @NonNull Runnable download)
+  {
+    if (progress >= 0)
+      return text("Downloading " + progress + "%", 16, true, mColors.textDim);
+    if (selected)
+      return text("In use", 16, true, mColors.ok);
+    if (installed)
+      return button("Use", false, v -> use.run());
+    return button("Download · " + size, false, v -> download.run());
+  }
+
+  private void confirmDelete(@NonNull View row, @NonNull String what, @NonNull Runnable delete)
+  {
+    row.setOnLongClickListener(x -> {
+      new android.app.AlertDialog.Builder(this)
+          .setMessage("Delete " + what + "?")
+          .setPositiveButton("Delete", (d, w) -> delete.run())
+          .setNegativeButton("Cancel", null)
+          .show();
+      return true;
+    });
   }
 
   private void renderVoices()
@@ -398,48 +443,50 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     MotoVoices.Voice selected = MotoVoices.selected(this);
     for (MotoVoices.Voice v : MotoVoices.CATALOG)
     {
-      LinearLayout row = new LinearLayout(this);
-      row.setOrientation(LinearLayout.HORIZONTAL);
-      row.setGravity(Gravity.CENTER_VERTICAL);
-      row.setPadding(dp(12), dp(8), dp(8), dp(8));
-      boolean isSelected = v == selected;
-      row.setBackground(MotoColors.rounded(isSelected ? mColors.surfaceHigh : 0x00000000, dp(14)));
-      LinearLayout texts = new LinearLayout(this);
-      texts.setOrientation(LinearLayout.VERTICAL);
-      texts.addView(text(v.name, 16, true, mColors.text));
-      texts.addView(text(v.description, 12, false, mColors.textDim));
-      row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
       boolean installed = MotoVoices.isInstalled(this, v);
       int progress = MotoVoices.progress(v);
-      TextView action;
-      if (progress >= 0)
-        action = text("Downloading " + progress + "%", 13, true, mColors.textDim);
-      else if (isSelected)
-        action = text("In use", 13, true, mColors.ok);
-      else if (installed)
-        action = pill("Use", x -> MotoVoices.select(this, v));
-      else
-        action = pill("Download · 63 MB", x -> MotoVoices.download(this, v));
-      row.addView(action);
+      View row = listRow(mVoiceList, v.name, v.description,
+                         actionFor(progress, v == selected, installed, "63 MB",
+                                   () -> MotoVoices.select(this, v), () -> MotoVoices.download(this, v)),
+                         v == selected);
       if (installed && progress < 0)
-        row.setOnLongClickListener(x -> {
-          new android.app.AlertDialog.Builder(this)
-              .setMessage("Delete the " + v.name + " voice?")
-              .setPositiveButton("Delete", (d, w) -> MotoVoices.delete(this, v))
-              .setNegativeButton("Cancel", null)
-              .show();
-          return true;
-        });
-      LinearLayout.LayoutParams lp =
-          new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-      lp.topMargin = dp(4);
-      mVoiceList.addView(row, lp);
+        confirmDelete(row, "the " + v.name + " voice", () -> MotoVoices.delete(this, v));
     }
-    if (selected == null)
-      mVoiceList.addView(
-          text("No voice installed yet. Navigation stays silent until you download one.", 12, false, mColors.warn));
-    else
-      mVoiceList.addView(text("Long-press a downloaded voice to delete it.", 12, false, mColors.textDim));
+    addSetupRow(mVoiceList, "Speed", "", mColors.textDim, speedStepper());
+    SwitchCompat streets = new SwitchCompat(this);
+    streets.setChecked(Config.TTS.getAnnounceStreets());
+    streets.setScaleX(1.25f);
+    streets.setScaleY(1.25f);
+    streets.setOnCheckedChangeListener((b, on) -> Config.TTS.setAnnounceStreets(on));
+    addSetupRow(mVoiceList, "Street names", "Read with each turn", mColors.textDim, streets)
+        .setOnClickListener(v -> streets.toggle());
+  }
+
+  @NonNull
+  private View speedStepper()
+  {
+    LinearLayout step = new LinearLayout(this);
+    step.setGravity(Gravity.CENTER_VERTICAL);
+    TextView value = text("", 18, true, mColors.text);
+    value.setGravity(Gravity.CENTER);
+    Runnable show = () -> value.setText(String.format(Locale.ENGLISH, "%.2f×", MotoVoices.speed(this)));
+    show.run();
+    for (int i = 0; i < 2; i++)
+    {
+      float delta = i == 0 ? -0.1f : 0.1f;
+      TextView b = text(i == 0 ? "−" : "+", 24, true, mColors.text);
+      b.setGravity(Gravity.CENTER);
+      b.setBackground(MotoColors.oval(mColors.surfaceHigh));
+      b.setOnClickListener(v -> {
+        float speed = Math.round((MotoVoices.speed(this) + delta) * 10) / 10f;
+        MotoVoices.setSpeed(this, Math.max(0.7f, Math.min(1.5f, speed)));
+        show.run();
+      });
+      if (i == 1)
+        step.addView(value, new LinearLayout.LayoutParams(dp(62), ViewGroup.LayoutParams.WRAP_CONTENT));
+      step.addView(b, new LinearLayout.LayoutParams(dp(48), dp(48)));
+    }
+    return step;
   }
 
   @Override
@@ -448,70 +495,28 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     renderAsr();
   }
 
-  @NonNull
-  private View asrCard()
-  {
-    LinearLayout card = card("Voice input");
-    card.addView(text("Built-in English speech recognition for the mic button and the intercom. Works offline. "
-                          + "Try \"navigate to …\", \"find a gas station\", \"next song\", \"pause music\", "
-                          + "\"open Musicolet\".",
-                      13, false, mColors.textDim));
-    card.addView(label("Model"));
-    mAsrList = new LinearLayout(this);
-    mAsrList.setOrientation(LinearLayout.VERTICAL);
-    card.addView(mAsrList);
-    return card;
-  }
-
   private void renderAsr()
   {
-    renderSetup();
     if (mAsrList == null)
       return;
+    mAsrSwitch.setOnCheckedChangeListener(null);
+    mAsrSwitch.setChecked(MotoSetup.isOn(this, MotoSetup.Feature.VOICE_COMMANDS));
+    mAsrSwitch.setOnCheckedChangeListener((b, on) -> toggleFeature(b, MotoSetup.Feature.VOICE_COMMANDS, on));
     mAsrList.removeAllViews();
     MotoAsr.Model selected = MotoAsr.selected(this);
     for (MotoAsr.Model m : MotoAsr.MODELS)
     {
-      LinearLayout row = new LinearLayout(this);
-      row.setOrientation(LinearLayout.HORIZONTAL);
-      row.setGravity(Gravity.CENTER_VERTICAL);
-      row.setPadding(dp(12), dp(8), dp(8), dp(8));
-      boolean isSelected = m == selected;
-      row.setBackground(MotoColors.rounded(isSelected ? mColors.surfaceHigh : 0x00000000, dp(14)));
-      LinearLayout texts = new LinearLayout(this);
-      texts.setOrientation(LinearLayout.VERTICAL);
-      texts.addView(text(m.name, 16, true, mColors.text));
-      texts.addView(text(m.description, 12, false, mColors.textDim));
-      row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
       boolean installed = MotoAsr.isInstalled(this, m);
       int progress = MotoAsr.progress(m);
-      TextView action;
-      if (progress >= 0)
-        action = text("Downloading " + progress + "%", 13, true, mColors.textDim);
-      else if (isSelected)
-        action = text("In use", 13, true, mColors.ok);
-      else if (installed)
-        action = pill("Use", x -> MotoAsr.select(this, m));
-      else
-        action = pill("Download · " + m.sizeMb + " MB", x -> MotoAsr.download(this, m));
-      row.addView(action);
+      View row = listRow(mAsrList, m.name, m.description,
+                         actionFor(progress, m == selected, installed, m.sizeMb + " MB",
+                                   () -> MotoAsr.select(this, m), () -> MotoAsr.download(this, m)),
+                         m == selected);
       if (installed && progress < 0)
-        row.setOnLongClickListener(x -> {
-          new android.app.AlertDialog.Builder(this)
-              .setMessage("Delete " + m.name + "?")
-              .setPositiveButton("Delete", (d, w) -> MotoAsr.delete(this, m))
-              .setNegativeButton("Cancel", null)
-              .show();
-          return true;
-        });
-      LinearLayout.LayoutParams lp =
-          new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-      lp.topMargin = dp(4);
-      mAsrList.addView(row, lp);
+        confirmDelete(row, m.name, () -> MotoAsr.delete(this, m));
     }
-    if (selected == null)
-      mAsrList.addView(
-          text("No model yet. The mic falls back to FUTO Voice Input if it is installed.", 12, false, mColors.warn));
+    addFeatureRow(mAsrList, MotoSetup.Feature.INTERCOM, "Intercom redial starts voice",
+                  "Redial listens instead of calling");
   }
 
   @NonNull
@@ -871,32 +876,42 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         on++;
     mFeaturesCard.addView(caption("Features · " + (on == 0 ? "off" : on + " on")));
     for (MotoSetup.Feature f : MotoSetup.Feature.values())
+      addFeatureRow(mFeaturesCard, f, f.title, f.needs);
+    renderAsr();
+  }
+
+  /// A feature's switch, or its reason and Turn on once Android took the permission away.
+  private void addFeatureRow(@NonNull LinearLayout card, @NonNull MotoSetup.Feature f, @NonNull String title,
+                             @NonNull String offSub)
+  {
+    if (MotoSetup.wasRemoved(this, f))
     {
-      if (MotoSetup.wasRemoved(this, f))
-      {
-        addSetupRow(mFeaturesCard, f.title, "Turned off · " + f.permission + " was removed", mColors.warn,
-                    button("Turn on", true, v -> turnOn(f)));
-        continue;
-      }
-      boolean isOn = MotoSetup.isOn(this, f);
-      SwitchCompat sw = new SwitchCompat(this);
-      sw.setChecked(isOn);
-      sw.setScaleX(1.25f);
-      sw.setScaleY(1.25f);
-      sw.setOnCheckedChangeListener((b, checked) -> {
-        if (checked)
-        {
-          // Stays off until Android allows it.
-          b.setChecked(false);
-          turnOn(f);
-        }
-        else
-          turnOff(f);
-      });
-      View row = addSetupRow(mFeaturesCard, f.title, isOn ? "On · " + f.permission + " allowed" : f.needs,
-                             mColors.textDim, sw);
-      row.setOnClickListener(v -> sw.toggle());
+      addSetupRow(card, title, "Turned off · " + f.permission + " was removed", mColors.warn,
+                  button("Turn on", true, v -> turnOn(f)));
+      return;
     }
+    boolean isOn = MotoSetup.isOn(this, f);
+    SwitchCompat sw = new SwitchCompat(this);
+    sw.setChecked(isOn);
+    sw.setScaleX(1.25f);
+    sw.setScaleY(1.25f);
+    sw.setOnCheckedChangeListener((b, checked) -> toggleFeature(b, f, checked));
+    addSetupRow(card, title, isOn ? "On · " + f.permission + " allowed" : offSub, mColors.textDim, sw)
+        .setOnClickListener(v -> sw.toggle());
+  }
+
+  private void toggleFeature(@NonNull android.widget.CompoundButton sw, @NonNull MotoSetup.Feature f, boolean on)
+  {
+    if (on)
+    {
+      // Stays off until Android allows it.
+      sw.setOnCheckedChangeListener(null);
+      sw.setChecked(false);
+      sw.setOnCheckedChangeListener((b, checked) -> toggleFeature(b, f, checked));
+      turnOn(f);
+    }
+    else
+      turnOff(f);
   }
 
   @NonNull
@@ -919,6 +934,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     if (card.getChildCount() > 0 && "row".equals(card.getChildAt(card.getChildCount() - 1).getTag()))
     {
       View line = new View(this);
+      line.setTag("div");
       line.setBackgroundColor(mColors.surfaceHigh);
       card.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
     }
@@ -935,13 +951,17 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     TextView d = text(sub, 14, false, subColor);
     // A removed permission says why in full.
     d.setMaxLines(subColor == mColors.warn ? 2 : 1);
+    d.setVisibility(sub.isEmpty() ? View.GONE : View.VISIBLE);
     d.setEllipsize(TextUtils.TruncateAt.END);
     texts.addView(d);
     row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     LinearLayout.LayoutParams lp =
         new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     lp.leftMargin = dp(10);
-    lp.rightMargin = action instanceof SwitchCompat ? dp(8) : 0;
+    // Plain text ("In use", "✓") lines up with the label inside buttons, not with their edge.
+    boolean plainText =
+        action instanceof TextView && !(action instanceof SwitchCompat) && !action.hasOnClickListeners();
+    lp.rightMargin = action instanceof SwitchCompat ? dp(8) : plainText ? dp(18) : 0;
     row.addView(action, lp);
     card.addView(row);
     return row;
@@ -1264,17 +1284,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     void set(boolean value);
   }
 
-  private abstract static class SimpleSeek implements SeekBar.OnSeekBarChangeListener
-  {
-    @Override
-    public void onStartTrackingTouch(SeekBar seekBar)
-    {}
-
-    @Override
-    public void onStopTrackingTouch(SeekBar seekBar)
-    {}
-  }
-
   @NonNull
   private View switchRow(@NonNull String title, @NonNull String desc, boolean value, @NonNull BoolSink sink)
   {
@@ -1337,27 +1346,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     if (more != null)
       box.addView(more);
     return box;
-  }
-
-  @NonNull
-  private View sliderRow(@NonNull SeekBar bar, @NonNull TextView value)
-  {
-    LinearLayout row = new LinearLayout(this);
-    row.setOrientation(LinearLayout.HORIZONTAL);
-    row.setGravity(Gravity.CENTER_VERTICAL);
-    row.addView(bar, new LinearLayout.LayoutParams(0, dp(40), 1f));
-    value.setMinWidth(dp(52));
-    value.setGravity(Gravity.END);
-    row.addView(value);
-    return row;
-  }
-
-  @NonNull
-  private TextView label(@NonNull String s)
-  {
-    TextView t = text(s, 13, true, mColors.textDim);
-    t.setPadding(0, dp(10), 0, 0);
-    return t;
   }
 
   @NonNull
