@@ -8,10 +8,12 @@ Steps (run in order, see README.md):
   apply      write the plan's borders, countries, names and packed polygons into data/
   apk        build the fdroid release APK with the new data/
   release    collect the mwms and the APK for a GitHub release
+             --maps-only: new mwms of the same split, no APK (release maps-YYMMDD + maps/latest.json)
   clean      delete the large intermediate files
 """
 
 import argparse
+import datetime
 import hashlib
 import json
 import os
@@ -131,6 +133,8 @@ def write_poly(path, name, geom):
 
 
 PRIVATE_H = REPO / "private.h"
+# Pointer the app reads to find the newest maps-only release.
+LATEST_JSON = REPO / "maps" / "latest.json"
 TAG_RE = re.compile(r'^#define MOTO_MAPS_TAG "([^"]*)"$', re.M)
 BUILD_GRADLE = REPO / "android/app/build.gradle"
 VERSION_RE = re.compile(r"findProperty\('motoVersion'\) \?: '([^']+)'")
@@ -598,7 +602,71 @@ def cmd_apk(args):
     log(f"APK: {apk}\nNext: {sys.argv[0]} release")
 
 
+def app_version():
+    return release_tag()[1:]
+
+
+def maps_only_release(args):
+    """Publishes new mwms of the current split without an APK. The release carries countries.json with the new
+    sizes and hashes, its maps version and its own tag, which the app reads to download the mwms from it.
+    The data version "v" stays: a changed size already marks an Indonesia mwm as out of date, and a new "v"
+    would also mark the World mwms in the APK."""
+    work = work_dir(args)
+    tag = args.tag or "maps-" + datetime.date.today().strftime("%y%m%d")
+    generated = json.loads((work / "maps" / "countries.json").read_text(encoding="utf-8"))
+    sizes = {}
+
+    def collect(node):
+        if "s" in node:
+            sizes[node["id"]] = {"s": node["s"], "h": node["h"]}
+        for child in node.get("g", []):
+            collect(child)
+
+    collect(generated)
+    path = DATA / "countries.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    if generated["v"] <= doc.get("moto_maps_v", 0):
+        sys.exit(f"Generated maps version {generated['v']} is not newer than data/countries.json "
+                 f"({doc['moto_maps_v']})")
+    pieces = find_node(doc, COUNTRY)["g"]
+    missing = [c["id"] for c in pieces if c["id"] not in sizes]
+    if missing:
+        sys.exit(f"{missing} not generated: a maps-only release keeps the split, run generate for all pieces")
+    for c in pieces:
+        c.update(sizes[c["id"]])
+    doc["moto_maps_v"] = generated["v"]
+    doc["moto_maps_tag"] = tag
+
+    out = Path(args.release_dir).expanduser().resolve() / tag
+    if out.exists():
+        shutil.rmtree(out)
+    out.mkdir(parents=True)
+    for c in pieces:
+        link_or_copy(work / "maps" / f"{c['id']}.mwm", out)
+    text = json.dumps(doc, indent=1, ensure_ascii=False)
+    (out / "countries.json").write_text(text, encoding="utf-8")
+    sums = [f"{file_hash(f, 'sha256')}  {f.name}" for f in sorted(out.iterdir())]
+    (out / "SHA256SUMS").write_text("\n".join(sums) + "\n")
+
+    # The next APK ships the same data; MOTO_MAPS_TAG stays only as a fallback for data without moto_maps_tag.
+    path.write_text(text, encoding="utf-8")
+    set_maps_tag(tag)
+    LATEST_JSON.parent.mkdir(exist_ok=True)
+    latest = {"version": doc["moto_maps_v"], "tag": tag, "min_app": args.min_app or app_version(),
+              "countries_sha256": file_hash(out / "countries.json", "sha256")}
+    LATEST_JSON.write_text(json.dumps(latest, indent=1) + "\n", encoding="utf-8")
+
+    total = sum(f.stat().st_size for f in out.iterdir())
+    log(f"Maps-only release files ({total / 1e6:.0f} MB, version {doc['moto_maps_v']}) in {out}")
+    log(f"Updated data/countries.json, MOTO_MAPS_TAG and {LATEST_JSON.relative_to(REPO)}")
+    # latest.json must not point at a release that is not published yet.
+    log(f"1. gh release create {tag} {out}/* --title {tag} --notes 'Indonesia maps {doc['moto_maps_v']}'")
+    log(f"2. then commit and push data/countries.json private.h {LATEST_JSON.relative_to(REPO)}")
+
+
 def cmd_release(args):
+    if args.maps_only:
+        return maps_only_release(args)
     work = work_dir(args)
     apks = list((REPO / "android/app/build/outputs/apk/fdroid/release").glob("*.apk"))
     if not apks:
@@ -675,6 +743,9 @@ def main():
     r = sub.add_parser("release")
     r.add_argument("--release-dir", default=os.environ.get("MOTO_RELEASE_DIR", RELEASE_DIR),
                    help=f"Where the <tag> folder is made (default: {RELEASE_DIR} or $MOTO_RELEASE_DIR)")
+    r.add_argument("--maps-only", action="store_true", help="New mwms of the same split, no APK")
+    r.add_argument("--tag", help="Maps-only release tag (default: maps-YYMMDD of today)")
+    r.add_argument("--min-app", help="Oldest app version that may use these maps (default: motoVersion)")
     r.set_defaults(fn=cmd_release)
     c = sub.add_parser("clean")
     c.add_argument("--pbf", action="store_true", help="Also delete the downloaded OSM extract")

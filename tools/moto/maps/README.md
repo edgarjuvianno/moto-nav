@@ -102,3 +102,14 @@ The work directory, temporary generator files included, defaults to
 `om/` keeps the original OM Indonesia borders and sizes, so `plan` can run again after `apply` removed
 them from `data/`. Packed polygons of the pieces are inflated by ~200 m: pieces cut by straight lines
 have bounding rects that only touch, and the router would not treat them as neighbours.
+
+### Maps-only release (no APK)
+
+Fresh OSM data with the same split, for apps that read `maps/latest.json` (RYDNEX 2.3.0+):
+```bash
+tools/moto/maps/moto_maps.py generate --refresh-pbf   # all pieces
+tools/moto/maps/moto_maps.py release --maps-only      # [--tag maps-YYMMDD] [--min-app X.Y.Z]
+```
+It writes `maps-YYMMDD/` (mwms, `countries.json` with new sizes, `moto_maps_v` and `moto_maps_tag`; the data version `v` stays, `SHA256SUMS`)
+and updates `data/countries.json`, `MOTO_MAPS_TAG` and `maps/latest.json`. Publish the GitHub release first,
+then commit and push, so `latest.json` never points at a missing release.
