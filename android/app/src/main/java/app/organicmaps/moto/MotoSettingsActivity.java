@@ -124,6 +124,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private LinearLayout mAsrList;
   private SwitchCompat mAsrSwitch;
   private LinearLayout mThemeRow;
+  private TextView mThemeHint;
+  private final TextView[] mTiles = new TextView[6];
   private TextView mStatus;
   @Nullable
   private TextView mPhoneLinkStatus;
@@ -176,7 +178,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     mPages[PAGE_SETUP] = page(mNeededCard, mFeaturesCard);
     mPages[PAGE_PHONE_LINK] = page(phoneLinkCard(), null);
     mPages[PAGE_VOICE] = voicePage();
-    mPages[3] = page(ignitionCard(), popupsCard());
+    mPages[3] = page(ignitionCard(), roadCard());
     mPages[4] = page(themeCard(), splashCard());
     mPages[5] = page(mapsCard(), null);
     mPages[PAGE_ABOUT] = page(updateCard(), statusCard());
@@ -465,22 +467,40 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   @NonNull
   private View speedStepper()
   {
+    return stepper(() -> String.format(Locale.ENGLISH, "%.2f×", MotoVoices.speed(this)), dir -> {
+      float speed = Math.round((MotoVoices.speed(this) + dir * 0.1f) * 10) / 10f;
+      MotoVoices.setSpeed(this, Math.max(0.7f, Math.min(1.5f, speed)));
+    });
+  }
+
+  private interface Label
+  {
+    @NonNull
+    String get();
+  }
+
+  private interface Step
+  {
+    void apply(int dir);
+  }
+
+  /// − value +, with 48 dp round buttons.
+  @NonNull
+  private View stepper(@NonNull Label label, @NonNull Step onStep)
+  {
     LinearLayout step = new LinearLayout(this);
     step.setGravity(Gravity.CENTER_VERTICAL);
-    TextView value = text("", 18, true, mColors.text);
+    TextView value = text(label.get(), 18, true, mColors.text);
     value.setGravity(Gravity.CENTER);
-    Runnable show = () -> value.setText(String.format(Locale.ENGLISH, "%.2f×", MotoVoices.speed(this)));
-    show.run();
     for (int i = 0; i < 2; i++)
     {
-      float delta = i == 0 ? -0.1f : 0.1f;
+      int dir = i == 0 ? -1 : 1;
       TextView b = text(i == 0 ? "−" : "+", 24, true, mColors.text);
       b.setGravity(Gravity.CENTER);
       b.setBackground(MotoColors.oval(mColors.surfaceHigh));
       b.setOnClickListener(v -> {
-        float speed = Math.round((MotoVoices.speed(this) + delta) * 10) / 10f;
-        MotoVoices.setSpeed(this, Math.max(0.7f, Math.min(1.5f, speed)));
-        show.run();
+        onStep.apply(dir);
+        value.setText(label.get());
       });
       if (i == 1)
         step.addView(value, new LinearLayout.LayoutParams(dp(62), ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -522,12 +542,20 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   @NonNull
   private View themeCard()
   {
-    LinearLayout card = card("Theme");
-    card.addView(text("Auto follows the light sensor.", 13, false, mColors.textDim));
+    LinearLayout card = bareCard();
+    card.addView(caption("Theme"));
     mThemeRow = new LinearLayout(this);
-    mThemeRow.setOrientation(LinearLayout.HORIZONTAL);
-    mThemeRow.setPadding(0, dp(10), 0, 0);
-    card.addView(mThemeRow);
+    mThemeRow.setPadding(dp(4), dp(4), dp(4), dp(4));
+    mThemeRow.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(16)));
+    LinearLayout.LayoutParams lp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    lp.topMargin = dp(8);
+    card.addView(mThemeRow, lp);
+    mThemeHint = text("", 14, false, mColors.textDim);
+    mThemeHint.setPadding(dp(2), dp(6), 0, dp(4));
+    card.addView(mThemeHint);
+    addSwitchRow(card, "Falling petals", "Over your own splash", MotoSplash.petals(this),
+                 on -> MotoSplash.setPetals(this, on));
     return card;
   }
 
@@ -539,59 +567,99 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     for (String[] m : modes)
     {
       boolean on = m[0].equals(current);
-      TextView t = text(m[1], 15, true, on ? 0xFFFFFFFF : mColors.text);
+      TextView t = text(m[1], 16, true, on ? mColors.onAccent : mColors.text);
       t.setGravity(Gravity.CENTER);
-      t.setBackground(MotoColors.rounded(on ? mColors.accent : mColors.surfaceHigh, dp(20)));
+      t.setBackground(on ? MotoColors.rounded(mColors.accent, dp(12)) : null);
       t.setOnClickListener(v -> {
         getSharedPreferences("moto", Context.MODE_PRIVATE).edit().putString("forced_theme", m[0]).apply();
         renderTheme();
       });
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1f);
-      lp.rightMargin = dp(8);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(48), 1f);
+      lp.leftMargin = mThemeRow.getChildCount() > 0 ? dp(4) : 0;
       mThemeRow.addView(t, lp);
     }
+    mThemeHint.setText(current.equals("auto") ? "Auto: light sensor · now " + (mColors.dark ? "Dark" : "Light")
+                                              : "Always " + current);
   }
 
   @NonNull
   private View ignitionCard()
   {
-    LinearLayout card = card("Ignition automation");
+    LinearLayout card = bareCard();
     card.setVisibility(View.GONE);
     MotoRoot.check(granted -> {
       if (!isFinishing())
         card.setVisibility(granted ? View.VISIBLE : View.GONE);
     });
-    card.addView(switchRow("Follow the ignition", "Wakes and sleeps with the charger",
-                           "Charger plugged: wake, location and Bluetooth on, airplane off. Unplugged: screen off, "
-                               + "location off and airplane on after 15 s, Bluetooth off after 10 min. Bluetooth "
-                               + "also goes off after 10 min with no device connected. Needs root.",
-                           MotoIgnitionService.isEnabled(this), on -> MotoIgnitionService.setEnabled(this, on)));
-    card.addView(switchRow("Power off when parked", "Off after 48 h unplugged",
-                           "Turns the phone off after 48 h unplugged. Most phones won't turn back on by themselves "
-                               + "when the bike starts, so leave this off unless yours boots on charger.",
-                           MotoIgnitionService.isAutoOffEnabled(this),
-                           on -> MotoIgnitionService.setAutoOffEnabled(this, on)));
+    card.addView(caption("Ignition"));
+    addSwitchRow(card, "Follow the ignition", "Wakes and sleeps with the charger", MotoIgnitionService.isEnabled(this),
+                 on -> MotoIgnitionService.setEnabled(this, on));
+    addSwitchRow(card, "Power off when parked", "After unplugged for", MotoIgnitionService.isAutoOffEnabled(this),
+                 on -> MotoIgnitionService.setAutoOffEnabled(this, on));
+    int step = MotoIgnitionService.AUTO_OFF_STEP_HOURS;
+    addSetupRow(
+        card, "Off after", "", mColors.textDim,
+        stepper(()
+                    -> MotoIgnitionService.autoOffHours(this) + " h",
+                dir -> MotoIgnitionService.setAutoOffHours(this, MotoIgnitionService.autoOffHours(this) + dir * step)));
     return card;
   }
 
-  /// System pop-ups cover the map; RYDNEX shows the same notifications in its own banner. Needs root to change.
-  private View popupsCard()
+  @NonNull
+  private View roadCard()
   {
-    LinearLayout card = card("System notifications");
-    card.setVisibility(View.GONE);
-    MotoRoot.check(granted -> {
-      if (!isFinishing())
-        card.setVisibility(granted ? View.VISIBLE : View.GONE);
-    });
+    LinearLayout card = bareCard();
+    card.addView(caption("On the road"));
+    // System pop-ups cover the map; RYDNEX shows the same notifications in its own banner. Needs root.
     SharedPreferences prefs = getSharedPreferences("moto", MODE_PRIVATE);
-    card.addView(switchRow("Hide system pop-ups", "Keeps Android pop-ups off the map",
-                           "Stops Android's notification pop-ups over the map. Notifications still show in RYDNEX "
-                               + "and in the notification shade, with their sounds. Needs root.",
-                           prefs.getBoolean("hide_popups", false), on -> {
-                             prefs.edit().putBoolean("hide_popups", on).apply();
-                             MotoRoot.run("settings put global heads_up_notifications_enabled " + (on ? 0 : 1));
-                           }));
+    View popups = addSwitchRow(card, "Hide system pop-ups", "Keeps Android pop-ups off the map",
+                               prefs.getBoolean("hide_popups", false), on -> {
+                                 prefs.edit().putBoolean("hide_popups", on).apply();
+                                 MotoRoot.run("settings put global heads_up_notifications_enabled " + (on ? 0 : 1));
+                               });
+    double meters = 0;
+    long from = MotoTripsActivity.startOfWeek();
+    for (MotoTrips.Trip t : MotoTrips.get(this).load())
+      if (t.start >= from)
+        meters += t.meters;
+    addSetupRow(card, "Trips this week", MotoTripsActivity.km(meters) + " · auto recorded", mColors.textDim,
+                button("Open", false, v -> startActivity(new Intent(this, MotoTripsActivity.class))));
+    View divider = card.getChildAt(card.indexOfChild(popups) + 1);
+    popups.setVisibility(View.GONE);
+    divider.setVisibility(View.GONE);
+    MotoRoot.check(granted -> {
+      if (isFinishing())
+        return;
+      popups.setVisibility(granted ? View.VISIBLE : View.GONE);
+      divider.setVisibility(granted ? View.VISIBLE : View.GONE);
+    });
     return card;
+  }
+
+  @NonNull
+  private View addSwitchRow(@NonNull LinearLayout card, @NonNull String title, @NonNull String sub, boolean value,
+                            @NonNull BoolSink sink)
+  {
+    SwitchCompat sw = new SwitchCompat(this);
+    sw.setChecked(value);
+    sw.setScaleX(1.25f);
+    sw.setScaleY(1.25f);
+    sw.setOnCheckedChangeListener((b, on) -> sink.set(on));
+    View row = addSetupRow(card, title, sub, mColors.textDim, sw);
+    row.setOnClickListener(v -> sw.toggle());
+    return row;
+  }
+
+  @NonNull
+  private ImageView infoButton(@NonNull String title, @NonNull String body)
+  {
+    ImageView info = new ImageView(this);
+    info.setImageResource(app.organicmaps.R.drawable.ic_moto_info);
+    info.setColorFilter(mColors.textDim);
+    info.setPadding(dp(12), dp(12), dp(12), dp(12));
+    info.setContentDescription("More");
+    info.setOnClickListener(v -> sheet(title, body, new String[0], "", () -> {}));
+    return info;
   }
 
   @NonNull
@@ -618,26 +686,30 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   @NonNull
   private View updateCard()
   {
-    LinearLayout card = card("RYDNEX " + MotoUpdater.currentVersion());
-    View title = card.getChildAt(0);
-    card.removeView(title);
-    LinearLayout head = new LinearLayout(this);
-    head.setOrientation(LinearLayout.HORIZONTAL);
-    head.setGravity(Gravity.CENTER_VERTICAL);
-    head.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    TextView action = pill("Check again", v -> {});
-    head.addView(action, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)));
-    card.addView(head);
-    TextView status = text("", 14, true, mColors.text);
+    LinearLayout card = bareCard();
+    card.addView(caption("RYDNEX"));
+    TextView version = text(MotoUpdater.currentVersion(), 32, true, mColors.text);
+    version.setPadding(0, dp(4), 0, 0);
+    card.addView(version);
+    TextView status = text("", 16, true, mColors.text);
     status.setMaxLines(3);
-    status.setPadding(0, dp(8), 0, 0);
+    status.setPadding(0, dp(4), 0, dp(10));
     card.addView(status);
-    TextView free = text("RYDNEX is free and not for sale. If you paid for it, ask for a refund and get the official "
-                             + "build from github.com/edgarjuvianno/moto-nav. Only official builds receive updates.",
-                         12, false, mColors.textDim);
-    free.setMaxLines(5);
-    free.setPadding(0, dp(8), 0, 0);
-    card.addView(free);
+    LinearLayout actionRow = new LinearLayout(this);
+    TextView action = button("Check again", false, v -> {});
+    actionRow.addView(action);
+    card.addView(actionRow);
+    LinearLayout freeRow = new LinearLayout(this);
+    freeRow.setGravity(Gravity.CENTER_VERTICAL);
+    freeRow.setPadding(0, dp(6), 0, 0);
+    freeRow.addView(text("Free, not for sale. Only official builds get updates.", 14, false, mColors.textDim),
+                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    freeRow.addView(infoButton("RYDNEX " + MotoUpdater.currentVersion(),
+                               "RYDNEX is free and not for sale. If you paid for it, ask for a refund and get the "
+                                   + "official build from github.com/edgarjuvianno/moto-nav. Only official builds "
+                                   + "receive updates.\n\nAndroid " + Build.VERSION.RELEASE + " · " + Build.MODEL),
+                    new LinearLayout.LayoutParams(dp(48), dp(48)));
+    card.addView(freeRow);
     MotoUpdater.InstallCallback progress = new MotoUpdater.InstallCallback() {
       @Override
       public void onProgress(int percent)
@@ -677,7 +749,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   {
     action.setText(label);
     action.setTextColor(primary ? mColors.onAccent : mColors.text);
-    action.setBackground(MotoColors.rounded(primary ? mColors.accent : mColors.surfaceHigh, dp(18)));
+    action.setBackground(MotoColors.rounded(primary ? mColors.accent : mColors.surfaceHigh, dp(24)));
   }
 
   private void checkUpdate(@NonNull TextView status, @NonNull TextView action,
@@ -706,7 +778,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       {
         status.setTextColor(mColors.ok);
         status.setText(
-            "✓ Up to date · checked "
+            "✓ Up to date · "
             + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.ENGLISH).format(new java.util.Date()));
         styleAction(action, "Check again", false);
         return;
@@ -1091,8 +1163,10 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     LinearLayout acts = new LinearLayout(this);
     acts.setGravity(Gravity.END);
     acts.setPadding(0, dp(14), 0, 0);
-    acts.addView(button("Not now", false, v -> dialog.dismiss()));
-    TextView go = button(action, true, v -> {
+    // Without an action it only explains: one OK.
+    if (!action.isEmpty())
+      acts.addView(button("Not now", false, v -> dialog.dismiss()));
+    TextView go = button(action.isEmpty() ? "OK" : action, true, v -> {
       dialog.dismiss();
       onAction.run();
     });
@@ -1128,41 +1202,39 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   @NonNull
   private View splashCard()
   {
-    LinearLayout card = card("Splash");
-    TextView hint = text("Shown when the screen turns on. Tap Light or Dark to pick a picture, such as your bike. "
-                             + "It's cropped to fill the screen, so keep the lower right clear for the loading bar.",
-                         13, false, mColors.textDim);
-    hint.setMaxLines(5);
-    card.addView(hint);
+    LinearLayout card = bareCard();
+    LinearLayout capRow = new LinearLayout(this);
+    capRow.setGravity(Gravity.CENTER_VERTICAL);
+    capRow.addView(caption("Splash"), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    capRow.addView(infoButton("Splash", "Shown when the screen turns on. Tap Light or Dark to pick a picture, such as "
+                                            + "your bike. It's cropped to fill the screen, so keep the lower right "
+                                            + "clear for the loading bar."),
+                   new LinearLayout.LayoutParams(dp(48), dp(48)));
+    card.addView(capRow);
     LinearLayout thumbs = new LinearLayout(this);
-    thumbs.setOrientation(LinearLayout.HORIZONTAL);
-    thumbs.setPadding(0, dp(10), 0, 0);
     mSplashLight = splashThumb(false);
     mSplashDark = splashThumb(true);
-    thumbs.addView(splashSlot("Light", mSplashLight),
+    thumbs.addView(splashSlot("Light", mSplashLight, !mColors.dark),
                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    View gap = new View(this);
-    thumbs.addView(gap, new LinearLayout.LayoutParams(dp(10), 1));
-    thumbs.addView(splashSlot("Dark", mSplashDark),
+    thumbs.addView(new View(this), new LinearLayout.LayoutParams(dp(10), 1));
+    thumbs.addView(splashSlot("Dark", mSplashDark, mColors.dark),
                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     card.addView(thumbs);
-    mSplashStatus = text("", 13, false, mColors.textDim);
-    mSplashStatus.setPadding(0, dp(6), 0, 0);
+    mSplashStatus = text("", 14, false, mColors.textDim);
+    mSplashStatus.setPadding(0, dp(4), 0, 0);
     card.addView(mSplashStatus);
     LinearLayout buttons = new LinearLayout(this);
-    buttons.setOrientation(LinearLayout.HORIZONTAL);
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(48));
-    lp.topMargin = dp(8);
-    lp.rightMargin = dp(10);
-    buttons.addView(pill("Preview", v -> previewSplash()), lp);
-    buttons.addView(pill("Use default", v -> {
+    buttons.setPadding(0, dp(8), 0, dp(4));
+    LinearLayout.LayoutParams lp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    lp.rightMargin = dp(8);
+    buttons.addView(button("Preview", false, v -> previewSplash()), lp);
+    buttons.addView(button("Use default", false, v -> {
                       MotoSplash.reset(this);
                       mSplashStatus.setText("Back to the default splash.");
                       renderSplashThumbs();
                     }), lp);
     card.addView(buttons);
-    card.addView(switchRow("Falling petals", "Red petals drift across your own splash picture.",
-                           MotoSplash.petals(this), on -> MotoSplash.setPetals(this, on)));
     renderSplashThumbs();
     return card;
   }
@@ -1183,14 +1255,24 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     return iv;
   }
 
+  /// The ring marks the picture showing now, the one for the current theme.
   @NonNull
-  private View splashSlot(@NonNull String label, @NonNull ImageView thumb)
+  private View splashSlot(@NonNull String label, @NonNull ImageView thumb, boolean now)
   {
     LinearLayout col = column();
-    col.addView(thumb, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(96)));
-    TextView t = text(label, 13, true, mColors.text);
+    android.widget.FrameLayout ring = new android.widget.FrameLayout(this);
+    ring.setPadding(dp(5), dp(5), dp(5), dp(5));
+    if (now)
+    {
+      android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+      d.setCornerRadius(dp(17));
+      d.setStroke(dp(3), mColors.accent);
+      ring.setBackground(d);
+    }
+    ring.addView(thumb, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(72)));
+    col.addView(ring);
+    TextView t = text(now ? label + " · now" : label, 14, true, mColors.text);
     t.setGravity(Gravity.CENTER);
-    t.setPadding(0, dp(4), 0, 0);
     col.addView(t);
     return col;
   }
@@ -1233,61 +1315,81 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   @NonNull
   private View statusCard()
   {
-    LinearLayout card = card("Device status");
-    mStatus = text("", 14, false, mColors.text);
-    mStatus.setLineSpacing(dp(3), 1f);
+    LinearLayout card = bareCard();
+    card.addView(caption("Device"));
+    String[] labels = {"Battery", "Batt °C", "Voltage", "CPU °C", "RAM free", "Storage"};
+    for (int r = 0; r < 2; r++)
+    {
+      LinearLayout row = new LinearLayout(this);
+      for (int c = 0; c < 3; c++)
+      {
+        LinearLayout tile = column();
+        tile.setPadding(dp(10), dp(8), dp(10), dp(8));
+        tile.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(14)));
+        tile.addView(text(labels[r * 3 + c], 14, false, mColors.textDim));
+        TextView value = text("—", 20, true, mColors.text);
+        value.setSingleLine(true);
+        tile.addView(value);
+        mTiles[r * 3 + c] = value;
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.leftMargin = c > 0 ? dp(8) : 0;
+        row.addView(tile, lp);
+      }
+      LinearLayout.LayoutParams lp =
+          new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      lp.topMargin = dp(8);
+      card.addView(row, lp);
+    }
+    mStatus = text("", 14, false, mColors.textDim);
+    mStatus.setPadding(0, dp(8), 0, dp(4));
     card.addView(mStatus);
     return card;
   }
 
+  private void tile(int index, @NonNull String value, boolean warn)
+  {
+    mTiles[index].setText(value);
+    mTiles[index].setTextColor(warn ? mColors.warn : mColors.text);
+  }
+
+  /// A tile turns amber when hot (over 45 °C) or low.
   private void renderStatus()
   {
     Intent b = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-    StringBuilder sb = new StringBuilder();
+    String state = "";
     if (b != null)
     {
-      int level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
-      int scale = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+      int level = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) * 100
+                / Math.max(1, b.getIntExtra(BatteryManager.EXTRA_SCALE, 100));
       float temp = b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f;
-      float volt = b.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) / 1000f;
       int plugged = b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
       int status = b.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
-      String state = status == BatteryManager.BATTERY_STATUS_CHARGING ? "charging"
-                   : status == BatteryManager.BATTERY_STATUS_FULL     ? "full"
-                   : plugged != 0                                     ? "plugged, not charging"
-                                                                      : "on battery";
-      sb.append(String.format(Locale.ENGLISH, "Battery  %d%% · %s\n", level * 100 / Math.max(1, scale), state));
-      sb.append(String.format(Locale.ENGLISH, "Battery temperature  %.1f °C\n", temp));
-      sb.append(String.format(Locale.ENGLISH, "Battery voltage  %.2f V\n", volt));
+      state = status == BatteryManager.BATTERY_STATUS_CHARGING ? "Charging · "
+            : status == BatteryManager.BATTERY_STATUS_FULL     ? "Full · "
+            : plugged != 0                                     ? "Plugged, not charging · "
+                                                               : "On battery · ";
+      tile(0, level + "%", level < 20);
+      tile(1, String.format(Locale.ENGLISH, "%.1f°", temp), temp > 45);
+      tile(2, String.format(Locale.ENGLISH, "%.2f V", b.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0) / 1000f), false);
     }
     float cpu = MotoThermal.cpuTemp();
     if (cpu > 0)
-      sb.append(String.format(Locale.ENGLISH, "CPU temperature  %.1f °C\n", cpu));
+      tile(3, String.format(Locale.ENGLISH, "%.1f°", cpu), cpu > 45);
     ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
     if (am != null)
     {
       ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
       am.getMemoryInfo(mi);
-      sb.append(String.format(Locale.ENGLISH, "Memory  %.1f of %.1f GB free\n", mi.availMem / 1e9, mi.totalMem / 1e9));
+      tile(4, String.format(Locale.ENGLISH, "%.1f GB", mi.availMem / 1e9), mi.lowMemory);
     }
-    StatFs fs = new StatFs(Environment.getDataDirectory().getPath());
-    sb.append(String.format(Locale.ENGLISH, "Storage  %.1f of %.1f GB free\n", fs.getAvailableBytes() / 1e9,
-                            fs.getTotalBytes() / 1e9));
-    long up = SystemClock.elapsedRealtime() / 60000;
-    sb.append(String.format(Locale.ENGLISH, "Uptime  %dh %02dm\n", up / 60, up % 60));
-    sb.append("Android ").append(Build.VERSION.RELEASE).append(" · ").append(Build.MODEL);
-    mStatus.setText(sb.toString());
+    double free = new StatFs(Environment.getDataDirectory().getPath()).getAvailableBytes() / 1e9;
+    tile(5, String.format(Locale.ENGLISH, "%.0f GB", free), free < 2);
+    mStatus.setText(state + "up " + SystemClock.elapsedRealtime() / 3_600_000L + " h");
   }
 
   private interface BoolSink
   {
     void set(boolean value);
-  }
-
-  @NonNull
-  private View switchRow(@NonNull String title, @NonNull String desc, boolean value, @NonNull BoolSink sink)
-  {
-    return switchRow(title, desc, null, value, sink);
   }
 
   /// A 52 dp row that toggles anywhere on it. With a full text, an info button opens it under the row.

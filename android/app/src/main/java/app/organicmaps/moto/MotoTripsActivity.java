@@ -353,7 +353,7 @@ public final class MotoTripsActivity extends AppCompatActivity
   }
 
   @NonNull
-  private static String km(double meters)
+  static String km(double meters)
   {
     return meters < 1000 ? Math.round(meters) + " m" : String.format(Locale.ENGLISH, "%.1f km", meters / 1000.0);
   }
@@ -371,7 +371,7 @@ public final class MotoTripsActivity extends AppCompatActivity
     return new SimpleDateFormat("HH:mm", Locale.ENGLISH).format(new Date(ms));
   }
 
-  private static long startOfWeek()
+  static long startOfWeek()
   {
     Calendar c = Calendar.getInstance();
     c.setTimeInMillis(startOfDay(0));

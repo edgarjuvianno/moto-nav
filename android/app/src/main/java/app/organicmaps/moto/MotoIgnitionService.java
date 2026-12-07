@@ -38,10 +38,12 @@ public final class MotoIgnitionService extends Service
   private static final long OFF_DELAY_MS = 15_000L;
   // Bluetooth goes off this long after the ignition is off, or after the last device left while it is on.
   private static final long BLUETOOTH_OFF_DELAY_MS = 10L * 60 * 1000;
-  private static final long SHUTDOWN_DELAY_MS = 48L * 60 * 60 * 1000;
   private static final String PREFS = "moto";
   private static final String KEY_ENABLED = "ignition";
   private static final String KEY_AUTO_OFF = "ignition_auto_off";
+  private static final String KEY_AUTO_OFF_HOURS = "ignition_auto_off_hours";
+  static final int AUTO_OFF_STEP_HOURS = 12;
+  static final int AUTO_OFF_MAX_HOURS = 96;
 
   private final Handler mHandler = new Handler(Looper.getMainLooper());
   @Nullable
@@ -99,6 +101,20 @@ public final class MotoIgnitionService extends Service
   public static boolean isAutoOffEnabled(@NonNull Context context)
   {
     return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_AUTO_OFF, false);
+  }
+
+  public static int autoOffHours(@NonNull Context context)
+  {
+    return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_AUTO_OFF_HOURS, 48);
+  }
+
+  /// Applies to the next unplug; a shutdown already pending is moved to the new time from now.
+  public static void setAutoOffHours(@NonNull Context context, int hours)
+  {
+    hours = Math.max(AUTO_OFF_STEP_HOURS, Math.min(AUTO_OFF_MAX_HOURS, hours));
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_AUTO_OFF_HOURS, hours).apply();
+    if (isAutoOffEnabled(context) && isEnabled(context) && !isPlugged(context))
+      scheduleShutdown(context);
   }
 
   public static void setAutoOffEnabled(@NonNull Context context, boolean enabled)
@@ -180,7 +196,7 @@ public final class MotoIgnitionService extends Service
     {
       if (isPlugged(context) || !isEnabled(context) || !isAutoOffEnabled(context))
         return;
-      Log.i(TAG, "Unplugged for 48 hours, powering off");
+      Log.i(TAG, "Unplugged for " + autoOffHours(context) + " hours, powering off");
       MotoRoot.run("svc power shutdown");
     }
   }
@@ -370,7 +386,8 @@ public final class MotoIgnitionService extends Service
   {
     AlarmManager am = context.getSystemService(AlarmManager.class);
     if (am != null)
-      am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + SHUTDOWN_DELAY_MS,
+      am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                              SystemClock.elapsedRealtime() + autoOffHours(context) * 3_600_000L,
                               shutdownIntent(context));
   }
 
