@@ -113,12 +113,12 @@ What you get:
 Setup:
 1. Install `RYDNEX-LINK-…apk` from [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest) on your main phone. If Google Play Protect says the app was blocked, see [Installing when Play Protect blocks it](#installing-when-play-protect-blocks-it) below.
 2. On the head unit, turn Bluetooth on. In **Settings → Setup**, switch on **Phone link**.
-3. On the head unit, open **Settings → Phone link → + Pair a phone**. Pairing stays open for 2 minutes.
-4. On the main phone, open RYDNEX LINK and tap **Pair**. Pick RYDNEX, then confirm the same code on both screens.
+3. On the head unit, open **Settings → Phone link → + Pair a phone**. It shows a 4-digit PIN; pairing stays open for 2 minutes.
+4. On the main phone, open RYDNEX LINK and tap **Pair with RYDNEX**. Pick RYDNEX, then type the PIN. The first time, Android shows the same 6 digits on both screens: tap **Pair** on both. After 3 wrong PINs pairing closes; tap **+ Pair a phone** again for a new PIN. RYDNEX LINK 1.6.0 or newer is needed to pair.
 5. In RYDNEX LINK, allow **Nearby devices** under **Needed** if it's still there. Then switch on the **Features** you want: **Forward notifications & calls**, **Weather on RYDNEX**, **Link status** and **Find phone**. Each one explains what Android will ask before the prompt, and everything off works without it. If Android won't give notification access, the app shows how to allow restricted settings (**App info → ⋮ → Allow restricted settings**).
 6. In RYDNEX LINK, open **Notifications** and switch on the apps you want on the bike. Every app starts off. Phone calls always come through.
 
-From then on the phone connects by itself within seconds of the head unit turning on. RYDNEX remembers every paired phone, but only the one in use connects. In **Settings → Phone link**, tap **Use** next to another phone to switch, **Rename** to change its name, or **Forget** to remove it.
+From then on the phone connects by itself within seconds of the head unit turning on. RYDNEX remembers every paired phone, but only the one in use connects. In **Settings → Phone link**, tap **Use** next to another phone to switch, **Rename** to change its name, or **Forget** to remove it. A forgotten phone shows **Forgotten** in RYDNEX LINK until you pair it again.
 
 ### Installing when Play Protect blocks it
 

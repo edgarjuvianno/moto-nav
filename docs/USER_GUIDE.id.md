@@ -115,12 +115,12 @@ Yang kamu dapat:
 Cara setup:
 1. Install `RYDNEX-LINK-…apk` dari [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest) di HP utama. Kalau Google Play Protect bilang app diblokir, lihat [Install saat diblokir Play Protect](#install-saat-diblokir-play-protect) di bawah.
 2. Di head unit, nyalakan Bluetooth. Di **Settings → Setup**, nyalakan **Phone link**.
-3. Di head unit, buka **Settings → Phone link → + Pair a phone**. Mode pairing terbuka selama 2 menit.
-4. Di HP utama, buka RYDNEX LINK dan tekan **Pair**. Pilih RYDNEX, lalu konfirmasi kode yang sama di kedua layar.
+3. Di head unit, buka **Settings → Phone link → + Pair a phone**. Head unit menampilkan PIN 4 digit; mode pairing terbuka selama 2 menit.
+4. Di HP utama, buka RYDNEX LINK dan tekan **Pair with RYDNEX**. Pilih RYDNEX, lalu ketik PIN-nya. Saat pertama kali, Android menampilkan 6 digit yang sama di kedua layar: tekan **Pair** di keduanya. Setelah 3 kali PIN salah, mode pairing ditutup; tekan **+ Pair a phone** lagi untuk PIN baru. Pairing butuh RYDNEX LINK 1.6.0 atau lebih baru.
 5. Di RYDNEX LINK, izinkan **Nearby devices** di bagian **Needed** kalau masih ada. Lalu nyalakan **Features** yang kamu mau: **Forward notifications & calls**, **Weather on RYDNEX**, **Link status**, dan **Find phone**. Tiap fitur menjelaskan apa yang akan diminta Android sebelum muncul prompt, dan yang dimatikan tidak butuh izin apa pun. Kalau Android tidak mau memberi akses notifikasi, app menunjukkan cara mengizinkan restricted settings (**App info → ⋮ → Allow restricted settings**).
 6. Di RYDNEX LINK, buka **Notifications** dan nyalakan app yang ingin tampil di motor. Semua app mati di awal. Telepon biasa selalu masuk.
 
-Setelah itu HP tersambung sendiri beberapa detik setelah head unit menyala. RYDNEX mengingat semua HP yang pernah di-pairing, tapi hanya HP yang dipakai yang tersambung. Di **Settings → Phone link**, tekan **Use** di sebelah HP lain untuk pindah, **Rename** untuk ganti nama, atau **Forget** untuk menghapusnya.
+Setelah itu HP tersambung sendiri beberapa detik setelah head unit menyala. RYDNEX mengingat semua HP yang pernah di-pairing, tapi hanya HP yang dipakai yang tersambung. Di **Settings → Phone link**, tekan **Use** di sebelah HP lain untuk pindah, **Rename** untuk ganti nama, atau **Forget** untuk menghapusnya. HP yang dihapus menampilkan **Forgotten** di RYDNEX LINK sampai di-pairing lagi.
 
 ### Install saat diblokir Play Protect
 
