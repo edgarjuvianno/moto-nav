@@ -67,7 +67,7 @@ android {
     println('VersionCode: ' + versionCode)
     applicationId rootProject.ext.appId
     buildConfigField 'String', 'SUPPORT_MAIL', '"edgarjuvianno2@gmail.com"'
-    buildConfigField 'String', 'MOTO_VERSION', "\"${project.findProperty('motoVersion') ?: '2.3.0'}\""
+    buildConfigField 'String', 'MOTO_VERSION', "\"${project.findProperty('motoVersion') ?: '2.4.0'}\""
     buildConfigField 'String', 'MOTO_MAPS_LATEST', "\"${project.findProperty('motoMapsLatest') ?: 'https://raw.githubusercontent.com/edgarjuvianno/moto-nav/main/maps/latest.json'}\""
     buildConfigField 'String', 'MOTO_UPDATE_API', "\"${project.findProperty('motoUpdateApi') ?: 'https://api.github.com/repos/edgarjuvianno/moto-nav/releases/latest'}\""
     // Should be customized in flavors.
