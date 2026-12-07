@@ -1,7 +1,5 @@
 package app.organicmaps;
 
-import static android.Manifest.permission.ACCESS_COARSE_LOCATION;
-import static android.Manifest.permission.ACCESS_FINE_LOCATION;
 
 import android.content.ComponentName;
 import android.content.Intent;
@@ -46,9 +44,6 @@ public class SplashActivity extends AppCompatActivity
   @SuppressWarnings("NotNullFieldNotInitialized")
   @NonNull
   private ActivityResultLauncher<Intent> mApiRequest;
-  @SuppressWarnings("NotNullFieldNotInitialized")
-  @NonNull
-  private ActivityResultLauncher<String[]> mPermissionRequest;
   @NonNull
   private ActivityResultLauncher<SharingUtils.SharingIntent> mShareLauncher;
 
@@ -71,8 +66,6 @@ public class SplashActivity extends AppCompatActivity
     // https://github.com/organicmaps/organicmaps/issues/11938
     if (Build.VERSION.SDK_INT > Build.VERSION_CODES.S_V2)
       getSplashScreen().setOnExitAnimationListener(SplashScreenView::remove);
-    mPermissionRequest = registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(),
-                                                   result -> Config.setLocationRequested());
     mApiRequest = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
       setResult(result.getResultCode(), result.getData());
       finish();
@@ -95,12 +88,7 @@ public class SplashActivity extends AppCompatActivity
     super.onResume();
     if (mCanceled)
       return;
-    if (!Config.isLocationRequested() && !LocationUtils.checkLocationPermission(this))
-    {
-      Logger.d(TAG, "Requesting location permissions");
-      mPermissionRequest.launch(new String[] {ACCESS_COARSE_LOCATION, ACCESS_FINE_LOCATION});
-      return;
-    }
+    // RYDNEX asks for location from Settings › Setup or the map, never on its own at start.
 
     UiThread.runLater(mInitCoreDelayedTask, DELAY);
   }
@@ -116,8 +104,6 @@ public class SplashActivity extends AppCompatActivity
   protected void onDestroy()
   {
     super.onDestroy();
-    mPermissionRequest.unregister();
-    mPermissionRequest = null;
     mApiRequest.unregister();
     mApiRequest = null;
   }

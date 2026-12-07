@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.role.RoleManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Build;
@@ -17,15 +18,10 @@ public final class MotoSetup
 {
   public enum Item
   {
-    HOME("Home screen", "Make RYDNEX your home app so it opens on wake", true),
-    LOCATION("Location", "Needed for the map, speed and navigation", true),
-    NOTIFICATIONS("Notifications", "Map download and update progress", false),
-    VOICE("Guidance voice", "Download a voice to hear turn-by-turn directions", true),
-    MICROPHONE("Microphone", "Needed for voice commands", true),
-    VOICE_INPUT("Voice commands model", "Download Whisper to give voice commands", true),
-    MEDIA("Music controls", "Shows the song playing and lets you skip tracks", false),
-    NEARBY("Phone link", "Nearby devices permission to connect your main phone", false),
-    INTERCOM("Intercom voice button", "Use your intercom's redial to start voice commands", false);
+    HOME("Home screen", "Opens RYDNEX on wake", true),
+    LOCATION("Location", "Map, speed, navigation", true),
+    VOICE("Guidance voice", "63 MB · works offline", true),
+    NOTIFICATIONS("Notifications", "Map download progress", false);
 
     public final String title;
     public final String description;
@@ -39,7 +35,103 @@ public final class MotoSetup
     }
   }
 
+  /// Optional features: off until the rider turns them on, and each asks for its permissions only then.
+  public enum Feature
+  {
+    VOICE_COMMANDS("Voice commands", "Microphone + speech model", "microphone", "voice_commands",
+                   "Say \"navigate to …\", \"next song\" or \"find a gas station\" after tapping the mic button.",
+                   new String[] {"✓ Microphone: Android asks to let RYDNEX record audio",
+                                 "✓ Speech model: pick one under Voice, it works offline",
+                                 "✕ Audio stays on this head unit. Turn off any time."}),
+    MUSIC("Music controls", "Notification access", "notification access", "music_controls",
+          "Shows the song playing on the home screen and lets you pause or skip tracks.",
+          new String[] {"✓ Notification access: Android will open its settings page",
+                        "✓ Reads only the song that is playing",
+                        "✕ Nothing leaves this head unit. Turn off any time."}),
+    PHONE_LINK("Phone link", "Nearby devices", "nearby devices", "phone_link",
+               "Connects RYDNEX LINK on your phone for notifications, calls and weather.",
+               new String[] {"✓ Nearby devices: Android asks to let RYDNEX find your phone",
+                             "✓ Only the phone you pair connects",
+                             "✕ No internet needed, nothing is uploaded. Turn off any time."}),
+    INTERCOM("Intercom button", "Redial starts voice", "call access", "intercom_redial",
+             "Press redial on your intercom to start a voice command instead of calling.",
+             new String[] {"✓ Android asks to let RYDNEX handle outgoing calls",
+                           "✓ Call history: removes the fake redial call it catches",
+                           "✕ Never uploads or shares your calls. Turn off any time."});
+
+    public final String title;
+    /// What it needs, shown under the title while off.
+    public final String needs;
+    /// The permission in a sentence: "microphone was removed".
+    public final String permission;
+    final String key;
+    public final String explain;
+    public final String[] lines;
+
+    Feature(@NonNull String title, @NonNull String needs, @NonNull String permission, @NonNull String key,
+            @NonNull String explain, @NonNull String[] lines)
+    {
+      this.title = title;
+      this.needs = needs;
+      this.permission = permission;
+      this.key = key;
+      this.explain = explain;
+      this.lines = lines;
+    }
+  }
+
+  private static final String PREFS = "moto";
+
   private MotoSetup() {}
+
+  /// The rider's choice. Installs from before the switches keep what they had already allowed.
+  public static boolean wanted(@NonNull Context c, @NonNull Feature f)
+  {
+    SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    if (!p.contains(f.key))
+      return granted(c, f);
+    return p.getBoolean(f.key, false);
+  }
+
+  public static void setWanted(@NonNull Context c, @NonNull Feature f, boolean on)
+  {
+    c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(f.key, on).apply();
+  }
+
+  public static boolean isOn(@NonNull Context c, @NonNull Feature f)
+  {
+    return wanted(c, f) && granted(c, f);
+  }
+
+  /// Turned on, but its permission was taken away in Android settings.
+  public static boolean wasRemoved(@NonNull Context c, @NonNull Feature f)
+  {
+    return wanted(c, f) && !granted(c, f);
+  }
+
+  public static boolean granted(@NonNull Context c, @NonNull Feature f)
+  {
+    switch (f)
+    {
+    case VOICE_COMMANDS: return granted(c, Manifest.permission.RECORD_AUDIO);
+    case MUSIC: return NotificationManagerCompat.getEnabledListenerPackages(c).contains(c.getPackageName());
+    case PHONE_LINK: return granted(c, nearbyPermissions());
+    case INTERCOM: return granted(c, callLogPermissions()) && holdsRole(c, RoleManager.ROLE_CALL_REDIRECTION);
+    }
+    return false;
+  }
+
+  @NonNull
+  public static String[] permissionsFor(@NonNull Feature f)
+  {
+    switch (f)
+    {
+    case VOICE_COMMANDS: return new String[] {Manifest.permission.RECORD_AUDIO};
+    case PHONE_LINK: return nearbyPermissions();
+    case INTERCOM: return callLogPermissions();
+    default: return new String[0];
+    }
+  }
 
   @NonNull
   public static List<Item> items(@NonNull Context c)
@@ -48,10 +140,6 @@ public final class MotoSetup
     for (Item i : Item.values())
     {
       if (i == Item.NOTIFICATIONS && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU)
-        continue;
-      if (i == Item.NEARBY && Build.VERSION.SDK_INT < Build.VERSION_CODES.S)
-        continue;
-      if (i == Item.INTERCOM && !MotoCallRedirect.isEnabled(c))
         continue;
       out.add(i);
     }
@@ -67,11 +155,6 @@ public final class MotoSetup
     case NOTIFICATIONS:
       return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || granted(c, Manifest.permission.POST_NOTIFICATIONS);
     case VOICE: return MotoVoices.selected(c) != null;
-    case MICROPHONE: return granted(c, Manifest.permission.RECORD_AUDIO);
-    case VOICE_INPUT: return MotoAsr.selected(c) != null;
-    case MEDIA: return NotificationManagerCompat.getEnabledListenerPackages(c).contains(c.getPackageName());
-    case NEARBY: return granted(c, nearbyPermissions());
-    case INTERCOM: return granted(c, callLogPermissions()) && holdsRole(c, RoleManager.ROLE_CALL_REDIRECTION);
     }
     return true;
   }
@@ -90,13 +173,12 @@ public final class MotoSetup
   {
     switch (item)
     {
-    case LOCATION: return new String[] {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION};
+    case LOCATION:
+      return new String[] {Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION};
     case NOTIFICATIONS:
       return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-               ? new String[] {Manifest.permission.POST_NOTIFICATIONS} : new String[0];
-    case MICROPHONE: return new String[] {Manifest.permission.RECORD_AUDIO};
-    case NEARBY: return nearbyPermissions();
-    case INTERCOM: return callLogPermissions();
+        ? new String[] {Manifest.permission.POST_NOTIFICATIONS}
+        : new String[0];
     default: return new String[0];
     }
   }
@@ -105,8 +187,8 @@ public final class MotoSetup
   static String[] nearbyPermissions()
   {
     return Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-             ? new String[] {Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE}
-             : new String[0];
+      ? new String[] {Manifest.permission.BLUETOOTH_CONNECT, Manifest.permission.BLUETOOTH_ADVERTISE}
+      : new String[0];
   }
 
   @NonNull

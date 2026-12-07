@@ -86,11 +86,7 @@ public final class MotoCallRedirect extends CallRedirectionService
 
   public static boolean isEnabled(@NonNull Context c)
   {
-    SharedPreferences p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-    // Riders who set it up before the switch existed keep it on.
-    if (!p.contains(KEY_ENABLED))
-      return MotoSetup.isDone(c, MotoSetup.Item.INTERCOM);
-    return p.getBoolean(KEY_ENABLED, false);
+    return MotoSetup.wanted(c, MotoSetup.Feature.INTERCOM);
   }
 
   public static void setEnabled(@NonNull Context c, boolean enabled)

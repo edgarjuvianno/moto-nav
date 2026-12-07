@@ -630,6 +630,17 @@ public final class MotoLinkServer
     open();
   }
 
+  /// Phone link turned off in Settings.
+  public void stop()
+  {
+    if (!mStarted)
+      return;
+    mStarted = false;
+    mContext.unregisterReceiver(mAdapterReceiver);
+    mContext.unregisterReceiver(mBatteryReceiver);
+    close();
+  }
+
   public boolean isStarted()
   {
     return mStarted;
@@ -796,7 +807,7 @@ public final class MotoLinkServer
 
   private void open()
   {
-    if (mServer != null)
+    if (mServer != null || !mStarted)
       return;
     BluetoothManager manager = (BluetoothManager) mContext.getSystemService(Context.BLUETOOTH_SERVICE);
     BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();

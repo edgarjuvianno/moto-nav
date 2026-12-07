@@ -16,7 +16,6 @@ import android.os.SystemClock;
 import android.view.KeyEvent;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.core.app.NotificationManagerCompat;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
@@ -78,7 +77,7 @@ public final class MotoMedia
 
   public boolean hasAccess()
   {
-    return NotificationManagerCompat.getEnabledListenerPackages(mContext).contains(mContext.getPackageName());
+    return MotoSetup.isOn(mContext, MotoSetup.Feature.MUSIC);
   }
 
   public void start()

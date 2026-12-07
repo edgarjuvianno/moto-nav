@@ -1062,7 +1062,10 @@ public final class MotoBar extends LinearLayout
     mRecentre.setBackground(MotoColors.rounded(0xFFFFFFFF, dp(22)));
     mRecentre.setElevation(dp(8));
     mRecentre.setVisibility(GONE);
-    mRecentre.setOnClickListener(v -> app.organicmaps.sdk.location.LocationState.nativeSwitchToNextMode());
+    mRecentre.setOnClickListener(v -> {
+      Config.setLocationRequested();
+      app.organicmaps.sdk.location.LocationState.nativeSwitchToNextMode();
+    });
     mEndNav = new TextView(activity);
     mEndNav.setText("✕");
     mEndNav.setContentDescription("End navigation");
@@ -1205,7 +1208,9 @@ public final class MotoBar extends LinearLayout
     texts.addView(mArtist);
     mTitle.setOnClickListener(v -> {
       if (!mMediaAccess)
-        runUnlocked(() -> MotoApps.start(mActivity, new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        runUnlocked(()
+                        -> mActivity.startActivity(new Intent(mActivity, MotoSettingsActivity.class)
+                                                       .putExtra(MotoSettingsActivity.EXTRA_SETUP, true)));
     });
     LayoutParams textsLp = new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
     textsLp.leftMargin = dp(9);
@@ -2136,8 +2141,8 @@ public final class MotoBar extends LinearLayout
     if (!mMediaAccess)
     {
       mTitle.setCompoundDrawablesRelative(null, null, null, null);
-      mTitle.setText("Media controls");
-      mArtist.setText("Tap to allow notification access");
+      mTitle.setText("Music controls off");
+      mArtist.setText("Turn on in Settings");
     }
     else if (title != null)
     {
@@ -2450,7 +2455,8 @@ public final class MotoBar extends LinearLayout
     mMedia.setListener(this);
     mMedia.start();
     MotoAsr.warmUp(mActivity);
-    MotoLinkServer.get(mActivity).start();
+    if (MotoSetup.isOn(mActivity, MotoSetup.Feature.PHONE_LINK))
+      MotoLinkServer.get(mActivity).start();
     MotoLinkServer.get(mActivity).setPhoneListener(this);
     MotoMediaListener.setListener(this);
     mLastSunCheck = 0;
@@ -2469,6 +2475,7 @@ public final class MotoBar extends LinearLayout
   {
     hideStatusBar();
     syncForcedTheme();
+    mMic.setVisibility(MotoSetup.isOn(mActivity, MotoSetup.Feature.VOICE_COMMANDS) ? VISIBLE : GONE);
     MotoCallRedirect.install(mActivity);
     if (MotoLinkServer.get(mActivity).isFinding())
       showFindBanner();
@@ -3337,12 +3344,9 @@ public final class MotoBar extends LinearLayout
         toast("Download a voice input model in Settings");
       return;
     }
-    if (ContextCompat.checkSelfPermission(mActivity, Manifest.permission.RECORD_AUDIO)
-        != PackageManager.PERMISSION_GRANTED)
+    if (!MotoSetup.isOn(mActivity, MotoSetup.Feature.VOICE_COMMANDS))
     {
-      androidx.core.app.ActivityCompat.requestPermissions(mActivity, new String[] {Manifest.permission.RECORD_AUDIO},
-                                                          7310);
-      toast("Allow the microphone, then tap the mic again");
+      toast("Turn on Voice commands in Settings › Setup");
       return;
     }
     if (MotoAsr.isListening())

@@ -65,15 +65,17 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private int mPage = -1;
   private TextView mTitle;
   private View mSetupDot;
-  private TextView mSetupSummary;
-  private LinearLayout mSetupList;
+  private LinearLayout mNeededCard;
+  private LinearLayout mFeaturesCard;
   @Nullable
-  private MotoSetup.Item mPendingSetup;
+  private MotoSetup.Feature mPendingFeature;
+  // Music controls sent the rider to Android's notification access page.
+  private boolean mAwaitingMusic;
   private final ActivityResultLauncher<String[]> mSetupPermissions =
       registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
-        MotoSetup.Item item = mPendingSetup;
-        boolean denied = result.containsValue(false);
-        if (denied)
+        MotoSetup.Feature feature = mPendingFeature;
+        mPendingFeature = null;
+        if (result.containsValue(false))
         {
           boolean canAsk = false;
           for (String p : result.keySet())
@@ -85,21 +87,18 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
                                      android.net.Uri.parse("package:" + getPackageName())));
           }
         }
-        else if (item == MotoSetup.Item.NEARBY)
-        {
-          MotoLinkServer.get(this).start();
-        }
-        else if (item == MotoSetup.Item.INTERCOM)
-        {
-          MotoCallRedirect.install(this);
-          if (!MotoSetup.holdsRole(this, android.app.role.RoleManager.ROLE_CALL_REDIRECTION))
-            requestRole(android.app.role.RoleManager.ROLE_CALL_REDIRECTION);
-        }
+        else if (feature != null)
+          onFeatureAllowed(feature);
         renderSetup();
       });
   private final ActivityResultLauncher<Intent> mSetupRole =
       registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), r -> {
-        MotoCallRedirect.install(this);
+        MotoSetup.Feature feature = mPendingFeature;
+        mPendingFeature = null;
+        if (feature == MotoSetup.Feature.INTERCOM && MotoSetup.granted(this, feature))
+          MotoCallRedirect.setEnabled(this, true);
+        else
+          MotoCallRedirect.install(this);
         renderSetup();
       });
 
@@ -172,7 +171,9 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
 
     android.widget.FrameLayout pages = new android.widget.FrameLayout(this);
     // Today's cards, one rail item each; the new page designs replace them milestone by milestone.
-    mPages[PAGE_SETUP] = page(setupCard(), null);
+    mNeededCard = bareCard();
+    mFeaturesCard = bareCard();
+    mPages[PAGE_SETUP] = page(mNeededCard, mFeaturesCard);
     mPages[PAGE_PHONE_LINK] = page(phoneLinkCard(), null);
     mPages[PAGE_VOICE] = page(voiceCard(), asrCard());
     mPages[3] = page(ignitionCard(), popupsCard());
@@ -189,8 +190,10 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       first = savedInstanceState.getInt(KEY_PAGE, PAGE_SETUP);
     else if (getIntent().getBooleanExtra(EXTRA_UPDATE_NOW, false))
       first = PAGE_ABOUT;
+    else if (getIntent().getBooleanExtra(EXTRA_SETUP, false))
+      first = PAGE_SETUP;
     else
-      first = setupStepsLeft() > 0 ? PAGE_SETUP : PAGE_PHONE_LINK;
+      first = MotoSetup.missingRequired(this) > 0 ? PAGE_SETUP : PAGE_PHONE_LINK;
     showPage(first);
 
     ViewCompat.setOnApplyWindowInsetsListener(root, (v, insets) -> {
@@ -282,15 +285,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     mTitle.setText(PAGES[index]);
   }
 
-  private int setupStepsLeft()
-  {
-    int left = 0;
-    for (MotoSetup.Item item : MotoSetup.items(this))
-      if (item.required && !MotoSetup.isDone(this, item))
-        left++;
-    return left;
-  }
-
   @Override
   protected void onResume()
   {
@@ -303,6 +297,14 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     renderVoices();
     renderAsr();
     renderTheme();
+    if (mAwaitingMusic)
+    {
+      mAwaitingMusic = false;
+      if (MotoSetup.granted(this, MotoSetup.Feature.MUSIC))
+        MotoSetup.setWanted(this, MotoSetup.Feature.MUSIC, true);
+      else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        restrictedSettingsSheet();
+    }
     renderSetup();
     MotoLinkServer.get(this).setListener(this::renderPhoneLink);
     mHandler.post(mStatusTick);
@@ -458,14 +460,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     mAsrList = new LinearLayout(this);
     mAsrList.setOrientation(LinearLayout.VERTICAL);
     card.addView(mAsrList);
-    card.addView(switchRow("Intercom redial starts voice", "Redial listens instead of calling",
-                           "Redial on your intercom starts listening instead of calling your last number.",
-                           MotoCallRedirect.isEnabled(this), on -> {
-                             MotoCallRedirect.setEnabled(this, on);
-                             if (on && !MotoSetup.isDone(this, MotoSetup.Item.INTERCOM))
-                               fixSetup(MotoSetup.Item.INTERCOM);
-                             renderSetup();
-                           }));
     return card;
   }
 
@@ -671,6 +665,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
 
   /// Settings opened from the update alert: install the newer version right away.
   static final String EXTRA_UPDATE_NOW = "update_now";
+  /// Opened from a feature that is off, such as the music card.
+  static final String EXTRA_SETUP = "setup";
 
   private void styleAction(@NonNull TextView action, @NonNull String label, boolean primary)
   {
@@ -807,94 +803,147 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   }
 
   @NonNull
-  private View setupCard()
+  private LinearLayout bareCard()
   {
-    LinearLayout card = card("Setup");
-    mSetupSummary = text("", 13, false, mColors.textDim);
-    card.addView(mSetupSummary);
-    mSetupList = column();
-    mSetupList.setPadding(0, dp(6), 0, 0);
-    card.addView(mSetupList);
-    return card;
+    LinearLayout c = column();
+    c.setPadding(dp(14), dp(10), dp(14), dp(10));
+    c.setBackground(MotoColors.rounded(mColors.card, dp(20)));
+    LinearLayout.LayoutParams lp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    lp.setMargins(dp(4), dp(4), dp(4), dp(8));
+    c.setLayoutParams(lp);
+    return c;
+  }
+
+  @NonNull
+  private TextView caption(@NonNull String s)
+  {
+    TextView t = text(s.toUpperCase(Locale.ROOT), 13, true, mColors.textDim);
+    t.setLetterSpacing(0.05f);
+    t.setPadding(0, dp(2), 0, 0);
+    return t;
   }
 
   private void renderSetup()
   {
-    if (mSetupList == null)
+    if (mNeededCard == null)
       return;
-    mSetupList.removeAllViews();
-    java.util.List<MotoSetup.Item> required = new java.util.ArrayList<>();
-    java.util.List<MotoSetup.Item> optional = new java.util.ArrayList<>();
-    for (MotoSetup.Item item : MotoSetup.items(this))
-      if (!MotoSetup.isDone(this, item))
-        (item.required ? required : optional).add(item);
-    // Unfinished setup spans the page so the first thing to do is on top; required and optional sit side by side.
-    boolean wide = !required.isEmpty();
-    mSetupDot.setVisibility(wide ? View.VISIBLE : View.GONE);
-    LinearLayout requiredList = column();
-    LinearLayout optionalList = requiredList;
-    if (wide && !optional.isEmpty())
+    java.util.List<MotoSetup.Item> items = MotoSetup.items(this);
+    int needed = 0;
+    int done = 0;
+    for (MotoSetup.Item item : items)
+      if (item.required)
+      {
+        needed++;
+        if (MotoSetup.isDone(this, item))
+          done++;
+      }
+    mSetupDot.setVisibility(done < needed ? View.VISIBLE : View.GONE);
+
+    mNeededCard.removeAllViews();
+    mNeededCard.addView(caption("Needed · " + done + " of " + needed + " done"));
+    LinearLayout bar = new LinearLayout(this);
+    bar.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(3)));
+    View fill = new View(this);
+    fill.setBackground(MotoColors.rounded(mColors.accent, dp(3)));
+    bar.addView(fill, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, done));
+    bar.addView(new View(this), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, needed - done));
+    LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6));
+    barLp.topMargin = dp(6);
+    mNeededCard.addView(bar, barLp);
+    for (MotoSetup.Item item : items)
     {
-      mSetupList.setOrientation(LinearLayout.HORIZONTAL);
-      optionalList = column();
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-      lp.leftMargin = dp(24);
-      mSetupList.addView(requiredList, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-      mSetupList.addView(optionalList, lp);
+      View action;
+      if (MotoSetup.isDone(this, item))
+        action = text("✓", 16, true, mColors.ok);
+      else
+      {
+        String label = item == MotoSetup.Item.VOICE ? "Download" : item == MotoSetup.Item.HOME ? "Set" : "Allow";
+        action = button(label, item.required, v -> fixSetup(item));
+      }
+      addSetupRow(mNeededCard, item.title, item.description, mColors.textDim, action);
     }
-    else
+
+    mFeaturesCard.removeAllViews();
+    int on = 0;
+    for (MotoSetup.Feature f : MotoSetup.Feature.values())
+      if (MotoSetup.isOn(this, f))
+        on++;
+    mFeaturesCard.addView(caption("Features · " + (on == 0 ? "off" : on + " on")));
+    for (MotoSetup.Feature f : MotoSetup.Feature.values())
     {
-      mSetupList.setOrientation(LinearLayout.VERTICAL);
-      mSetupList.addView(requiredList);
+      if (MotoSetup.wasRemoved(this, f))
+      {
+        addSetupRow(mFeaturesCard, f.title, "Turned off · " + f.permission + " was removed", mColors.warn,
+                    button("Turn on", true, v -> turnOn(f)));
+        continue;
+      }
+      boolean isOn = MotoSetup.isOn(this, f);
+      SwitchCompat sw = new SwitchCompat(this);
+      sw.setChecked(isOn);
+      sw.setScaleX(1.25f);
+      sw.setScaleY(1.25f);
+      sw.setOnCheckedChangeListener((b, checked) -> {
+        if (checked)
+        {
+          // Stays off until Android allows it.
+          b.setChecked(false);
+          turnOn(f);
+        }
+        else
+          turnOff(f);
+      });
+      View row = addSetupRow(mFeaturesCard, f.title, isOn ? "On · " + f.permission + " allowed" : f.needs,
+                             mColors.textDim, sw);
+      row.setOnClickListener(v -> sw.toggle());
     }
-    for (MotoSetup.Item item : required)
-      requiredList.addView(setupRow(item, false));
-    if (!optional.isEmpty())
-    {
-      TextView h = text("Optional", 13, true, mColors.textDim);
-      h.setPadding(0, dp(optionalList.getChildCount() == 0 ? 2 : 10), 0, dp(2));
-      optionalList.addView(h);
-      for (MotoSetup.Item item : optional)
-        optionalList.addView(setupRow(item, false));
-    }
-    if (!required.isEmpty())
-      mSetupSummary.setText(required.size() + (required.size() == 1 ? " step" : " steps") + " left to finish setup");
-    else if (!optional.isEmpty())
-      mSetupSummary.setText("RYDNEX is ready. These extras are optional.");
-    else
-      mSetupSummary.setText("✓ Everything is set up.");
-    mSetupSummary.setTextColor(required.isEmpty() && optional.isEmpty() ? mColors.ok : mColors.textDim);
   }
 
   @NonNull
-  private View setupRow(@NonNull MotoSetup.Item item, boolean done)
+  private TextView button(@NonNull String label, boolean primary, @NonNull View.OnClickListener onClick)
   {
+    TextView b = text(label, 16, true, primary ? mColors.onAccent : mColors.text);
+    b.setGravity(Gravity.CENTER);
+    b.setPadding(dp(18), 0, dp(18), 0);
+    b.setMinHeight(dp(48));
+    b.setBackground(MotoColors.rounded(primary ? mColors.accent : mColors.surfaceHigh, dp(24)));
+    b.setOnClickListener(onClick);
+    return b;
+  }
+
+  /// A 64 dp row: title and one line under it, the action on the right; rows after the first get a divider.
+  @NonNull
+  private View addSetupRow(@NonNull LinearLayout card, @NonNull String title, @NonNull String sub, int subColor,
+                           @NonNull View action)
+  {
+    if (card.getChildCount() > 0 && "row".equals(card.getChildAt(card.getChildCount() - 1).getTag()))
+    {
+      View line = new View(this);
+      line.setBackgroundColor(mColors.surfaceHigh);
+      card.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+    }
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(0, dp(6), 0, dp(6));
+    row.setMinimumHeight(dp(64));
+    row.setTag("row");
     LinearLayout texts = column();
-    texts.addView(text(item.title, 15, true, mColors.text));
-    TextView d = text(item.description, 12, false, mColors.textDim);
-    d.setMaxLines(2);
+    TextView t = text(title, 18, true, mColors.text);
+    t.setSingleLine(true);
+    t.setEllipsize(TextUtils.TruncateAt.END);
+    texts.addView(t);
+    TextView d = text(sub, 14, false, subColor);
+    // A removed permission says why in full.
+    d.setMaxLines(subColor == mColors.warn ? 2 : 1);
+    d.setEllipsize(TextUtils.TruncateAt.END);
     texts.addView(d);
     row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    if (done)
-    {
-      TextView ok = text("✓ Done", 14, true, mColors.ok);
-      ok.setPadding(dp(12), 0, dp(4), 0);
-      row.addView(ok);
-    }
-    else
-    {
-      String label = item == MotoSetup.Item.VOICE || item == MotoSetup.Item.VOICE_INPUT ? "Download"
-                   : item == MotoSetup.Item.HOME || item == MotoSetup.Item.MEDIA        ? "Set"
-                                                                                        : "Allow";
-      TextView b = pill(label, v -> fixSetup(item));
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42));
-      lp.leftMargin = dp(10);
-      row.addView(b, lp);
-    }
+    LinearLayout.LayoutParams lp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    lp.leftMargin = dp(10);
+    lp.rightMargin = action instanceof SwitchCompat ? dp(8) : 0;
+    row.addView(action, lp);
+    card.addView(row);
     return row;
   }
 
@@ -909,22 +958,138 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         startActivity(new Intent(android.provider.Settings.ACTION_HOME_SETTINGS));
       return;
     case VOICE: showPage(PAGE_VOICE); return;
-    case VOICE_INPUT: showPage(PAGE_VOICE); return;
-    case MEDIA: startActivity(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")); return;
-    case INTERCOM:
-      if (MotoSetup.granted(this, MotoSetup.callLogPermissions()))
+    default:
+      if (item == MotoSetup.Item.LOCATION)
+        Config.setLocationRequested();
+      String[] perms = MotoSetup.permissionsFor(item);
+      if (perms.length > 0)
+        mSetupPermissions.launch(perms);
+    }
+  }
+
+  /// Explains the feature first; Continue opens Android's prompt or settings page, Not now leaves it off.
+  private void turnOn(@NonNull MotoSetup.Feature f)
+  {
+    sheet(f.title, f.explain, f.lines, "Continue", () -> {
+      if (MotoSetup.granted(this, f))
       {
+        onFeatureAllowed(f);
+        renderSetup();
+        return;
+      }
+      mPendingFeature = f;
+      switch (f)
+      {
+      case MUSIC:
+        mPendingFeature = null;
+        mAwaitingMusic = true;
+        startActivity(new Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+        return;
+      case INTERCOM:
+        if (MotoSetup.granted(this, MotoSetup.callLogPermissions()))
+        {
+          requestRole(android.app.role.RoleManager.ROLE_CALL_REDIRECTION);
+          return;
+        }
+        break;
+      default: break;
+      }
+      mSetupPermissions.launch(MotoSetup.permissionsFor(f));
+    });
+  }
+
+  private void onFeatureAllowed(@NonNull MotoSetup.Feature f)
+  {
+    switch (f)
+    {
+    case INTERCOM:
+      if (!MotoSetup.granted(this, f))
+      {
+        mPendingFeature = f;
         requestRole(android.app.role.RoleManager.ROLE_CALL_REDIRECTION);
         return;
       }
-      break;
-    default: break;
-    }
-    String[] perms = MotoSetup.permissionsFor(item);
-    if (perms.length == 0)
+      MotoCallRedirect.setEnabled(this, true);
       return;
-    mPendingSetup = item;
-    mSetupPermissions.launch(perms);
+    case PHONE_LINK:
+      MotoSetup.setWanted(this, f, true);
+      MotoLinkServer.get(this).start();
+      return;
+    case VOICE_COMMANDS:
+      MotoSetup.setWanted(this, f, true);
+      if (MotoAsr.selected(this) == null)
+      {
+        showPage(PAGE_VOICE);
+        Toast.makeText(this, "Pick a speech model to finish", Toast.LENGTH_LONG).show();
+      }
+      return;
+    default: MotoSetup.setWanted(this, f, true);
+    }
+  }
+
+  private void turnOff(@NonNull MotoSetup.Feature f)
+  {
+    if (f == MotoSetup.Feature.INTERCOM)
+      MotoCallRedirect.setEnabled(this, false);
+    else
+      MotoSetup.setWanted(this, f, false);
+    if (f == MotoSetup.Feature.PHONE_LINK)
+      MotoLinkServer.get(this).stop();
+    renderSetup();
+  }
+
+  /// Android 13+ greys out notification access for sideloaded apps until "Allow restricted settings".
+  private void restrictedSettingsSheet()
+  {
+    sheet("Android blocked this for now",
+          "Apps installed outside the Play Store need one extra step before notification access can be turned on.",
+          new String[] {"1  Tap Open app info below", "2  Tap ⋮ in the top corner → Allow restricted settings",
+                        "3  Come back and turn Music controls on again"},
+          "Open app info",
+          ()
+              -> startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                          android.net.Uri.parse("package:" + getPackageName()))));
+  }
+
+  private void sheet(@NonNull String title, @NonNull String body, @NonNull String[] lines, @NonNull String action,
+                     @NonNull Runnable onAction)
+  {
+    android.app.Dialog dialog = new android.app.Dialog(this);
+    LinearLayout box = column();
+    box.setPadding(dp(22), dp(20), dp(22), dp(20));
+    box.setBackground(MotoColors.rounded(mColors.card, dp(26)));
+    box.addView(text(title, 22, true, mColors.text));
+    TextView p = text(body, 16, false, mColors.textDim);
+    p.setPadding(0, dp(4), 0, dp(8));
+    box.addView(p);
+    for (String line : lines)
+    {
+      TextView l = text(line, 16, false, mColors.text);
+      l.setPadding(0, dp(3), 0, dp(3));
+      box.addView(l);
+    }
+    LinearLayout acts = new LinearLayout(this);
+    acts.setGravity(Gravity.END);
+    acts.setPadding(0, dp(14), 0, 0);
+    acts.addView(button("Not now", false, v -> dialog.dismiss()));
+    TextView go = button(action, true, v -> {
+      dialog.dismiss();
+      onAction.run();
+    });
+    LinearLayout.LayoutParams lp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    lp.leftMargin = dp(8);
+    acts.addView(go, lp);
+    box.addView(acts);
+    dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+    dialog.setContentView(box);
+    android.view.Window w = dialog.getWindow();
+    if (w != null)
+    {
+      w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0));
+      w.setLayout(dp(480), ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+    dialog.show();
   }
 
   private void requestRole(@NonNull String role)

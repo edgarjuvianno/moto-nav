@@ -1726,6 +1726,9 @@ public class MwmActivity extends BaseMwmFragmentActivity
       Logger.w(LOCATION_TAG, "Permissions ACCESS_COARSE_LOCATION and ACCESS_FINE_LOCATION are not granted");
       // Calls onMyPositionModeChanged(NOT_FOLLOW_NO_POSITION).
       LocationState.nativeOnLocationError(LocationState.ERROR_DENIED);
+      // A fresh install asks only once the rider taps the location button or Allow in Settings › Setup.
+      if (!Config.isLocationRequested())
+        return;
 
       Logger.i(LOCATION_TAG, "Requesting ACCESS_FINE_LOCATION + ACCESS_FINE_LOCATION permissions");
       dismissLocationErrorDialog();
