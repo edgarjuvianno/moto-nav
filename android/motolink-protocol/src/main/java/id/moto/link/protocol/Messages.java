@@ -23,18 +23,21 @@ public final class Messages
     public final int minor;
     public final String app;
     public final String name;
+    /// Pairing PIN the rider typed on the phone; empty once paired, and from LINK apps older than 1.6.
+    public final String pin;
 
     public Hello(int version, String app, String name)
     {
-      this(version, 0, app, name);
+      this(version, 0, app, name, "");
     }
 
-    public Hello(int version, int minor, String app, String name)
+    public Hello(int version, int minor, String app, String name, String pin)
     {
       this.version = version;
       this.minor = minor;
       this.app = app;
       this.name = name;
+      this.pin = pin;
     }
   }
 
@@ -209,12 +212,36 @@ public final class Messages
 
   public static Message hello(String app, String name)
   {
+    return hello(app, name, "");
+  }
+
+  /// @param pin the pairing PIN typed by the rider, or empty when already paired.
+  public static Message hello(String app, String name, String pin)
+  {
     Map<String, Object> o = new LinkedHashMap<>();
     o.put("v", Protocol.VERSION);
     o.put("m", Protocol.MINOR);
     o.put("app", app);
     o.put("name", name);
+    if (!pin.isEmpty())
+      o.put("pin", pin);
     return Message.json(Protocol.HELLO, Json.write(o));
+  }
+
+  /// Head unit → phone: the pairing PIN was wrong. {@code triesLeft} 0 means pairing closed on the head unit.
+  public static Message pairRefused(int triesLeft)
+  {
+    return Message.json(Protocol.PAIR_REFUSED, "{\"left\":" + triesLeft + "}");
+  }
+
+  public static Message forgotten()
+  {
+    return Message.json(Protocol.FORGOTTEN, "{}");
+  }
+
+  public static int parsePairRefused(Message m) throws ProtocolException
+  {
+    return Json.getInt(object(m, Protocol.PAIR_REFUSED), "left", 0);
   }
 
   public static Hello parseHello(Message m) throws ProtocolException
@@ -223,7 +250,8 @@ public final class Messages
     int v = Json.getInt(o, "v", -1);
     if (v < 0)
       throw new ProtocolException("hello without version");
-    return new Hello(v, Json.getInt(o, "m", 0), Json.getString(o, "app", ""), Json.getString(o, "name", ""));
+    return new Hello(v, Json.getInt(o, "m", 0), Json.getString(o, "app", ""), Json.getString(o, "name", ""),
+                     Json.getString(o, "pin", ""));
   }
 
   public static Message battery(int level, boolean charging)

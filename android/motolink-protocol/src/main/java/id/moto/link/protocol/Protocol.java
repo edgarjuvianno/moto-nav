@@ -30,6 +30,10 @@ public final class Protocol
   public static final int HELLO = 0x01;
   public static final int PING = 0x02;
   public static final int PONG = 0x03;
+  /// Head unit → phone: wrong pairing PIN; the link is dropped right after. Older phones ignore it.
+  public static final int PAIR_REFUSED = 0x04;
+  /// Head unit → phone: RYDNEX forgot this phone; the link is dropped right after. Older phones ignore it.
+  public static final int FORGOTTEN = 0x05;
   public static final int NOTIF = 0x10;
   public static final int NOTIF_REMOVED = 0x11;
   /// Head unit → phone: dismiss these forwarded notifications (Clear all). Older phones ignore it.
@@ -79,6 +83,8 @@ public final class Protocol
     case HELLO: return "hello";
     case PING: return "ping";
     case PONG: return "pong";
+    case PAIR_REFUSED: return "pair_refused";
+    case FORGOTTEN: return "forgotten";
     case NOTIF: return "notif";
     case NOTIF_REMOVED: return "notif_removed";
     case NOTIF_CLEAR: return "notif_clear";

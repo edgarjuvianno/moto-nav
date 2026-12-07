@@ -28,6 +28,32 @@ public class MessagesTest
   }
 
   @Test
+  public void helloCarriesPin() throws ProtocolException
+  {
+    assertEquals("", Messages.parseHello(Messages.hello("1.5.0", "A")).pin);
+    Message m = Messages.hello("1.6.0", "A", "0427");
+    assertEquals("0427", Messages.parseHello(m).pin);
+    assertTrue(m.text().endsWith(",\"pin\":\"0427\"}"));
+  }
+
+  @Test
+  public void pairRefusedRoundTrip() throws ProtocolException
+  {
+    Message m = Messages.pairRefused(2);
+    assertEquals(Protocol.PAIR_REFUSED, m.type);
+    assertEquals(2, Messages.parsePairRefused(m));
+    assertEquals(0, Messages.parsePairRefused(Message.json(Protocol.PAIR_REFUSED, "{}")));
+    assertThrows(ProtocolException.class, () -> Messages.parsePairRefused(Messages.ping(1)));
+  }
+
+  @Test
+  public void forgottenHasItsOwnType()
+  {
+    assertEquals(Protocol.FORGOTTEN, Messages.forgotten().type);
+    assertEquals("forgotten", Protocol.typeName(Protocol.FORGOTTEN));
+  }
+
+  @Test
   public void helloFromNewerPeerParses() throws ProtocolException
   {
     Messages.Hello h = Messages.parseHello(Message.json(Protocol.HELLO, "{\"v\":2,\"app\":\"2.0\",\"x\":[1,{}]}"));
