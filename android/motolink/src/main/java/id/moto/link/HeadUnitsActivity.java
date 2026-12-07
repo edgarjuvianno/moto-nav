@@ -159,6 +159,8 @@ public final class HeadUnitsActivity extends Activity implements LinkState.Liste
   {
     if (isLinked(u))
       return "Connected";
+    if (u.forgotten)
+      return "Forgot this phone";
     if (u.refused)
       return "Uses another phone";
     if (u.address.equals(mState.address()) && mState.status() == LinkState.Status.CONNECTING)

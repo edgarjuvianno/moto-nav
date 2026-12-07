@@ -458,7 +458,12 @@ public final class LinkService extends Service implements GattClient.Callback
   public void onReady()
   {
     mHelloReceived = false;
-    mClient.send(Messages.hello(BuildConfig.VERSION_NAME, deviceName()));
+    if (mState.isAwaitingPin())
+    {
+      stop(this);
+      return;
+    }
+    mClient.send(Messages.hello(BuildConfig.VERSION_NAME, deviceName(), mState.pairingPin()));
   }
 
   @Override
@@ -471,8 +476,33 @@ public final class LinkService extends Service implements GattClient.Callback
         onHello(Messages.parseHello(m));
         return;
       }
+      if (m.type == Protocol.PAIR_REFUSED && !mHelloReceived)
+      {
+        if (mState.pairingPin().isEmpty())
+        {
+          // No PIN sent: RYDNEX doesn't know this phone (forgotten there), not a wrong guess.
+          Log.w(TAG, "RYDNEX doesn't know this phone");
+          mClient.close();
+          mState.setForgotten(mState.address());
+          refused();
+          return;
+        }
+        int left = Messages.parsePairRefused(m);
+        Log.w(TAG, "RYDNEX refused the pairing PIN, " + left + " tries left");
+        mState.onPairRefused(left);
+        stop(this);
+        return;
+      }
       if (!mHelloReceived || mState.status() != LinkState.Status.CONNECTED)
         return;
+      if (m.type == Protocol.FORGOTTEN)
+      {
+        Log.w(TAG, "RYDNEX forgot this phone");
+        mClient.close();
+        mState.setForgotten(mState.address());
+        refused();
+        return;
+      }
       mState.markSeen();
       switch (m.type)
       {
@@ -523,6 +553,8 @@ public final class LinkService extends Service implements GattClient.Callback
     mDownSince = 0;
     mBackoffMs = BACKOFF_MIN_MS;
     mState.markSeen();
+    if (!mState.pairingPin().isEmpty())
+      mState.setPairingPin("");
     mState.onHello(hello.name, hello.app, hello.version, hello.minor);
     Log.i(TAG, "Hello from head unit, protocol " + hello.version + ", RYDNEX " + hello.app);
     if (!Protocol.isCompatible(hello.version))

@@ -71,6 +71,8 @@ public final class MainActivity extends Activity implements LinkState.Listener
   private static final int REQ_NOTIFICATIONS = 2;
   private static final int REQ_FIND = 5;
   private static final int REQ_ASSOCIATE = 3;
+  private Dialog mPinDialog;
+  private Dialog mLastSheet;
   private static final int REQ_LOCATION = 4;
   private static final long BOND_TIMEOUT_MS = 60_000L;
 
@@ -87,6 +89,26 @@ public final class MainActivity extends Activity implements LinkState.Listener
   private TextView mStatusDetail;
   private TextView mConnectNow;
   private TextView mUnitsRow;
+  private TextView mPairCancel;
+  /// Set when the last pairing attempt failed; cleared by the next Pair.
+  private boolean mPairingFailed;
+  private long mBondStart;
+  private final Runnable mBondTick = new Runnable() {
+    @Override
+    public void run()
+    {
+      // The bond broadcast doesn't always reach us (seen on Android 16), so also look at the state itself.
+      BluetoothDevice bonding = mBonding;
+      if (bonding != null && bonding.getBondState() == BluetoothDevice.BOND_BONDED)
+      {
+        onBonded(bonding);
+        return;
+      }
+      render();
+      if (mBonding != null)
+        mHandler.postDelayed(this, 1000);
+    }
+  };
   private TextView mUpdateStatus;
   private TextView mUpdateButton;
   static final String EXTRA_ADD_HEAD_UNIT = "add_head_unit";
@@ -114,7 +136,9 @@ public final class MainActivity extends Activity implements LinkState.Listener
 
   private AssociationInfo mNewAssociation;
   private BluetoothDevice mBonding;
-  private final Runnable mBondTimeout = () -> pairingFailed("Pairing timed out. Is RYDNEX in pairing mode?");
+  private final Runnable mBondTimeout = ()
+      -> pairingFailed(
+          "RYDNEX didn't answer Android's pairing prompt in time. Open Pair a phone on RYDNEX again, then try.");
   private final Runnable mTick = new Runnable() {
     @Override
     public void run()
@@ -204,6 +228,11 @@ public final class MainActivity extends Activity implements LinkState.Listener
                                                                  ViewGroup.LayoutParams.WRAP_CONTENT);
     lp.topMargin = dp(10);
     status.addView(mConnectNow, lp);
+    mPairCancel = button("Cancel", false, v -> cancelPairing());
+    LinearLayout.LayoutParams cancelLp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    cancelLp.topMargin = dp(10);
+    status.addView(mPairCancel, cancelLp);
     mUnitsRow = text("", 15, true, mText);
     mUnitsRow.setPadding(dp(12), dp(10), dp(12), dp(10));
     mUnitsRow.setBackground(rounded(mDark ? 0xFF1F252D : 0xFFEFF2F5, dp(12)));
@@ -512,8 +541,15 @@ public final class MainActivity extends Activity implements LinkState.Listener
 
   // ---- Rendering ----
 
+  private boolean isForgotten()
+  {
+    LinkState.HeadUnit u = mState.unit(mState.address());
+    return u != null && u.forgotten;
+  }
+
   private void render()
   {
+    showPinRefusal();
     SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.ENGLISH);
     String label;
     String title = mState.headName();
@@ -524,8 +560,20 @@ public final class MainActivity extends Activity implements LinkState.Listener
     case NOT_PAIRED:
       label = "Not paired";
       title = "No head unit";
-      if (mPairingNote == null)
-        detail.append("On RYDNEX open Settings → Phone link → + Pair a phone, then tap Pair here.");
+      if (mBonding != null)
+      {
+        long left = Math.max(0, mBondStart + BOND_TIMEOUT_MS - System.currentTimeMillis()) / 1000;
+        label = String.format(Locale.ENGLISH, "Pairing · %d:%02d", left / 60, left % 60);
+        title = "Pairing with RYDNEX";
+        detail.append("PIN typed ✓\nOn RYDNEX, tap Pair when Android asks.");
+      }
+      else if (mPairingFailed)
+      {
+        label = "Pairing didn't finish";
+        labelColor = mWarn;
+      }
+      else if (mPairingNote == null)
+        detail.append("On RYDNEX open Settings → Phone link → Pair a phone, then tap Pair here.");
       break;
     case CONNECTED:
       label = "Connected";
@@ -547,6 +595,13 @@ public final class MainActivity extends Activity implements LinkState.Listener
       detail.append("Turn Bluetooth on to link with RYDNEX.");
       break;
     case REPAIR_NEEDED:
+      if (isForgotten())
+      {
+        label = "Forgotten";
+        detail.append("RYDNEX removed this phone. On RYDNEX open Settings → Phone link → Pair a phone, then tap "
+                      + "Pair here.");
+        break;
+      }
       label = "Not accepted";
       detail.append("RYDNEX uses another phone. On RYDNEX open Settings → Phone link, tap Use next to "
                     + "this phone, then Connect now. If that doesn't help, pair again.");
@@ -568,8 +623,8 @@ public final class MainActivity extends Activity implements LinkState.Listener
       detail.append(detail.length() > 0 ? "\n" : "").append(mPairingNote);
     mStatusDetail.setText(detail);
     LinkState.Status s = mState.status();
-    boolean pairing = s == LinkState.Status.NOT_PAIRED;
-    mConnectNow.setText(pairing ? "Pair with RYDNEX" : "Connect now");
+    boolean pairing = s == LinkState.Status.NOT_PAIRED || (s == LinkState.Status.REPAIR_NEEDED && isForgotten());
+    mConnectNow.setText(pairing ? mPairingFailed ? "Try again" : "Pair with RYDNEX" : "Connect now");
     mConnectNow.setOnClickListener(pairing ? v -> pair() : v -> LinkService.start(this, "manual"));
     mConnectNow.setVisibility(mBonding == null
                                       && (pairing || s == LinkState.Status.WAITING
@@ -577,6 +632,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
                                           || s == LinkState.Status.REPAIR_NEEDED)
                                   ? View.VISIBLE
                                   : View.GONE);
+    mPairCancel.setVisibility(mBonding != null ? View.VISIBLE : View.GONE);
     renderUnitsRow();
     NotifPrefs prefs = new NotifPrefs(this);
     int allowed = prefs.allowedCount();
@@ -815,10 +871,18 @@ public final class MainActivity extends Activity implements LinkState.Listener
   private void renderUnitsRow()
   {
     List<LinkState.HeadUnit> units = mState.units();
-    mUnitsRow.setVisibility(units.isEmpty() ? View.GONE : View.VISIBLE);
-    if (units.isEmpty())
-      return;
     SpannableStringBuilder sb = new SpannableStringBuilder();
+    if (units.isEmpty())
+    {
+      // Always there, so the list (and how to add one) is reachable before anything is paired.
+      sb.append("Head units");
+      int from = sb.length();
+      sb.append(mBonding != null ? " · pairing…" : " · none paired yet");
+      sb.setSpan(new ForegroundColorSpan(mDim), from, sb.length(), 0);
+      sb.append("  ›");
+      mUnitsRow.setText(sb);
+      return;
+    }
     sb.append(units.size() == 1 ? "1 head unit" : units.size() + " head units");
     int dimFrom = sb.length();
     String current = mState.address();
@@ -826,7 +890,9 @@ public final class MainActivity extends Activity implements LinkState.Listener
     for (LinkState.HeadUnit u : units)
       if (!linked || !u.address.equals(current))
       {
-        sb.append(" · ").append(u.name).append(u.refused ? " not accepted" : " waiting");
+        sb.append(" · ").append(u.name).append(u.forgotten ? " forgot this phone"
+                                               : u.refused ? " not accepted"
+                                                           : " waiting");
         break;
       }
     sb.setSpan(new ForegroundColorSpan(mDim), dimFrom, sb.length(), 0);
@@ -1057,10 +1123,13 @@ public final class MainActivity extends Activity implements LinkState.Listener
     }
     LinearLayout acts = new LinearLayout(this);
     acts.setPadding(0, dp(16), 0, 0);
-    TextView no = button(cancel, false, v -> dialog.dismiss());
-    LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, dp(48), 1f);
-    half.rightMargin = dp(10);
-    acts.addView(no, half);
+    if (cancel != null)
+    {
+      TextView no = button(cancel, false, v -> dialog.dismiss());
+      LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, dp(48), 1f);
+      half.rightMargin = dp(10);
+      acts.addView(no, half);
+    }
     TextView go = button(action, true, v -> {
       dialog.dismiss();
       onAction.run();
@@ -1076,6 +1145,11 @@ public final class MainActivity extends Activity implements LinkState.Listener
       w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
       w.setGravity(Gravity.BOTTOM);
     }
+    mLastSheet = dialog;
+    dialog.setOnDismissListener(d -> {
+      if (mPinDialog == dialog)
+        mPinDialog = null;
+    });
     dialog.show();
   }
 
@@ -1136,6 +1210,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
 
   private void pair()
   {
+    mPairingFailed = false;
     if (!LinkService.hasPermission(this))
     {
       requestPermissions(new String[] {Manifest.permission.BLUETOOTH_CONNECT}, REQ_NEARBY);
@@ -1213,7 +1288,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
       return;
     if (resultCode != RESULT_OK)
     {
-      pairingFailed("Pairing cancelled.");
+      cancelPairing();
       return;
     }
     BluetoothDevice device = associatedDevice(data);
@@ -1222,7 +1297,155 @@ public final class MainActivity extends Activity implements LinkState.Listener
       pairingFailed("Couldn't read the selected device.");
       return;
     }
-    bond(device);
+    pinSheet(null, pin -> {
+      mState.setPairingPin(pin);
+      bond(device);
+    }, this::cancelPairing);
+  }
+
+  /// Asks for the PIN RYDNEX shows while pairing. {@code error} is shown in amber after a wrong PIN.
+  private void pinSheet(String error, java.util.function.Consumer<String> onPin, Runnable onCancel)
+  {
+    if (mPinDialog != null)
+      mPinDialog.dismiss();
+    Dialog dialog = new Dialog(this);
+    LinearLayout box = new LinearLayout(this);
+    box.setOrientation(LinearLayout.VERTICAL);
+    box.setPadding(dp(24), dp(22), dp(24), dp(24));
+    GradientDrawable bg = new GradientDrawable();
+    bg.setColor(mCard);
+    bg.setCornerRadii(new float[] {dp(22), dp(22), dp(22), dp(22), 0, 0, 0, 0});
+    box.setBackground(bg);
+    TextView t = text("Type the PIN from RYDNEX", 24, true, mText);
+    t.setTypeface(Fonts.condensedBold(this));
+    box.addView(t);
+    TextView b = text(error != null ? error : "On the head unit: Settings → Phone link → + Pair a phone.", 15,
+                      error != null, error != null ? mWarn : mDim);
+    b.setPadding(0, dp(6), 0, dp(14));
+    box.addView(b);
+    // One hidden field takes the digits; four boxes show them.
+    android.widget.EditText input = new android.widget.EditText(this);
+    input.setInputType(android.text.InputType.TYPE_CLASS_NUMBER
+                       | android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+    input.setFilters(new android.text.InputFilter[] {new android.text.InputFilter.LengthFilter(4)});
+    input.setCursorVisible(false);
+    input.setAlpha(0f);
+    LinearLayout boxes = new LinearLayout(this);
+    boxes.setGravity(Gravity.CENTER);
+    TextView[] cells = new TextView[4];
+    for (int i = 0; i < cells.length; i++)
+    {
+      cells[i] = text("", 28, true, mText);
+      cells[i].setGravity(Gravity.CENTER);
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(56), dp(64));
+      lp.setMargins(dp(6), 0, dp(6), 0);
+      boxes.addView(cells[i], lp);
+    }
+    boxes.setOnClickListener(v -> showKeyboard(input));
+    android.widget.FrameLayout field = new android.widget.FrameLayout(this);
+    field.addView(input, new android.widget.FrameLayout.LayoutParams(dp(1), dp(1)));
+    field.addView(boxes, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(64)));
+    box.addView(field);
+    LinearLayout acts = new LinearLayout(this);
+    acts.setPadding(0, dp(18), 0, 0);
+    LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, dp(48), 1f);
+    half.rightMargin = dp(10);
+    boolean[] done = {false};
+    acts.addView(button("Cancel", false, v -> dialog.dismiss()), half);
+    TextView go = button("Pair", true, v -> {
+      done[0] = true;
+      dialog.dismiss();
+      onPin.accept(input.getText().toString());
+    });
+    acts.addView(go, new LinearLayout.LayoutParams(0, dp(48), 1f));
+    box.addView(acts);
+    Runnable paint = () ->
+    {
+      String d = input.getText().toString();
+      for (int i = 0; i < cells.length; i++)
+      {
+        cells[i].setText(i < d.length() ? String.valueOf(d.charAt(i)) : "");
+        GradientDrawable c = rounded(mDark ? 0xFF1F252D : 0xFFDDE2E8, dp(14));
+        if (i == Math.min(d.length(), 3) || (error != null && d.isEmpty()))
+          c.setStroke(dp(2), error != null && d.isEmpty() ? mWarn : mAccent);
+        cells[i].setBackground(c);
+      }
+      go.setEnabled(d.length() == 4);
+      go.setAlpha(d.length() == 4 ? 1f : 0.4f);
+    };
+    input.addTextChangedListener(new android.text.TextWatcher() {
+      @Override
+      public void beforeTextChanged(CharSequence c, int start, int count, int after)
+      {}
+
+      @Override
+      public void onTextChanged(CharSequence c, int start, int before, int count)
+      {}
+
+      @Override
+      public void afterTextChanged(android.text.Editable e)
+      {
+        paint.run();
+      }
+    });
+    paint.run();
+    dialog.setOnDismissListener(d -> {
+      if (mPinDialog == dialog)
+        mPinDialog = null;
+      if (!done[0])
+        onCancel.run();
+    });
+    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    dialog.setContentView(box);
+    Window w = dialog.getWindow();
+    if (w != null)
+    {
+      w.setBackgroundDrawable(new ColorDrawable(0));
+      w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      w.setGravity(Gravity.BOTTOM);
+      w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+    }
+    mPinDialog = dialog;
+    dialog.show();
+    input.requestFocus();
+  }
+
+  private void showKeyboard(View v)
+  {
+    v.requestFocus();
+    android.view.inputmethod.InputMethodManager imm =
+        getSystemService(android.view.inputmethod.InputMethodManager.class);
+    if (imm != null)
+      imm.showSoftInput(v, 0);
+  }
+
+  /// RYDNEX refused the PIN: ask again (L2), or say its pairing closed (L3).
+  private void showPinRefusal()
+  {
+    if (mPinDialog != null || !mState.isAwaitingPin())
+      return;
+    String address = mState.address();
+    if (address == null)
+      return;
+    Runnable forget = () ->
+    {
+      LinkState.HeadUnit u = mState.unit(address);
+      if (u != null)
+        HeadUnitsActivity.forget(this, u);
+      else
+        mState.removeUnit(address);
+    };
+    if (mState.pinRefusal() > 0)
+    {
+      pinSheet("Wrong PIN. Check the head unit and try again.", pin -> {
+        mState.setPairingPin(pin);
+        LinkService.start(this, "pin", address);
+      }, forget);
+      return;
+    }
+    sheet("Pairing closed on RYDNEX", "Too many wrong PINs. On the head unit, tap + Pair a phone again for a new PIN.",
+          new String[0], null, "OK", forget);
+    mPinDialog = mLastSheet;
   }
 
   @SuppressWarnings("deprecation")
@@ -1264,10 +1487,14 @@ public final class MainActivity extends Activity implements LinkState.Listener
       onBonded(device);
       return;
     }
+    // Exported: the broadcast comes from the Bluetooth app, not the system uid, and is protected anyway.
     registerReceiver(mBondReceiver, new IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),
-                     Context.RECEIVER_NOT_EXPORTED);
+                     Context.RECEIVER_EXPORTED);
     mHandler.postDelayed(mBondTimeout, BOND_TIMEOUT_MS);
-    setPairingNote("Confirm the same code on both screens…");
+    mBondStart = System.currentTimeMillis();
+    mPairingNote = null;
+    mHandler.removeCallbacks(mBondTick);
+    mBondTick.run();
     if (!device.createBond())
     {
       int state = device.getBondState();
@@ -1303,6 +1530,8 @@ public final class MainActivity extends Activity implements LinkState.Listener
   private void pairingFailed(String why)
   {
     Log.w(TAG, "Pairing failed: " + why);
+    mPairingFailed = true;
+    mState.setPairingPin("");
     BluetoothDevice device = mBonding;
     stopBonding();
     // Keep a half-made association only if the bond is there; otherwise the next Pair starts clean anyway.
@@ -1310,9 +1539,19 @@ public final class MainActivity extends Activity implements LinkState.Listener
       setPairingNote(why);
   }
 
+  /// Cancel while Android bonds: drop the attempt and go back to Pair with RYDNEX.
+  private void cancelPairing()
+  {
+    stopBonding();
+    mState.setPairingPin("");
+    mPairingNote = null;
+    render();
+  }
+
   private void stopBonding()
   {
     mHandler.removeCallbacks(mBondTimeout);
+    mHandler.removeCallbacks(mBondTick);
     if (mBonding != null)
     {
       try

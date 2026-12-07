@@ -41,6 +41,8 @@ final class LinkState
     final int association;
     /// It refused this phone; skipped by automatic reconnects until it shows up or the rider retries.
     final boolean refused;
+    /// The refusal is because RYDNEX forgot this phone, so only pairing again helps.
+    final boolean forgotten;
     /// Protocol minor version from its last hello; 0 until a hello from RYDNEX 1.12+ was seen.
     final int minor;
 
@@ -55,6 +57,7 @@ final class LinkState
       seen = o.optLong("seen", 0);
       association = o.optInt("assoc", -1);
       refused = o.optBoolean("refused", false);
+      forgotten = refused && o.optBoolean("forgotten", false);
       minor = o.optInt("minor", 0);
     }
   }
@@ -63,6 +66,10 @@ final class LinkState
   // Every paired head unit, as {address: {name, alias, app, seen, assoc, refused}}.
   private static final String KEY_UNITS = "units";
   private static final String KEY_CURRENT = "current";
+  /// PIN typed for the head unit being paired; sent in hello until RYDNEX answers.
+  private static final String KEY_PIN = "pairing_pin";
+  /// Tries left after RYDNEX refused the PIN (0 = its pairing closed); absent when nothing was refused.
+  private static final String KEY_PIN_REFUSED = "pin_refused";
   // One-head-unit keys from before, moved into KEY_UNITS once.
   private static final String KEY_ADDRESS = "address";
   private static final String KEY_ASSOCIATION = "association";
@@ -282,13 +289,43 @@ final class LinkState
     setStatus(Status.WAITING);
   }
 
+  String pairingPin()
+  {
+    return mPrefs.getString(KEY_PIN, "");
+  }
+
+  /// Also clears a refusal: the rider typed a new PIN, or RYDNEX accepted the last one (empty).
+  void setPairingPin(String pin)
+  {
+    mPrefs.edit().putString(KEY_PIN, pin).remove(KEY_PIN_REFUSED).apply();
+    changed();
+  }
+
+  void onPairRefused(int triesLeft)
+  {
+    mPrefs.edit().remove(KEY_PIN).putInt(KEY_PIN_REFUSED, triesLeft).apply();
+    changed();
+  }
+
+  /// Tries left after a refused PIN, or -1 when no PIN was refused.
+  int pinRefusal()
+  {
+    return mPrefs.getInt(KEY_PIN_REFUSED, -1);
+  }
+
+  /// RYDNEX refused the PIN: don't connect until the rider types a new one.
+  boolean isAwaitingPin()
+  {
+    return pinRefusal() >= 0;
+  }
+
   void removeUnit(String address)
   {
     JSONObject all = all();
     all.remove(address);
     SharedPreferences.Editor e = mPrefs.edit().putString(KEY_UNITS, all.toString());
     if (address.equals(address()))
-      e.remove(KEY_CURRENT);
+      e.remove(KEY_CURRENT).remove(KEY_PIN).remove(KEY_PIN_REFUSED);
     e.apply();
     mHeadBattery = -1;
     setStatus(restingStatus());
@@ -308,6 +345,17 @@ final class LinkState
     if (u == null || u.refused == refused)
       return;
     put(address, "refused", refused ? Boolean.TRUE : null);
+    put(address, "forgotten", null);
+    changed();
+  }
+
+  /// RYDNEX forgot this phone: refused until the rider pairs again.
+  void setForgotten(String address)
+  {
+    if (unit(address) == null)
+      return;
+    put(address, "refused", Boolean.TRUE);
+    put(address, "forgotten", Boolean.TRUE);
     changed();
   }
 
