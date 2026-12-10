@@ -209,4 +209,100 @@ public class PlaceLinkTest
   {
     assertNull(PlaceLink.fromUrl("https://maps.google.com/?q=95.0,10.0", "", ""));
   }
+
+  private static PlaceLink.Result parse(String text) throws IOException
+  {
+    return PlaceLink.parse(text, new FakeWeb());
+  }
+
+  @Test
+  public void wazeLongLink() throws IOException
+  {
+    PlaceLink.Result r = parse("Gedung Sate\nhttps://waze.com/ul?ll=-6.90240%2C107.61870&navigate=yes&zoom=17");
+    assertEquals(-6.9024, r.lat, EPS);
+    assertEquals(107.6187, r.lon, EPS);
+    assertTrue(r.exact);
+    assertEquals("Gedung Sate", r.name);
+  }
+
+  @Test
+  public void wazeToParameter() throws IOException
+  {
+    PlaceLink.Result r = parse("https://www.waze.com/ul?to=ll.-6.9024,107.6187");
+    assertEquals(-6.9024, r.lat, EPS);
+    assertEquals(107.6187, r.lon, EPS);
+  }
+
+  @Test
+  public void wazeShortLinkIsFollowed() throws IOException
+  {
+    FakeWeb web = new FakeWeb();
+    web.redirects.put("https://waze.com/ul/hqqx3bz", "https://www.waze.com/live-map/directions?to=ll.-6.9024%2C107.6187");
+    PlaceLink.Result r = PlaceLink.parse("Shared from Waze: https://waze.com/ul/hqqx3bz", web);
+    assertEquals(-6.9024, r.lat, EPS);
+    assertEquals(107.6187, r.lon, EPS);
+  }
+
+  @Test
+  public void osmAnd() throws IOException
+  {
+    PlaceLink.Result r = parse("https://osmand.net/go?lat=-6.9024&lon=107.6187&z=16");
+    assertEquals(-6.9024, r.lat, EPS);
+    assertEquals(107.6187, r.lon, EPS);
+    assertTrue(r.exact);
+    r = parse("https://osmand.net/map?pin=-6.9024,107.6187#16/-6.9/107.6");
+    assertEquals(-6.9024, r.lat, EPS);
+  }
+
+  @Test
+  public void openStreetMapMarkerBeatsCentre() throws IOException
+  {
+    PlaceLink.Result r = parse("https://www.openstreetmap.org/?mlat=-6.9024&mlon=107.6187#map=17/-6.9000/107.6000");
+    assertEquals(-6.9024, r.lat, EPS);
+    assertTrue(r.exact);
+    r = parse("https://www.openstreetmap.org/#map=17/-6.9000/107.6000");
+    assertEquals(-6.9, r.lat, EPS);
+    assertFalse("only the map centre", r.exact);
+  }
+
+  @Test
+  public void hereWeGo() throws IOException
+  {
+    PlaceLink.Result r = parse("https://wego.here.com/?map=-6.9024,107.6187,17,normal");
+    assertEquals(-6.9024, r.lat, EPS);
+    assertEquals(107.6187, r.lon, EPS);
+  }
+
+  @Test
+  public void organicMapsLink() throws IOException
+  {
+    // Vectors from libs/ge0/ge0_tests/parser_tests.cpp.
+    PlaceLink.Result r = parse("ge0://Bzqqqqqqqq/Cafe_Mocha");
+    assertEquals(45, r.lat, 1e-5);
+    assertEquals(45, r.lon, 1e-5);
+    assertEquals("Cafe Mocha", r.name);
+    r = parse("Look: https://ge0.me/Byqqqqqqqq/Name");
+    assertEquals(45, r.lat, 1e-5);
+    assertEquals(0, r.lon, 1e-5);
+    assertEquals("Name", r.name);
+    assertNull(parse("ge0://short"));
+  }
+
+  @Test
+  public void plainCoordinates() throws IOException
+  {
+    PlaceLink.Result r = parse("-6.9024, 107.6187");
+    assertEquals(-6.9024, r.lat, EPS);
+    assertEquals(107.6187, r.lon, EPS);
+    r = parse("Gedung Sate -6.90240 107.61870");
+    assertEquals(107.6187, r.lon, EPS);
+    assertEquals("Gedung Sate", r.name);
+  }
+
+  @Test
+  public void ordinaryNumbersAreNotCoordinates() throws IOException
+  {
+    assertNull(parse("see you at 10.5, 20.5 or 3 pm"));
+    assertNull(parse("call 0812 3456 7890"));
+  }
 }

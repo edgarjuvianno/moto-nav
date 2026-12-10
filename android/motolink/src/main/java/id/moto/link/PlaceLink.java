@@ -62,7 +62,22 @@ final class PlaceLink
   private static final Pattern PAIR = Pattern.compile("^\\s*" + NUM + "\\s*,\\s*" + NUM + "\\s*(?:\\((.*)\\))?\\s*$");
   private static final Pattern CENTRE = Pattern.compile("/@" + NUM + "," + NUM + "(?:,|$|/|\\?)");
   private static final Pattern PLACE_NAME = Pattern.compile("/maps/place/([^/@?]+)");
-  private static final String[] COORD_PARAMS = {"q", "ll", "query", "destination", "daddr", "sll"};
+  private static final String[] COORD_PARAMS = {"q", "ll", "query", "destination", "daddr", "sll", "pin"};
+  /// lat/lon in two parameters: OsmAnd (lat, lon), OpenStreetMap (mlat, mlon, the marker).
+  private static final String[][] SPLIT_PARAMS = {{"mlat", "mlon"}, {"lat", "lon"}};
+  /// HERE WeGo: map=lat,lon,zoom,style.
+  private static final Pattern HERE_MAP = Pattern.compile("^\\s*" + NUM + "\\s*,\\s*" + NUM + "(?:,.*)?$");
+  /// Waze: to=ll.lat,lon.
+  private static final Pattern WAZE_TO = Pattern.compile("^ll\\." + NUM + "," + NUM + "$");
+  /// OpenStreetMap: #map=zoom/lat/lon.
+  private static final Pattern OSM_MAP = Pattern.compile("#map=\\d{1,2}(?:\\.\\d+)?/" + NUM + "/" + NUM);
+  /// Coordinates typed or copied as text: at least three decimals so that ordinary numbers do not match.
+  private static final Pattern PLAIN = Pattern.compile("(?<![\\d.])(-?\\d{1,2}\\.\\d{3,})\\s*[,;\\s]\\s*(-?\\d{1,3}\\.\\d{3,})(?![\\d.])");
+  /// Organic Maps / CoMaps: ge0://ZCoordsXXX/Name, om://..., https://ge0.me/..., https://omaps.app/...
+  private static final Pattern GE0 = Pattern.compile(
+      "(?:ge0://|om://|https?://(?:ge0\\.me|omaps\\.app)/)([A-Za-z0-9_-])([A-Za-z0-9_-]{9})(?:/([^\\s?#]*))?");
+  private static final String BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  private static final int GE0_COORD_BITS = 30;
 
   private PlaceLink() {}
 
@@ -83,9 +98,13 @@ final class PlaceLink
         return r;
     }
 
+    Result ge0 = fromGe0(shared, name, addr);
+    if (ge0 != null)
+      return ge0;
+
     Matcher url = URL.matcher(shared);
     if (!url.find())
-      return null;
+      return fromPlainText(shared);
     String link = trimUrl(url.group());
     web.trace(link);
     for (int i = 0; i < MAX_REDIRECTS && isShortLink(link); ++i)
@@ -137,6 +156,30 @@ final class PlaceLink
       best = result(pin.group(1), pin.group(2), true, name, addr);
     if (best != null)
       return best;
+    for (String[] keys : SPLIT_PARAMS)
+    {
+      String lat = queryParam(url, keys[0]);
+      String lon = queryParam(url, keys[1]);
+      Result r = lat == null || lon == null ? null : result(lat.trim(), lon.trim(), true, name, addr);
+      if (r != null)
+        return r;
+    }
+    String to = queryParam(url, "to");
+    Matcher waze = to == null ? null : WAZE_TO.matcher(to);
+    if (waze != null && waze.matches())
+    {
+      Result r = result(waze.group(1), waze.group(2), true, name, addr);
+      if (r != null)
+        return r;
+    }
+    String map = queryParam(url, "map");
+    Matcher here = map == null ? null : HERE_MAP.matcher(map);
+    if (here != null && here.matches())
+    {
+      Result r = result(here.group(1), here.group(2), false, name, addr);
+      if (r != null)
+        return r;
+    }
     for (String key : COORD_PARAMS)
     {
       String value = queryParam(url, key);
@@ -157,7 +200,48 @@ final class PlaceLink
     Matcher centre = CENTRE.matcher(decoded);
     if (centre.find())
       return result(centre.group(1), centre.group(2), false, name, addr);
+    Matcher osm = OSM_MAP.matcher(decoded);
+    if (osm.find())
+      return result(osm.group(1), osm.group(2), false, name, addr);
     return null;
+  }
+
+  /// Organic Maps / CoMaps links carry the point in 9 base64 characters (3 bits of latitude and 3 of longitude each),
+  /// the same encoding as libs/ge0/parser.cpp.
+  static Result fromGe0(String shared, String name, String addr)
+  {
+    Matcher m = GE0.matcher(shared);
+    if (!m.find())
+      return null;
+    String code = m.group(2);
+    long lat = 0;
+    long lon = 0;
+    int shift = GE0_COORD_BITS - 3;
+    for (int i = 0; i < code.length(); ++i, shift -= 3)
+    {
+      int a = BASE64.indexOf(code.charAt(i));
+      lat |= (long) (((a >> 5 & 1) << 2) | ((a >> 3 & 1) << 1) | (a >> 1 & 1)) << shift;
+      lon |= (long) (((a >> 4 & 1) << 2) | ((a >> 2 & 1) << 1) | (a & 1)) << shift;
+    }
+    long half = 1L << (3 * (10 - code.length()) - 1);
+    lat += half;
+    lon += half;
+    long max = (1L << GE0_COORD_BITS) - 1;
+    double la = (double) lat / max * 180 - 90;
+    double lo = (double) lon / (max + 1.0) * 360.0 - 180;
+    String label = m.group(3) == null ? "" : decode(m.group(3)).replace('_', ' ').trim();
+    String title = label.isEmpty() ? name : label;
+    return result(String.valueOf(la), String.valueOf(lo), true, NotifText.clean(title, 120), addr);
+  }
+
+  /// "-6.9024, 107.6187" typed or copied as plain text.
+  private static Result fromPlainText(String shared)
+  {
+    Matcher m = PLAIN.matcher(shared);
+    if (!m.find())
+      return null;
+    String rest = NotifText.clean(shared.replace(m.group(), "").trim(), 120);
+    return result(m.group(1), m.group(2), true, rest, "");
   }
 
   private static Result fromGeo(Matcher geo, String name, String addr)
@@ -226,7 +310,8 @@ final class PlaceLink
   {
     String host = host(url);
     return host.equals("maps.app.goo.gl") || host.equals("goo.gl") || host.equals("g.co")
-        || host.equals("maps.google.com") && url.contains("/maps/s/") || host.endsWith("page.link");
+        || host.equals("maps.google.com") && url.contains("/maps/s/") || host.endsWith("page.link")
+        || host.endsWith("waze.com") && url.contains("/ul/h") || host.equals("share.here.com") || host.equals("her.is");
   }
 
   /// EU users get bounced through a consent page that carries the real URL in continue=.
