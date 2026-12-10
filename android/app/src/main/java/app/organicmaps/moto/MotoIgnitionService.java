@@ -244,6 +244,16 @@ public final class MotoIgnitionService extends Service
     return null;
   }
 
+  private void pauseMusic()
+  {
+    android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+    long t = SystemClock.uptimeMillis();
+    am.dispatchMediaKeyEvent(new android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_DOWN,
+                                                       android.view.KeyEvent.KEYCODE_MEDIA_PAUSE, 0));
+    am.dispatchMediaKeyEvent(new android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_UP,
+                                                       android.view.KeyEvent.KEYCODE_MEDIA_PAUSE, 0));
+  }
+
   private void onIgnitionOn()
   {
     Log.i(TAG, "Ignition on");
@@ -273,6 +283,7 @@ public final class MotoIgnitionService extends Service
 
   private void onIgnitionOff()
   {
+    pauseMusic();
     Log.i(TAG, "Ignition off: screen off now, parking in " + OFF_DELAY_MS / 1000 + " s");
     mHandler.removeCallbacks(mParkRunnable);
     acquireWakeLock();

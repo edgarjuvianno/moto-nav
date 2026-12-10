@@ -257,7 +257,6 @@ public final class MotoBar extends LinearLayout
   private final TextView mRecentre;
   private android.widget.FrameLayout mEndBox;
   private int mPositionMode = -1;
-  private final ImageView mPrev;
   /// The forecast tile inside the speed card (navigation off).
   private final MotoWeatherCard mWxBox;
   /// The same tile at the bottom of the direction card (navigation on).
@@ -294,7 +293,6 @@ public final class MotoBar extends LinearLayout
   private final TextView mTitle;
   private final TextView mArtist;
   private final ImageView mPlay;
-  private final ImageView mNext;
   private final List<ImageView> mShortcutViews = new ArrayList<>();
   private final List<ImageView> mActionViews = new ArrayList<>();
   private List<String> mDockItems = new ArrayList<>();
@@ -927,6 +925,8 @@ public final class MotoBar extends LinearLayout
 
     mSide = new LinearLayout(activity);
     mSide.setOrientation(VERTICAL);
+    // Taps on the gaps and non-clickable cards must not fall through to the map (pin dialog).
+    mSide.setClickable(true);
 
     mInfoCard = new android.widget.FrameLayout(activity);
     mInfoCard.setPadding(dp(16), dp(12), dp(16), dp(12));
@@ -1217,15 +1217,15 @@ public final class MotoBar extends LinearLayout
     textsLp.leftMargin = dp(9);
     textsLp.rightMargin = dp(6);
     mMediaBox.addView(texts, textsLp);
-    mPrev = roundButton(R.drawable.ic_moto_prev, 28);
-    mPrev.setOnClickListener(v -> mMedia.previous());
-    mMediaBox.addView(mPrev, new LayoutParams(dp(28), dp(28)));
     mPlay = roundButton(R.drawable.ic_moto_play, 32);
     mPlay.setOnClickListener(v -> mMedia.playPause());
     mMediaBox.addView(mPlay, margins(new LayoutParams(dp(32), dp(32)), 5));
-    mNext = roundButton(R.drawable.ic_moto_next, 28);
-    mNext.setOnClickListener(v -> mMedia.next());
-    mMediaBox.addView(mNext, margins(new LayoutParams(dp(28), dp(28)), 5));
+    // Tapping the card opens the last music app; the play button keeps its own tap.
+    mMediaCard.setOnClickListener(v -> {
+      String app = mMedia.lastApp();
+      if (app != null)
+        runUnlocked(() -> MotoApps.launchPackage(mActivity, app));
+    });
     musicCol.addView(mMediaBox, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
     android.widget.FrameLayout track = new android.widget.FrameLayout(activity);
     mProgressTrack = track;
@@ -2005,9 +2005,7 @@ public final class MotoBar extends LinearLayout
       }
     });
     mMediaBox.setPadding(dp(nav ? 9 : 12), 0, dp(nav ? 9 : 12), 0);
-    sizeButton(mPrev, nav ? 26 : 28, 0);
     sizeButton(mPlay, nav ? 30 : 32, 5);
-    sizeButton(mNext, nav ? 26 : 28, 5);
   }
 
   private void sizeButton(@NonNull ImageView b, int size, int left)
@@ -2222,11 +2220,6 @@ public final class MotoBar extends LinearLayout
     }
     mTitle.setTextColor(fg);
     mArtist.setTextColor((fg & 0x00FFFFFF) | 0xCC000000);
-    for (ImageView b : new ImageView[] {mPrev, mNext})
-    {
-      b.setBackground(MotoColors.oval(light ? mColors.surfaceHigh : 0x38FFFFFF));
-      b.setColorFilter(fg);
-    }
     mProgressTrack.setBackgroundColor((fg & 0x00FFFFFF) | 0x38000000);
     mProgressFill.setBackgroundColor(fg);
   }
