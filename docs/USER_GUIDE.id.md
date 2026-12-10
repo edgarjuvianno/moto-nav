@@ -45,6 +45,8 @@ Kalau masih ada langkah yang belum beres, RYDNEX akan mengingatkan lewat banner 
 
 RYDNEX berjalan sepenuhnya offline. Internet hanya dibutuhkan untuk download peta, suara, dan update, sebaiknya lewat Wi-Fi.
 
+Bar sinyal di kanan atas menunjukkan internet head unit: abu-abu = tidak ada, hijau = jalan, orange = sinyal lemah. Untuk membagikan internet HP, nyalakan tethering Bluetooth di HP (RYDNEX LINK punya kartu **Bagikan internet** dengan tombol ke pengaturannya); status ada di **Pengaturan → Tautan ponsel**.
+
 ## 3. Layar utama
 
 <img src="screenshots/home_light.jpg" width="600" alt="Layar utama"/>
@@ -108,7 +110,7 @@ Yang kamu dapat:
 - Notifikasi dari app yang kamu pilih, lengkap dengan ikon aslinya, tampil sebagai banner 5 detik di atas plus daftar di panel Notifications. Notifikasi yang dibuka atau dihapus di HP ikut hilang dari head unit.
 - Banner **Incoming call** dengan nama penelepon, untuk telepon biasa maupun panggilan app seperti WhatsApp. Banner hilang saat panggilan diangkat atau ditolak di HP.
 - Cuaca untuk lokasi HP, dengan grafik peluang hujan 12 jam dan banner peringatan kalau akan hujan dalam satu jam ke depan.
-- **Kirim tempat dari HP**: di Google Maps, tekan **Share → RYDNEX LINK**, lalu **Navigate**, **Show on map**, atau **Save place**. Kalau motor sedang mati, tempatnya menunggu dan terkirim saat RYDNEX tersambung. Saat sedang navigasi, rute baru menunggu tombol **Go** supaya rute yang berjalan tidak terganti.
+- **Kirim tempat dari HP**: di Google Maps, Waze, OsmAnd, OpenStreetMap, HERE WeGo, atau Organic Maps (atau berupa koordinat teks), tekan **Share → RYDNEX LINK**, lalu **Navigate**, **Show on map**, atau **Save place**. Kalau motor sedang mati, tempatnya menunggu dan terkirim saat RYDNEX tersambung. Saat sedang navigasi, rute baru menunggu tombol **Go** supaya rute yang berjalan tidak terganti.
 - Persentase baterai HP utama, dengan peringatan saat 20% atau kurang.
 - **Find phone**: buka menu aplikasi → **Find phone**. Fitur **Find phone** di RYDNEX LINK harus nyala. HP utama berdering dengan volume alarm penuh, walaupun mode senyap, sampai kamu tekan **Found it** di salah satu layar, atau selama 60 detik.
 

@@ -43,6 +43,8 @@ If a step is still missing, RYDNEX reminds you with a banner on the home screen.
 
 RYDNEX works fully offline. You only need internet to download maps, voices and updates, ideally over Wi-Fi.
 
+The signal bars at the top right show the head unit's internet: grey = none, green = working, orange = low signal. To share your phone's internet, turn on Bluetooth tethering on the phone (RYDNEX LINK has a **Share internet** card with a button to its settings); **Settings → Phone link** shows the status.
+
 ## 3. The home screen
 
 <img src="screenshots/home_light.jpg" width="600" alt="Home screen"/>
@@ -106,7 +108,7 @@ What you get:
 - Notifications from the apps you choose, with their real icons, as a 5-second banner at the top plus a list in the Notifications panel. A notification you open or dismiss on the phone disappears from the head unit too.
 - An **Incoming call** banner with the caller's name, for phone calls and app calls such as WhatsApp. It disappears when you answer or decline on the phone.
 - Weather for your phone's area, with a 12-hour rain chart and a heads-up banner when rain is expected in the next hour.
-- **Places from your phone**: in Google Maps, tap **Share → RYDNEX LINK**, then **Navigate**, **Show on map** or **Save place**. If the bike is off, the place waits and goes out when RYDNEX connects. While you're navigating, a new route waits for **Go** instead of replacing yours.
+- **Places from your phone**: in Google Maps, Waze, OsmAnd, OpenStreetMap, HERE WeGo or Organic Maps (or as plain coordinates), tap **Share → RYDNEX LINK**, then **Navigate**, **Show on map** or **Save place**. If the bike is off, the place waits and goes out when RYDNEX connects. While you're navigating, a new route waits for **Go** instead of replacing yours.
 - Your main phone's battery level, with a warning at 20% or below.
 - **Find phone**: open the app drawer → **Find phone**. Needs **Find phone** switched on in RYDNEX LINK. Your main phone rings at full alarm volume, even on silent, until you tap **Found it** on either screen, or for 60 seconds.
 
