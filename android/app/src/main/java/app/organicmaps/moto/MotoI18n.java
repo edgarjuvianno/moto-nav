@@ -567,7 +567,7 @@ public final class MotoI18n
     ID.put("The head unit has internet", "Head unit punya internet");
     ID.put("Turn on Bluetooth tethering on your phone", "Nyalakan tethering Bluetooth di ponsel Anda");
     ID.put("Intercom redial starts voice",
-           "Redial interkom memulai suara");
+           "Redial memulai suara");
     ID.put("Redial listens instead of calling",
            "Redial mendengarkan, bukan menelepon");
     ID.put("Try it",
