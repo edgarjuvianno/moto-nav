@@ -86,7 +86,7 @@ public final class MotoCallRedirect extends CallRedirectionService
 
   public static boolean isEnabled(@NonNull Context c)
   {
-    return MotoSetup.wanted(c, MotoSetup.Feature.INTERCOM);
+    return MotoSetup.wanted(c, MotoSetup.Feature.INTERCOM) && MotoVoice.available(c);
   }
 
   public static void setEnabled(@NonNull Context c, boolean enabled)

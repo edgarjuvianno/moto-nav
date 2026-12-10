@@ -1,5 +1,8 @@
 package app.organicmaps.moto;
 
+import android.content.Context;
+import android.content.Intent;
+import android.speech.RecognizerIntent;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import java.text.Normalizer;
@@ -11,6 +14,12 @@ import java.util.regex.Pattern;
 
 public final class MotoVoice
 {
+  /// Voice commands rely on the device's own voice input; without one they stay off.
+  public static boolean available(@NonNull Context c)
+  {
+    return new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(c.getPackageManager()) != null;
+  }
+
   public enum Kind
   {
     SEARCH,

@@ -27,6 +27,8 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.provider.Settings;
+import android.speech.RecognizerIntent;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.PickVisualMediaRequest;
@@ -57,7 +59,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-public final class MotoSettingsActivity extends AppCompatActivity implements MotoVoices.Listener, MotoAsr.ModelsListener
+public final class MotoSettingsActivity extends AppCompatActivity implements MotoVoices.Listener
 {
   // Rail pages, in rail order.
   private static final String[] PAGES = {"Setup", "Phone link", "Voice", "Ride", "Display", "Maps", "About"};
@@ -130,6 +132,14 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
 
   private MotoColors mColors;
   private LinearLayout mVoiceList;
+  private final ActivityResultLauncher<Intent> mTryVoice =
+      registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+        ArrayList<String> heard = result.getData() == null
+                                    ? null
+                                    : result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        if (result.getResultCode() == RESULT_OK && heard != null && !heard.isEmpty())
+          Toast.makeText(this, "Heard: \u201C" + heard.get(0) + "\u201D", Toast.LENGTH_LONG).show();
+      });
   private LinearLayout mAsrList;
   private SwitchCompat mAsrSwitch;
   private LinearLayout mThemeRow;
@@ -337,9 +347,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
     bars.hide(WindowInsetsCompat.Type.systemBars());
     MotoVoices.setListener(this);
-    MotoAsr.setModelsListener(this);
     renderVoices();
-    renderAsr();
+    renderVoiceCommands();
     renderTheme();
     if (mAwaitingMusic)
     {
@@ -373,7 +382,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   {
     super.onPause();
     MotoVoices.setListener(null);
-    MotoAsr.setModelsListener(null);
     MotoLinkServer.get(this).setListener(null);
     MotoLinkServer.get(this).clearPairingNotice();
     mHandler.removeCallbacks(mStatusTick);
@@ -420,7 +428,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     mAsrSwitch.setScaleX(1.25f);
     mAsrSwitch.setScaleY(1.25f);
     mAsrList = column();
-    page.addView(listCard("Voice input", mAsrSwitch, mAsrList), cardParams());
+    page.addView(listCard("Voice commands", mAsrSwitch, mAsrList), cardParams());
     return page;
   }
 
@@ -578,34 +586,52 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     return step;
   }
 
-  @Override
-  public void onModelsChanged()
-  {
-    renderAsr();
-  }
-
-  private void renderAsr()
+  private void renderVoiceCommands()
   {
     if (mAsrList == null)
       return;
+    boolean available = MotoVoice.available(this);
+    boolean on = available && MotoSetup.isOn(this, MotoSetup.Feature.VOICE_COMMANDS);
     mAsrSwitch.setOnCheckedChangeListener(null);
-    mAsrSwitch.setChecked(MotoSetup.isOn(this, MotoSetup.Feature.VOICE_COMMANDS));
-    mAsrSwitch.setOnCheckedChangeListener((b, on) -> toggleFeature(b, MotoSetup.Feature.VOICE_COMMANDS, on));
+    mAsrSwitch.setEnabled(available);
+    mAsrSwitch.setChecked(on);
+    mAsrSwitch.setOnCheckedChangeListener((b, checked) -> toggleFeature(b, MotoSetup.Feature.VOICE_COMMANDS, checked));
     mAsrList.removeAllViews();
-    MotoAsr.Model selected = MotoAsr.selected(this);
-    for (MotoAsr.Model m : MotoAsr.MODELS)
-    {
-      boolean installed = MotoAsr.isInstalled(this, m);
-      int progress = MotoAsr.progress(m);
-      View row = listRow(mAsrList, m.name, m.description,
-                         actionFor(progress, m == selected, installed, m.sizeMb + " MB",
-                                   () -> MotoAsr.select(this, m), () -> MotoAsr.download(this, m)),
-                         m == selected);
-      if (installed && progress < 0)
-        confirmDelete(row, m.name, () -> MotoAsr.delete(this, m));
-    }
+    mAsrList.setAlpha(on ? 1f : 0.45f);
+    listRow(mAsrList, "Speech engine", available ? "Your device's voice input" : "None on this device, install one",
+            button("Change", false, v -> openVoiceInputSettings()), false);
     addFeatureRow(mAsrList, MotoSetup.Feature.INTERCOM, "Intercom redial starts voice",
                   "Redial listens instead of calling");
+    listRow(mAsrList, "Try it", "Say \u201Cgo to home\u201D or \u201Copen Spotify\u201D",
+            button("Test", false, v -> tryVoice()), false);
+  }
+
+  private void openVoiceInputSettings()
+  {
+    try
+    {
+      startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS));
+    }
+    catch (RuntimeException e)
+    {
+      Toast.makeText(this, "This device has no voice input settings", Toast.LENGTH_SHORT).show();
+    }
+  }
+
+  private void tryVoice()
+  {
+    Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+                        .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a command");
+    try
+    {
+      mTryVoice.launch(intent);
+    }
+    catch (RuntimeException e)
+    {
+      Toast.makeText(this, "No voice input on this device", Toast.LENGTH_SHORT).show();
+    }
   }
 
   @NonNull
@@ -1496,7 +1522,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     mFeaturesCard.addView(caption("Features · " + (on == 0 ? "off" : on + " on")));
     for (MotoSetup.Feature f : MotoSetup.Feature.values())
       addFeatureRow(mFeaturesCard, f, f.title, f.needs);
-    renderAsr();
+    renderVoiceCommands();
   }
 
   /// A feature's switch, or its reason and Turn on once Android took the permission away.
@@ -1666,11 +1692,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       return;
     case VOICE_COMMANDS:
       MotoSetup.setWanted(this, f, true);
-      if (MotoAsr.selected(this) == null)
-      {
-        showPage(PAGE_VOICE);
-        Toast.makeText(this, "Pick a speech model to finish", Toast.LENGTH_LONG).show();
-      }
       return;
     default: MotoSetup.setWanted(this, f, true);
     }

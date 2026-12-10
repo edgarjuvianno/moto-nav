@@ -38,7 +38,7 @@ public final class MotoSetup
   /// Optional features: off until the rider turns them on, and each asks for its permissions only then.
   public enum Feature
   {
-    VOICE_COMMANDS("Voice commands", "Microphone + speech model", "microphone", "voice_commands",
+    VOICE_COMMANDS("Voice commands", "Microphone", "microphone", "voice_commands",
                    "Say \"navigate to …\", \"next song\" or \"find a gas station\" after tapping the mic button.",
                    new String[] {"✓ Microphone: Android asks to let RYDNEX record audio",
                                  "✓ Speech model: pick one under Voice, it works offline",

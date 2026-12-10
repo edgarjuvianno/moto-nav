@@ -79,7 +79,6 @@ import java.util.Locale;
 public final class MotoBar extends LinearLayout
     implements DefaultLifecycleObserver, MotoMedia.Listener, MotoLinkServer.PhoneListener, MotoMediaListener.Listener
 {
-  private static final String FUTO_PACKAGE = "org.futo.voiceinput";
   private static final Locale INDONESIA = Locale.ENGLISH;
 
   private final MwmActivity mActivity;
@@ -176,10 +175,6 @@ public final class MotoBar extends LinearLayout
   private final TextView mNavSpeedUnit;
   private final TextView mEtaTime;
   private final TextView mEndNav;
-  private final android.widget.FrameLayout mListen;
-  private final View mListenRing;
-  private final TextView mListenTitle;
-  private final TextView mListenSub;
   private final LinearLayout mHeat;
   private final TextView mHeatText;
   private static boolean sSetupReminded;
@@ -498,8 +493,6 @@ public final class MotoBar extends LinearLayout
           // After the core's own button update for the same mode.
           bar.mHandler.post(bar::updateRecentre);
         });
-    mapCard.addView(bar.mListen, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                                                                             ViewGroup.LayoutParams.MATCH_PARENT));
     android.widget.FrameLayout.LayoutParams loaderLp = new android.widget.FrameLayout.LayoutParams(
         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
         Gravity.TOP | Gravity.CENTER_HORIZONTAL);
@@ -822,53 +815,6 @@ public final class MotoBar extends LinearLayout
     mGpsPill.setElevation(dp(6));
     mGpsPill.setVisibility(GONE);
 
-    mListen = new android.widget.FrameLayout(activity);
-    mListen.setVisibility(GONE);
-    mListen.setClickable(true);
-    mListen.setBackgroundColor(0xB3000000);
-    LinearLayout listenBox = new LinearLayout(activity);
-    listenBox.setOrientation(VERTICAL);
-    listenBox.setGravity(Gravity.CENTER_HORIZONTAL);
-    android.widget.FrameLayout micStack = new android.widget.FrameLayout(activity);
-    mListenRing = new View(activity);
-    mListenRing.setBackground(MotoColors.oval(0x55F01826));
-    micStack.setClipChildren(false);
-    micStack.addView(mListenRing, new android.widget.FrameLayout.LayoutParams(dp(96), dp(96), Gravity.CENTER));
-    ImageView micBig = new ImageView(activity);
-    micBig.setImageResource(R.drawable.ic_moto_mic);
-    micBig.setColorFilter(0xFFFFFFFF);
-    micBig.setPadding(dp(22), dp(22), dp(22), dp(22));
-    micBig.setBackground(MotoColors.oval(0xFFF01826));
-    micStack.addView(micBig, new android.widget.FrameLayout.LayoutParams(dp(84), dp(84), Gravity.CENTER));
-    listenBox.setClipChildren(false);
-    listenBox.addView(micStack, new LayoutParams(dp(180), dp(180)));
-    mListenTitle = text(22, true);
-    mListenTitle.setTextColor(0xFFFFFFFF);
-    mListenTitle.setGravity(Gravity.CENTER);
-    listenBox.addView(mListenTitle,
-                      new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    mListenSub = text(16, false);
-    mListenSub.setTextColor(0xCCFFFFFF);
-    mListenSub.setGravity(Gravity.CENTER);
-    mListenSub.setPadding(dp(24), dp(4), dp(24), 0);
-    listenBox.addView(mListenSub,
-                      new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    TextView listenCancel = text(16, true);
-    listenCancel.setText("Cancel");
-    listenCancel.setTextColor(0xFFFFFFFF);
-    listenCancel.setGravity(Gravity.CENTER);
-    listenCancel.setBackground(MotoColors.rounded(0x33FFFFFF, dp(24)));
-    listenCancel.setOnClickListener(v -> {
-      MotoAsr.cancel();
-      hideListen();
-    });
-    LayoutParams lcLp = new LayoutParams(dp(140), dp(48));
-    lcLp.topMargin = dp(18);
-    listenBox.addView(listenCancel, lcLp);
-    mListen.setClipChildren(false);
-    mListen.addView(listenBox,
-                    new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                                                                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
 
     mMic = roundButton(R.drawable.ic_moto_mic, 46);
     mMic.setContentDescription("Voice command");
@@ -1496,7 +1442,6 @@ public final class MotoBar extends LinearLayout
     }
     int left = mapLeft();
     int rail = railCover();
-    setMargins(mListen, left, rail);
     // Centred gravity adds the margin difference in full, so halves centre it over the visible map.
     setMargins(mLoader, left / 2, rail / 2);
     setMargins(mPanels.mPopup, left, rail);
@@ -2450,7 +2395,6 @@ public final class MotoBar extends LinearLayout
       mSensorManager.registerListener(mLightListener, mLightSensor, SensorManager.SENSOR_DELAY_NORMAL);
     mMedia.setListener(this);
     mMedia.start();
-    MotoAsr.warmUp(mActivity);
     if (MotoSetup.isOn(mActivity, MotoSetup.Feature.PHONE_LINK))
       MotoLinkServer.get(mActivity).start();
     MotoLinkServer.get(mActivity).setPhoneListener(this);
@@ -2471,7 +2415,9 @@ public final class MotoBar extends LinearLayout
   {
     hideStatusBar();
     syncForcedTheme();
-    mMic.setVisibility(MotoSetup.isOn(mActivity, MotoSetup.Feature.VOICE_COMMANDS) ? VISIBLE : GONE);
+    mMic.setVisibility(MotoSetup.isOn(mActivity, MotoSetup.Feature.VOICE_COMMANDS) && MotoVoice.available(mActivity)
+                       ? VISIBLE
+                       : GONE);
     MotoCallRedirect.install(mActivity);
     if (MotoLinkServer.get(mActivity).isFinding())
       showFindBanner();
@@ -3336,105 +3282,24 @@ public final class MotoBar extends LinearLayout
 
   private void startVoice()
   {
-    if (MotoAsr.selected(mActivity) == null)
-    {
-      if (!startFutoVoice())
-        toast("Download a voice input model in Settings");
-      return;
-    }
     if (!MotoSetup.isOn(mActivity, MotoSetup.Feature.VOICE_COMMANDS))
     {
       toast("Turn on Voice commands in Settings › Setup");
       return;
     }
-    if (MotoAsr.isListening())
+    if (!MotoVoice.available(mActivity))
     {
-      MotoAsr.cancel();
+      toast("No voice input on this device");
       return;
     }
+    // The device's own voice input hears the user; the text still goes through RYDNEX's command mapping.
+    Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+                        .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+                        .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a command");
     MotoNameMatcher.cancelActive();
-    showListen("Starting…", "");
-    MotoAsr.listen(mActivity, new MotoAsr.Callback() {
-      @Override
-      public void onListening()
-      {
-        showListen("Listening", "Say a destination or a command in English");
-      }
-
-      @Override
-      public void onLevel(float level)
-      {
-        float s = 1f + level * 0.85f;
-        mListenRing.setScaleX(s);
-        mListenRing.setScaleY(s);
-      }
-
-      @Override
-      public void onProcessing()
-      {
-        showListen("Thinking…", "");
-      }
-
-      @Override
-      public void onResult(@Nullable String text)
-      {
-        if (text == null)
-        {
-          hideListen();
-          return;
-        }
-        mListenSub.setText("\u201C" + text + "\u201D");
-        mHandler.postDelayed(MotoBar.this::hideListen, 900L);
-        handleVoice(java.util.Collections.singletonList(text));
-      }
-
-      @Override
-      public void onError(@NonNull String message)
-      {
-        hideListen();
-        toast(message);
-      }
-    });
-  }
-
-  private void showListen(@NonNull String title, @NonNull String sub)
-  {
-    mListenTitle.setText(title);
-    mListenSub.setText(sub);
-    if (mListen.getVisibility() != VISIBLE)
-    {
-      mListen.setAlpha(0f);
-      mListen.setVisibility(VISIBLE);
-      mListen.animate().alpha(1f).setDuration(150L).start();
-    }
-  }
-
-  private void hideListen()
-  {
-    mListen.animate().alpha(0f).setDuration(150L).withEndAction(() -> mListen.setVisibility(GONE)).start();
-  }
-
-  private boolean startFutoVoice()
-  {
-    Intent base = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                      .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                      .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
-                      .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-                      .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a command");
-    Intent futo = new Intent(base).setPackage(FUTO_PACKAGE);
-    PackageManager pm = mActivity.getPackageManager();
-    Intent intent = futo.resolveActivity(pm) != null ? futo : base.resolveActivity(pm) != null ? base : null;
-    if (intent == null)
-      return false;
-    try
-    {
-      mVoiceLauncher.launch(intent);
-      return true;
-    }
-    catch (RuntimeException e)
-    {
-      return false;
-    }
+    mVoiceLauncher.launch(intent);
   }
 
   private void handleVoice(@NonNull List<String> heard)
