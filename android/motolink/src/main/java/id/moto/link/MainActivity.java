@@ -689,7 +689,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
     mInternet.addView(label(I18n.t("Share internet")));
     boolean phoneOnline = hasInternet();
     String title = internet > 0 ? I18n.t("Head unit is online") : !phoneOnline ? I18n.t("Mobile data is off") : I18n.t("Off");
-    String detail = internet > 0 ? I18n.t("It is using this phone's internet.")
+    String detail = internet > 0 ? I18n.t("The head unit has internet.")
                     : !phoneOnline ? I18n.t("This phone has no internet to share. Turn on mobile data.")
                                    : I18n.t("The head unit has no internet. Turn on Bluetooth tethering so it can use this phone's data.");
     mInternet.addView(text(title, 17, true, mText));

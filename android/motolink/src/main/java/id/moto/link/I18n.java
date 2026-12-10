@@ -409,8 +409,8 @@ final class I18n
            "Head unit online");
     ID.put("Mobile data is off",
            "Data seluler mati");
-    ID.put("It is using this phone's internet.",
-           "Memakai internet ponsel ini.");
+    ID.put("The head unit has internet.",
+           "Head unit punya internet.");
     ID.put("This phone has no internet to share. Turn on mobile data.",
            "Ponsel ini tidak punya internet untuk dibagikan. Nyalakan data seluler.");
     ID.put("The head unit has no internet. Turn on Bluetooth tethering so it can use this phone's data.",
