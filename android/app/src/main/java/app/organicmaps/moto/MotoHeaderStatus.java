@@ -114,7 +114,7 @@ final class MotoHeaderStatus extends LinearLayout
     // No phone, no phone icon or signal.
     mPhoneIcon.setVisibility(connected ? VISIBLE : GONE);
     int signal = connected ? link.getPhoneSignal() : -1;
-    mSignal.set(signal, mColors.textDim);
+    mSignal.set(signal, MotoInternet.barColor(getContext(), mColors, signal));
     mSignalIcon.setVisibility(signal >= 0 ? VISIBLE : GONE);
     mSignalText.setText(link.getPhoneNet());
     mSignalText.setVisibility(signal >= 0 && !link.getPhoneNet().isEmpty() ? VISIBLE : GONE);
