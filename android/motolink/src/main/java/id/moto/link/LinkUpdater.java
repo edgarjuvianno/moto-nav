@@ -92,7 +92,7 @@ final class LinkUpdater
       catch (Exception e)
       {
         Log.w(TAG, "Update check failed", e);
-        MAIN.post(() -> callback.onResult(null, "Couldn't check. Are you online?"));
+        MAIN.post(() -> callback.onResult(null, I18n.t("Couldn't check. Are you online?")));
       }
     });
   }
@@ -102,7 +102,7 @@ final class LinkUpdater
     HttpURLConnection c = (HttpURLConnection) new URL(API).openConnection();
     c.setConnectTimeout(10_000);
     c.setReadTimeout(15_000);
-    c.setRequestProperty("Accept", "application/vnd.github+json");
+    c.setRequestProperty(I18n.t("Accept"), "application/vnd.github+json");
     c.setRequestProperty("User-Agent", "RYDNEX-LINK/" + BuildConfig.VERSION_NAME);
     String body;
     try (InputStream in = c.getInputStream())
@@ -154,16 +154,16 @@ final class LinkUpdater
               f.delete();
         download(release, apk, callback);
         if (release.sha256 != null && !release.sha256.equals(sha256(apk)))
-          throw new IllegalStateException("Checksum mismatch");
-        post(callback, "Installing…", false);
+          throw new IllegalStateException(I18n.t("Checksum mismatch"));
+        post(callback, I18n.t("Installing…"), false);
         install(app, apk);
-        post(callback, "Confirm the update to finish installing", false);
+        post(callback, I18n.t("Confirm the update to finish installing"), false);
       }
       catch (Exception e)
       {
         Log.w(TAG, "Update failed", e);
         sBusy = false;
-        post(callback, "Update failed: " + (e.getMessage() == null ? "error" : e.getMessage()), true);
+        post(callback, I18n.t("Update failed: ") + (e.getMessage() == null ? "error" : e.getMessage()), true);
       }
       finally
       {
@@ -248,7 +248,7 @@ final class LinkUpdater
       if (status != PackageInstaller.STATUS_SUCCESS)
       {
         String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-        Toast.makeText(context, "Update not installed" + (msg == null ? "" : ": " + msg), Toast.LENGTH_LONG).show();
+        Toast.makeText(context, I18n.t("Update not installed") + (msg == null ? "" : ": " + msg), Toast.LENGTH_LONG).show();
       }
     }
   }

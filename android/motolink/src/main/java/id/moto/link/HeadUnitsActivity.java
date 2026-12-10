@@ -54,6 +54,7 @@ public final class HeadUnitsActivity extends Activity implements LinkState.Liste
   protected void onCreate(Bundle savedInstanceState)
   {
     super.onCreate(savedInstanceState);
+    I18n.init(this);
     mState = LinkState.get(this);
     mAddress = getIntent().getStringExtra(EXTRA_ADDRESS);
     boolean dark = getResources().getConfiguration().isNightModeActive();
@@ -82,10 +83,10 @@ public final class HeadUnitsActivity extends Activity implements LinkState.Liste
     top.setOrientation(LinearLayout.HORIZONTAL);
     top.setGravity(Gravity.CENTER_VERTICAL);
     top.setPadding(dp(2), dp(8), 0, dp(10));
-    TextView back = pill("Back", false);
+    TextView back = pill(I18n.t("Back"), false);
     back.setOnClickListener(v -> finish());
     top.addView(back);
-    mTitle = text("Head units", 26, true, mText);
+    mTitle = text(I18n.t("Head units"), 26, true, mText);
     mTitle.setTypeface(Fonts.condensedBold(this));
     mTitle.setPadding(dp(12), 0, 0, 0);
     mTitle.setSingleLine(true);
@@ -136,13 +137,13 @@ public final class HeadUnitsActivity extends Activity implements LinkState.Liste
     for (LinkState.HeadUnit u : units)
       mBody.addView(unitRow(u));
     if (units.isEmpty())
-      mBody.addView(text("No head unit paired yet.", 15, false, mDim));
+      mBody.addView(text(I18n.t("No head unit paired yet."), 15, false, mDim));
     mBody.addView(new android.view.View(this), new LinearLayout.LayoutParams(0, 0, 1f));
-    TextView hint = text("Connects to whichever RYDNEX is on nearby. If two are on, the one used last wins.", 14,
+    TextView hint = text(I18n.t("Connects to whichever RYDNEX is on nearby. If two are on, the one used last wins."), 14,
                          false, mDim);
     hint.setPadding(dp(4), dp(12), dp(4), dp(10));
     mBody.addView(hint);
-    TextView add = pill("+  Add head unit", true);
+    TextView add = pill(I18n.t("+  Add head unit"), true);
     add.setOnClickListener(v -> {
       startActivity(new Intent(this, MainActivity.class).putExtra(MainActivity.EXTRA_ADD_HEAD_UNIT, true));
       finish();
@@ -158,14 +159,14 @@ public final class HeadUnitsActivity extends Activity implements LinkState.Liste
   private String status(LinkState.HeadUnit u)
   {
     if (isLinked(u))
-      return "Connected";
+      return I18n.t("Connected");
     if (u.forgotten)
-      return "Forgot this phone";
+      return I18n.t("Forgot this phone");
     if (u.refused)
-      return "Uses another phone";
+      return I18n.t("Uses another phone");
     if (u.address.equals(mState.address()) && mState.status() == LinkState.Status.CONNECTING)
-      return "Connecting";
-    return u.seen > 0 ? "Seen " + day(u.seen) : "Not seen yet";
+      return I18n.t("Connecting");
+    return u.seen > 0 ? I18n.t("Seen ") + day(u.seen) : I18n.t("Not seen yet");
   }
 
   private int statusColor(LinkState.HeadUnit u)
@@ -218,14 +219,14 @@ public final class HeadUnitsActivity extends Activity implements LinkState.Liste
     TextView name = text(u.name, 30, true, mText);
     name.setTypeface(Fonts.condensedBold(this));
     card.addView(name);
-    String seen = u.seen > 0 ? "Last seen " + day(u.seen) + " "
-                                   + new SimpleDateFormat("HH:mm", Locale.ENGLISH).format(new Date(u.seen))
-                             : "Not seen yet";
-    card.addView(text(u.app.isEmpty() ? seen : seen + " · RYDNEX " + u.app, 14, false, mDim));
+    String seen = u.seen > 0 ? I18n.t("Last seen ") + day(u.seen) + " "
+                                   + new SimpleDateFormat("HH:mm", I18n.locale()).format(new Date(u.seen))
+                             : I18n.t("Not seen yet");
+    card.addView(text(u.app.isEmpty() ? seen : seen + I18n.t(" · RYDNEX ") + u.app, 14, false, mDim));
     if (u.refused)
     {
-      TextView why = text(u.name + " refused this phone. On " + u.name + " open Settings → Phone link, pick this "
-                              + "phone and tap Use this phone.",
+      TextView why = text(u.name + I18n.t(" refused this phone. On ") + u.name + I18n.t(" open Settings → Phone link, pick this ")
+                              + I18n.t("phone and tap Use this phone."),
                           14, false, mDim);
       why.setPadding(0, dp(10), 0, 0);
       card.addView(why);
@@ -233,19 +234,19 @@ public final class HeadUnitsActivity extends Activity implements LinkState.Liste
     LinearLayout buttons = new LinearLayout(this);
     buttons.setOrientation(LinearLayout.HORIZONTAL);
     buttons.setPadding(0, dp(14), 0, 0);
-    TextView rename = pill("Rename", false);
+    TextView rename = pill(I18n.t("Rename"), false);
     rename.setOnClickListener(v -> rename(u));
     LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, dp(48), 1f);
     half.rightMargin = dp(8);
     buttons.addView(rename, half);
-    TextView forget = pill("Forget", false);
+    TextView forget = pill(I18n.t("Forget"), false);
     forget.setTextColor(mAccent);
     forget.setOnClickListener(v -> confirmForget(u));
     buttons.addView(forget, new LinearLayout.LayoutParams(0, dp(48), 1f));
     card.addView(buttons);
     mBody.addView(card);
-    TextView note = text("Forget removes " + u.name + " from this phone and from Android's Bluetooth list, so "
-                             + "pairing again asks for the 6-digit code.",
+    TextView note = text(I18n.t("Forget removes ") + u.name + I18n.t(" from this phone and from Android's Bluetooth list, so ")
+                             + I18n.t("pairing again asks for the 6-digit code."),
                          14, false, mDim);
     note.setPadding(dp(4), dp(12), dp(4), 0);
     mBody.addView(note);
@@ -258,20 +259,20 @@ public final class HeadUnitsActivity extends Activity implements LinkState.Liste
     input.setText(u.name);
     input.setSelectAllOnFocus(true);
     new AlertDialog.Builder(this)
-        .setTitle("Rename head unit")
+        .setTitle(I18n.t("Rename head unit"))
         .setView(input)
-        .setPositiveButton("Save", (d, w) -> mState.setAlias(u.address, input.getText().toString()))
-        .setNegativeButton("Cancel", null)
+        .setPositiveButton(I18n.t("Save"), (d, w) -> mState.setAlias(u.address, input.getText().toString()))
+        .setNegativeButton(I18n.t("Cancel"), null)
         .show();
   }
 
   private void confirmForget(LinkState.HeadUnit u)
   {
     new AlertDialog.Builder(this)
-        .setTitle("Forget " + u.name + "?")
-        .setMessage("This phone stops connecting to it. Pair it again to use it.")
-        .setPositiveButton("Forget", (d, w) -> forget(this, u))
-        .setNegativeButton("Cancel", null)
+        .setTitle(I18n.t("Forget ") + u.name + "?")
+        .setMessage(I18n.t("This phone stops connecting to it. Pair it again to use it."))
+        .setPositiveButton(I18n.t("Forget"), (d, w) -> forget(this, u))
+        .setNegativeButton(I18n.t("Cancel"), null)
         .show();
   }
 
@@ -359,7 +360,7 @@ public final class HeadUnitsActivity extends Activity implements LinkState.Liste
       return "today";
     if (days == 1)
       return "yesterday";
-    return new SimpleDateFormat("d MMM", Locale.ENGLISH).format(new Date(time));
+    return new SimpleDateFormat("d MMM", I18n.locale()).format(new Date(time));
   }
 
   // ---- Views ----

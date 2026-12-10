@@ -52,6 +52,7 @@ public final class NotificationsActivity extends Activity
   protected void onCreate(Bundle savedInstanceState)
   {
     super.onCreate(savedInstanceState);
+    I18n.init(this);
     mPrefs = new NotifPrefs(this);
     boolean dark = getResources().getConfiguration().isNightModeActive();
     mCard = dark ? 0xFF151A21 : 0xFFFFFFFF;
@@ -78,36 +79,35 @@ public final class NotificationsActivity extends Activity
     top.setOrientation(LinearLayout.HORIZONTAL);
     top.setGravity(Gravity.CENTER_VERTICAL);
     top.setPadding(dp(2), dp(8), 0, dp(10));
-    TextView back = text("Back", 14, true, mText);
+    TextView back = text(I18n.t("Back"), 14, true, mText);
     back.setPadding(dp(16), dp(8), dp(16), dp(8));
     back.setBackground(rounded(mHigh, dp(20)));
     back.setOnClickListener(v -> finish());
     top.addView(back);
-    TextView title = text("Notifications", 26, true, mText);
+    TextView title = text(I18n.t("Notifications"), 26, true, mText);
     title.setTypeface(Fonts.condensedBold(this));
     title.setPadding(dp(12), 0, 0, 0);
     top.addView(title);
     root.addView(top);
 
     LinearLayout options = card();
-    add(options, row(null, "Hide message text", "RYDNEX shows only the app and sender", mPrefs.hideText(),
+    add(options, row(null, I18n.t("Hide message text"), I18n.t("RYDNEX shows only the app and sender"), mPrefs.hideText(),
                      mPrefs::setHideText));
-    add(options, row(null, "Skip silent notifications", "Low-priority ones stay on the phone",
+    add(options, row(null, I18n.t("Skip silent notifications"), I18n.t("Low-priority ones stay on the phone"),
                      mPrefs.skipSilent(), mPrefs::setSkipSilent));
     root.addView(options);
 
-    TextView apps = text("Apps", 12, true, mAccent);
+    TextView apps = text(I18n.t("Apps"), 12, true, mAccent);
     apps.setAllCaps(true);
     apps.setLetterSpacing(0.08f);
     apps.setPadding(dp(4), dp(12), 0, dp(4));
     root.addView(apps);
-    TextView hint = text("Only apps switched on are sent, calls included. Calls from the Phone app always come "
-                             + "through.",
+    TextView hint = text(I18n.t("Only apps switched on are sent, calls included. Calls from the Phone app always come through."),
                          13, false, mDim);
     hint.setPadding(dp(4), 0, dp(4), dp(8));
     root.addView(hint);
     EditText search = new EditText(this);
-    search.setHint("Search apps");
+    search.setHint(I18n.t("Search apps"));
     search.setSingleLine(true);
     search.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
     search.setTextColor(mText);
@@ -134,7 +134,7 @@ public final class NotificationsActivity extends Activity
     searchLp.bottomMargin = dp(8);
     root.addView(search, searchLp);
     mList = card();
-    mList.addView(text("Loading apps…", 14, false, mDim));
+    mList.addView(text(I18n.t("Loading apps…"), 14, false, mDim));
     root.addView(mList);
     // Labels and icons of every installed app take a moment; keep the screen responsive meanwhile.
     new Thread(() -> {
@@ -218,7 +218,7 @@ public final class NotificationsActivity extends Activity
       add(mList, row(icon, app.label, null, mPrefs.isAllowed(app.pkg), on -> mPrefs.setAllowed(app.pkg, on)));
     }
     if (mList.getChildCount() == 0)
-      mList.addView(text("No app matches “" + mQuery + "”", 14, false, mDim));
+      mList.addView(text(I18n.t("No app matches “") + mQuery + "”", 14, false, mDim));
   }
 
   private interface Toggle

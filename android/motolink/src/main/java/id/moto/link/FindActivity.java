@@ -30,7 +30,7 @@ public final class FindActivity extends Activity implements FindPhone.Listener
     public void run()
     {
       long left = Math.max(0, FindPhone.stopsAt() - SystemClock.elapsedRealtime()) / 1000;
-      mCountdown.setText(String.format(Locale.ROOT, "Ringing at full volume · stops in %d:%02d", left / 60,
+      mCountdown.setText(String.format(Locale.ROOT, I18n.t("Ringing at full volume · stops in %d:%02d"), left / 60,
                                        left % 60));
       mHandler.postDelayed(this, 500L);
     }
@@ -45,6 +45,7 @@ public final class FindActivity extends Activity implements FindPhone.Listener
   protected void onCreate(Bundle savedInstanceState)
   {
     super.onCreate(savedInstanceState);
+    I18n.init(this);
     setShowWhenLocked(true);
     setTurnScreenOn(true);
     boolean dark = getResources().getConfiguration().isNightModeActive();
@@ -81,7 +82,7 @@ public final class FindActivity extends Activity implements FindPhone.Listener
     }
 
     TextView title = new TextView(this);
-    title.setText("RYDNEX is looking for this phone");
+    title.setText(I18n.t("RYDNEX is looking for this phone"));
     title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 30);
     title.setTypeface(Fonts.condensedBold(this));
     title.setTextColor(0xFFFFFFFF);
@@ -96,7 +97,7 @@ public final class FindActivity extends Activity implements FindPhone.Listener
     root.addView(mCountdown);
 
     TextView found = new TextView(this);
-    found.setText("Found it");
+    found.setText(I18n.t("Found it"));
     found.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
     found.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
     found.setTextColor(accent);

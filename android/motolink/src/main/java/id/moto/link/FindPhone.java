@@ -18,7 +18,7 @@ import android.util.Log;
 import id.moto.link.protocol.Messages;
 
 /// Rings the phone when RYDNEX looks for it: the alarm sound at full alarm volume (so silent mode doesn't mute it),
-/// a full-screen "Found it" screen over the lock screen, and a stop after {@link #TIMEOUT_MS}. Main thread only.
+/// a full-screen I18n.t("Found it") screen over the lock screen, and a stop after {@link #TIMEOUT_MS}. Main thread only.
 final class FindPhone
 {
   private static final String TAG = "MotoLink";
@@ -61,6 +61,7 @@ final class FindPhone
 
   static void start(Context context)
   {
+    I18n.init(context);
     if (sPlayer != null)
       return;
     sApp = context.getApplicationContext();
@@ -139,7 +140,7 @@ final class FindPhone
   private static void notify(Context app)
   {
     NotificationManager nm = app.getSystemService(NotificationManager.class);
-    NotificationChannel channel = new NotificationChannel(CHANNEL, "Find phone", NotificationManager.IMPORTANCE_HIGH);
+    NotificationChannel channel = new NotificationChannel(CHANNEL, I18n.t("Find phone"), NotificationManager.IMPORTANCE_HIGH);
     channel.setSound(null, null);
     nm.createNotificationChannel(channel);
     PendingIntent screen = PendingIntent.getActivity(app, 1, new Intent(app, FindActivity.class),
@@ -149,13 +150,13 @@ final class FindPhone
                                                      PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
     Notification n = new Notification.Builder(app, CHANNEL)
                          .setSmallIcon(R.drawable.ic_link)
-                         .setContentTitle("RYDNEX is looking for this phone")
-                         .setContentText("Tap Found it to stop the sound")
+                         .setContentTitle(I18n.t("RYDNEX is looking for this phone"))
+                         .setContentText(I18n.t("Tap Found it to stop the sound"))
                          .setCategory(Notification.CATEGORY_ALARM)
                          .setOngoing(true)
                          .setContentIntent(screen)
                          .setFullScreenIntent(screen, true)
-                         .addAction(new Notification.Action.Builder(null, "Found it", found).build())
+                         .addAction(new Notification.Action.Builder(null, I18n.t("Found it"), found).build())
                          .build();
     nm.notify(NOTIFICATION_ID, n);
   }

@@ -60,6 +60,7 @@ public final class SendTripActivity extends Activity implements LinkState.Listen
   protected void onCreate(Bundle savedInstanceState)
   {
     super.onCreate(savedInstanceState);
+    I18n.init(this);
     mState = LinkState.get(this);
     mDark = getResources().getConfiguration().isNightModeActive();
     mCard = mDark ? 0xFF151A21 : 0xFFFFFFFF;
@@ -86,10 +87,10 @@ public final class SendTripActivity extends Activity implements LinkState.Listen
     top.setOrientation(LinearLayout.HORIZONTAL);
     top.setGravity(Gravity.CENTER_VERTICAL);
     top.setPadding(dp(2), dp(8), 0, dp(10));
-    mBack = pill("Cancel", false);
+    mBack = pill(I18n.t("Cancel"), false);
     mBack.setOnClickListener(v -> finish());
     top.addView(mBack);
-    TextView title = text("Send trip", 26, true, mText);
+    TextView title = text(I18n.t("Send trip"), 26, true, mText);
     title.setTypeface(Fonts.condensedBold(this));
     title.setPadding(dp(12), 0, 0, 0);
     top.addView(title);
@@ -127,7 +128,7 @@ public final class SendTripActivity extends Activity implements LinkState.Listen
     new Thread(() -> {
       String error = null;
       Gpx.Trip trip = null;
-      String name = "Trip";
+      String name = I18n.t("Trip");
       long size = -1;
       try (Cursor c = cr.query(uri, null, null, null, null))
       {
@@ -146,12 +147,12 @@ public final class SendTripActivity extends Activity implements LinkState.Listen
         // The file name is only a fallback for the trip name.
       }
       if (size > Gpx.MAX_BYTES)
-        error = "File too large (max 5 MB)";
+        error = I18n.t("File too large (max 5 MB)");
       else
         try (InputStream in = cr.openInputStream(uri))
         {
           if (in == null)
-            error = "Can't read this file";
+            error = I18n.t("Can't read this file");
           else
             trip = Gpx.parse(new BufferedInputStream(in), name);
         }
@@ -159,14 +160,14 @@ public final class SendTripActivity extends Activity implements LinkState.Listen
         {
           error = switch (e.reason)
           {
-            case TOO_LARGE -> "File too large (max 5 MB)";
-            case BROKEN -> "This is not a GPX file";
-            case NO_ROUTE -> "No route in this file";
+            case TOO_LARGE -> I18n.t("File too large (max 5 MB)");
+            case BROKEN -> I18n.t("This is not a GPX file");
+            case NO_ROUTE -> I18n.t("No route in this file");
           };
         }
         catch (IOException | RuntimeException e)
         {
-          error = "Can't read this file";
+          error = I18n.t("Can't read this file");
         }
       Gpx.Trip parsed = trip;
       String failed = error;
@@ -215,25 +216,25 @@ public final class SendTripActivity extends Activity implements LinkState.Listen
     }
     if (mLoading)
     {
-      mBody.addView(text("Reading the file…", 16, false, mDim));
+      mBody.addView(text(I18n.t("Reading the file…"), 16, false, mDim));
       return;
     }
     if (mError != null)
     {
       LinearLayout card = card();
-      card.addView(label("Can't send", mAccent));
+      card.addView(label(I18n.t("Can't send"), mAccent));
       card.addView(text(mError, 20, true, mText));
-      card.addView(text("Pick another .gpx file.", 15, false, mDim));
+      card.addView(text(I18n.t("Pick another .gpx file."), 15, false, mDim));
       mBody.addView(card);
       spacer();
-      mBody.addView(wide("Pick another file", true, v -> recreate()));
+      mBody.addView(wide(I18n.t("Pick another file"), true, v -> recreate()));
       return;
     }
     if (mTrip == null)
       return;
 
     LinearLayout card = card();
-    card.addView(label("From GPX", mAccent));
+    card.addView(label(I18n.t("From GPX"), mAccent));
     TextView name = text(mTrip.name, 24, true, mText);
     name.setTypeface(Fonts.condensedBold(this));
     card.addView(name);
@@ -244,14 +245,14 @@ public final class SendTripActivity extends Activity implements LinkState.Listen
     card.addView(shape, slp);
     int named = namedStops();
     if (mTrip.routePoints > Gpx.MAX_STOPS)
-      card.addView(note(mTrip.routePoints + " route points → " + named + (named == 1 ? " named stop" : " named stops")
-                        + " kept", mWarn));
+      card.addView(note(mTrip.routePoints + I18n.t(" route points → ") + named + (named == 1 ? I18n.t(" named stop") : I18n.t(" named stops"))
+                        + I18n.t(" kept"), mWarn));
     int vias = vias();
     if (vias > 0)
-      card.addView(note(vias + (vias == 1 ? " via point keeps" : " via points keep")
-                        + " the route on the track.", mDim));
+      card.addView(note(vias + (vias == 1 ? I18n.t(" via point keeps") : I18n.t(" via points keep"))
+                        + I18n.t(" the route on the track."), mDim));
     if (mTrip.routeCount > 1)
-      card.addView(note("Only the first of " + mTrip.routeCount + " routes is sent.", mDim));
+      card.addView(note(I18n.t("Only the first of ") + mTrip.routeCount + I18n.t(" routes is sent."), mDim));
     mBody.addView(card);
 
     String address = target();
@@ -259,14 +260,14 @@ public final class SendTripActivity extends Activity implements LinkState.Listen
     LinearLayout who = card();
     if (linked() && address != null && address.equals(mState.address()))
     {
-      who.addView(label("Connected", mOk));
-      who.addView(text(unit == null ? "RYDNEX" : unit.name, 17, true, mText));
+      who.addView(label(I18n.t("Connected"), mOk));
+      who.addView(text(unit == null ? I18n.t("RYDNEX") : unit.name, 17, true, mText));
       if (unit != null && !Protocol.supportsTrips(unit.minor))
-        who.addView(note("This head unit runs an older RYDNEX. Update it to 1.12 or newer to receive trips.", mWarn));
+        who.addView(note(I18n.t("This head unit runs an older RYDNEX. Update it to 1.12 or newer to receive trips."), mWarn));
     }
     else
     {
-      who.addView(label("Send to", mAccent));
+      who.addView(label(I18n.t("Send to"), mAccent));
       for (LinkState.HeadUnit u : mState.units())
       {
         TextView row = text((u.address.equals(address) ? "●  " : "○  ") + u.name, 17, u.address.equals(address),
@@ -278,14 +279,14 @@ public final class SendTripActivity extends Activity implements LinkState.Listen
         });
         who.addView(row);
       }
-      who.addView(note("Not connected now: it is sent when this head unit connects.", mDim));
+      who.addView(note(I18n.t("Not connected now: it is sent when this head unit connects."), mDim));
     }
     mBody.addView(who);
     spacer();
     boolean blocked = address == null
                       || (linked() && address.equals(mState.address()) && unit != null
                           && !Protocol.supportsTrips(unit.minor));
-    TextView send = wide("Send to " + (unit == null ? "RYDNEX" : unit.name), true, v -> send(address));
+    TextView send = wide(I18n.t("Send to ") + (unit == null ? I18n.t("RYDNEX") : unit.name), true, v -> send(address));
     send.setAlpha(blocked ? 0.45f : 1f);
     send.setEnabled(!blocked);
     mBody.addView(send);
@@ -299,35 +300,35 @@ public final class SendTripActivity extends Activity implements LinkState.Listen
     card.setPadding(dp(16), dp(24), dp(16), dp(24));
     if (mSentNow)
     {
-      TextView big = text("Sent ✓", 26, true, mText);
+      TextView big = text(I18n.t("Sent ✓"), 26, true, mText);
       big.setTypeface(Fonts.condensedBold(this));
       card.addView(big);
-      TextView s = text(mTrip.name + " is on " + mSentTo + ". Save or ride it from the head unit.", 15, false, mDim);
+      TextView s = text(mTrip.name + " is on " + mSentTo + I18n.t(". Save or ride it from the head unit."), 15, false, mDim);
       s.setGravity(Gravity.CENTER);
       card.addView(s);
     }
     else
     {
-      TextView label = label("Waiting", mWarn);
+      TextView label = label(I18n.t("Waiting"), mWarn);
       label.setGravity(Gravity.CENTER);
       card.addView(label);
-      TextView title = text(mSentTo + " is not nearby", 17, true, mText);
+      TextView title = text(mSentTo + I18n.t(" is not nearby"), 17, true, mText);
       title.setGravity(Gravity.CENTER);
       card.addView(title);
-      TextView s = text("Sends by itself when it connects. Cancel in LINK → Trips.", 15, false, mDim);
+      TextView s = text(I18n.t("Sends by itself when it connects. Cancel in LINK → Trips."), 15, false, mDim);
       s.setGravity(Gravity.CENTER);
       card.addView(s);
     }
     mBody.addView(card);
     spacer();
-    mBody.addView(wide("Done", false, v -> finish()));
+    mBody.addView(wide(I18n.t("Done"), false, v -> finish()));
   }
 
   private void send(String address)
   {
     Messages.Trip trip = new Messages.Trip(TripQueue.newId(), mTrip.name, mTrip.points, mTrip.line, mTrip.meters);
     LinkState.HeadUnit unit = mState.unit(address);
-    mSentTo = unit == null ? "RYDNEX" : unit.name;
+    mSentTo = unit == null ? I18n.t("RYDNEX") : unit.name;
     mSentNow = LinkService.sendTrip(this, trip, namedStops(), address);
     render();
   }
@@ -371,10 +372,10 @@ public final class SendTripActivity extends Activity implements LinkState.Listen
     String to = pts.get(pts.size() - 1).name;
     int stops = namedStops();
     StringBuilder sb = new StringBuilder();
-    sb.append(from.isEmpty() ? "Start" : from).append(" → ");
+    sb.append(from.isEmpty() ? I18n.t("Start") : from).append(" → ");
     if (stops > 0)
-      sb.append(stops).append(stops == 1 ? " stop → " : " stops → ");
-    sb.append(to.isEmpty() ? "End" : to).append(" · ");
+      sb.append(stops).append(stops == 1 ? I18n.t(" stop → ") : I18n.t(" stops → "));
+    sb.append(to.isEmpty() ? I18n.t("End") : to).append(" · ");
     double km = mTrip.meters / 1000;
     sb.append(km < 10 ? String.format(Locale.ENGLISH, "%.1f km", km) : Math.round(km) + " km");
     return sb.toString();

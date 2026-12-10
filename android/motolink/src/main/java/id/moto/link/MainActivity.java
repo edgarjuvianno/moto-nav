@@ -46,6 +46,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -138,7 +139,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
   private BluetoothDevice mBonding;
   private final Runnable mBondTimeout = ()
       -> pairingFailed(
-          "RYDNEX didn't answer Android's pairing prompt in time. Open Pair a phone on RYDNEX again, then try.");
+          I18n.t("RYDNEX didn't answer Android's pairing prompt in time. Open Pair a phone on RYDNEX again, then try."));
   private final Runnable mTick = new Runnable() {
     @Override
     public void run()
@@ -162,7 +163,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
       if (state == BluetoothDevice.BOND_BONDED)
         onBonded(bonding);
       else if (state == BluetoothDevice.BOND_NONE && previous == BluetoothDevice.BOND_BONDING)
-        pairingFailed("Pairing was cancelled or the codes didn't match. Try again.");
+        pairingFailed(I18n.t("Pairing was cancelled or the codes didn't match. Try again."));
     }
   };
 
@@ -175,6 +176,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
   protected void onCreate(Bundle savedInstanceState)
   {
     super.onCreate(savedInstanceState);
+    I18n.init(this);
     mState = LinkState.get(this);
     mCdm = getSystemService(CompanionDeviceManager.class);
     mDark = getResources().getConfiguration().isNightModeActive();
@@ -203,7 +205,12 @@ public final class MainActivity extends Activity implements LinkState.Listener
     TextView title = text("RYDNEX LINK", 30, true, mText);
     title.setTypeface(Fonts.condensedBold(this));
     title.setPadding(dp(4), dp(8), 0, dp(8));
-    root.addView(title);
+    LinearLayout titleRow = new LinearLayout(this);
+    titleRow.setOrientation(LinearLayout.HORIZONTAL);
+    titleRow.setGravity(Gravity.CENTER_VERTICAL);
+    titleRow.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    titleRow.addView(languageToggle());
+    root.addView(titleRow);
 
     LinearLayout status = card();
     LinearLayout statusHead = new LinearLayout(this);
@@ -223,12 +230,12 @@ public final class MainActivity extends Activity implements LinkState.Listener
     status.addView(mStatusTitle);
     mStatusDetail = text("", 14, false, mDim);
     status.addView(mStatusDetail);
-    mConnectNow = button("Connect now", true, v -> LinkService.start(this, "manual"));
+    mConnectNow = button(I18n.t("Connect now"), true, v -> LinkService.start(this, "manual"));
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                                                                  ViewGroup.LayoutParams.WRAP_CONTENT);
     lp.topMargin = dp(10);
     status.addView(mConnectNow, lp);
-    mPairCancel = button("Cancel", false, v -> cancelPairing());
+    mPairCancel = button(I18n.t("Cancel"), false, v -> cancelPairing());
     LinearLayout.LayoutParams cancelLp =
         new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     cancelLp.topMargin = dp(10);
@@ -252,7 +259,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
     LinearLayout notifsHead = new LinearLayout(this);
     notifsHead.setOrientation(LinearLayout.HORIZONTAL);
     notifsHead.setGravity(Gravity.CENTER_VERTICAL);
-    TextView notifsLabel = text("Notifications", 12, true, mAccent);
+    TextView notifsLabel = text(I18n.t("Notifications"), 12, true, mAccent);
     notifsLabel.setAllCaps(true);
     notifsLabel.setLetterSpacing(0.08f);
     notifsHead.addView(notifsLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -266,17 +273,17 @@ public final class MainActivity extends Activity implements LinkState.Listener
 
     mPlaces = card();
     root.addView(mPlaces);
-    TextView placesHint = text("To send a place, tap Share in your maps app and pick RYDNEX LINK.", 14, false, mDim);
+    TextView placesHint = text(I18n.t("To send a place, tap Share in your maps app and pick RYDNEX LINK."), 14, false, mDim);
     placesHint.setPadding(dp(4), dp(2), dp(4), dp(6));
     root.addView(placesHint);
 
     mNeededBox = new LinearLayout(this);
     mNeededBox.setOrientation(LinearLayout.VERTICAL);
-    mNeededBox.addView(sectionLabel("Needed"));
+    mNeededBox.addView(sectionLabel(I18n.t("Needed")));
     mNeeded = card();
     mNeededBox.addView(mNeeded);
     root.addView(mNeededBox);
-    root.addView(sectionLabel("Features · off until you turn them on"));
+    root.addView(sectionLabel(I18n.t("Features · off until you turn them on")));
     mFeatures = card();
     root.addView(mFeatures);
     mUpdateRow = updateRow();
@@ -325,7 +332,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
       return;
     int seq = ++mShareSeq;
     startSheet();
-    TextView finding = text("Finding the location…", 18, true, mText);
+    TextView finding = text(I18n.t("Finding the location…"), 18, true, mText);
     finding.setPadding(0, dp(6), 0, dp(4));
     mShare.addView(finding);
     openSheet();
@@ -369,14 +376,14 @@ public final class MainActivity extends Activity implements LinkState.Listener
     startSheet();
     if (r == null)
     {
-      TextView fail = text("Couldn't find a location in this link", 20, true, mText);
+      TextView fail = text(I18n.t("Couldn't find a location in this link"), 20, true, mText);
       fail.setTypeface(Fonts.condensedBold(this));
       fail.setPadding(0, dp(6), 0, dp(14));
       mShare.addView(fail);
-      mShare.addView(sheetButton("Close", false, v -> hideShare()), fill(0));
+      mShare.addView(sheetButton(I18n.t("Close"), false, v -> hideShare()), fill(0));
       return;
     }
-    String placeName = r.name.isEmpty() ? "Shared place" : r.name;
+    String placeName = r.name.isEmpty() ? I18n.t("Shared place") : r.name;
     TextView name = text(placeName, 28, true, mText);
     name.setTypeface(Fonts.condensedBold(this));
     name.setPadding(0, dp(6), 0, dp(6));
@@ -384,7 +391,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
     if (!r.addr.isEmpty())
       mShare.addView(text(r.addr, 15, false, mDim));
     TextView coords = text(String.format(Locale.ROOT, "%.5f, %.5f · %s", r.lat, r.lon,
-                                         r.exact ? "exact pin" : "approximate"),
+                                         r.exact ? I18n.t("exact pin") : "approximate"),
                            15, false, mDim);
     coords.setTypeface(Fonts.mono(this));
     coords.setPadding(0, dp(8), 0, dp(12));
@@ -406,20 +413,20 @@ public final class MainActivity extends Activity implements LinkState.Listener
     LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(10), dp(10));
     dotLp.rightMargin = dp(8);
     chip.addView(dot, dotLp);
-    chip.addView(text(linked ? "RYDNEX connected" : "Sends when RYDNEX connects", 14, true, mText));
+    chip.addView(text(linked ? I18n.t("RYDNEX connected") : I18n.t("Sends when RYDNEX connects"), 14, true, mText));
     LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                                                                      ViewGroup.LayoutParams.WRAP_CONTENT);
     chipLp.bottomMargin = dp(14);
     mShare.addView(chip, chipLp);
 
-    mShare.addView(sheetButton("Navigate", true, v -> sendShared(r, placeName, Messages.Place.NAVIGATE)), fill(0));
+    mShare.addView(sheetButton(I18n.t("Navigate"), true, v -> sendShared(r, placeName, Messages.Place.NAVIGATE)), fill(0));
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
     LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-    row.addView(sheetButton("Show on map", false, v -> sendShared(r, placeName, Messages.Place.SHOW)), left);
+    row.addView(sheetButton(I18n.t("Show on map"), false, v -> sendShared(r, placeName, Messages.Place.SHOW)), left);
     LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
     right.leftMargin = dp(12);
-    row.addView(sheetButton("Save place", false, v -> sendShared(r, placeName, Messages.Place.SAVE)), right);
+    row.addView(sheetButton(I18n.t("Save place"), false, v -> sendShared(r, placeName, Messages.Place.SAVE)), right);
     mShare.addView(row, fill(dp(12)));
   }
 
@@ -436,7 +443,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
   private void sendShared(PlaceLink.Result r, String name, String action)
   {
     LinkService.sendPlace(this, new Messages.Place(PlaceQueue.newId(), name, r.addr, r.lat, r.lon, r.exact, action));
-    Toast.makeText(this, LinkService.isLinked() ? "Sent to RYDNEX" : "Sends when RYDNEX connects", Toast.LENGTH_SHORT)
+    Toast.makeText(this, LinkService.isLinked() ? I18n.t("Sent to RYDNEX") : I18n.t("Sends when RYDNEX connects"), Toast.LENGTH_SHORT)
         .show();
     hideShare();
     render();
@@ -466,7 +473,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
     lp.gravity = Gravity.CENTER_HORIZONTAL;
     lp.bottomMargin = dp(18);
     mShare.addView(grab, lp);
-    TextView label = label("Send to RYDNEX");
+    TextView label = label(I18n.t("Send to RYDNEX"));
     label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
     label.setLetterSpacing(0.1f);
     mShare.addView(label);
@@ -550,7 +557,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
   private void render()
   {
     showPinRefusal();
-    SimpleDateFormat hm = new SimpleDateFormat("HH:mm", Locale.ENGLISH);
+    SimpleDateFormat hm = new SimpleDateFormat("HH:mm", I18n.locale());
     String label;
     String title = mState.headName();
     StringBuilder detail = new StringBuilder();
@@ -558,62 +565,62 @@ public final class MainActivity extends Activity implements LinkState.Listener
     switch (mState.status())
     {
     case NOT_PAIRED:
-      label = "Not paired";
-      title = "No head unit";
+      label = I18n.t("Not paired");
+      title = I18n.t("No head unit");
       if (mBonding != null)
       {
         long left = Math.max(0, mBondStart + BOND_TIMEOUT_MS - System.currentTimeMillis()) / 1000;
-        label = String.format(Locale.ENGLISH, "Pairing · %d:%02d", left / 60, left % 60);
-        title = "Pairing with RYDNEX";
-        detail.append("PIN typed ✓\nOn RYDNEX, tap Pair when Android asks.");
+        label = String.format(Locale.ENGLISH, I18n.t("Pairing · %d:%02d"), left / 60, left % 60);
+        title = I18n.t("Pairing with RYDNEX");
+        detail.append(I18n.t("PIN typed ✓\nOn RYDNEX, tap Pair when Android asks."));
       }
       else if (mPairingFailed)
       {
-        label = "Pairing didn't finish";
+        label = I18n.t("Pairing didn't finish");
         labelColor = mWarn;
       }
       else if (mPairingNote == null)
-        detail.append("On RYDNEX open Settings → Phone link → Pair a phone, then tap Pair here.");
+        detail.append(I18n.t("On RYDNEX open Settings → Phone link → Pair a phone, then tap Pair here."));
       break;
     case CONNECTED:
-      label = "Connected";
+      label = I18n.t("Connected");
       labelColor = mOk;
       int battery = mState.headBattery();
       if (battery >= 0)
-        detail.append("Head unit ").append(battery).append('%').append(mState.headCharging() ? " charging" : "")
+        detail.append(I18n.t("Head unit ")).append(battery).append('%').append(mState.headCharging() ? I18n.t(" charging") : "")
             .append(" · ");
-      detail.append("since ").append(hm.format(new Date(mState.connectedSince())));
+      detail.append(I18n.t("since ")).append(hm.format(new Date(mState.connectedSince())));
       if (!mState.headApp().isEmpty())
-        detail.append("\nRYDNEX ").append(mState.headApp());
+        detail.append(I18n.t("\nRYDNEX ")).append(mState.headApp());
       break;
     case CONNECTING:
-      label = "Connecting";
+      label = I18n.t("Connecting");
       detail.append(lastSeen(hm));
       break;
     case BLUETOOTH_OFF:
-      label = "Bluetooth is off";
-      detail.append("Turn Bluetooth on to link with RYDNEX.");
+      label = I18n.t("Bluetooth is off");
+      detail.append(I18n.t("Turn Bluetooth on to link with RYDNEX."));
       break;
     case REPAIR_NEEDED:
       if (isForgotten())
       {
-        label = "Forgotten";
-        detail.append("RYDNEX removed this phone. On RYDNEX open Settings → Phone link → Pair a phone, then tap "
-                      + "Pair here.");
+        label = I18n.t("Forgotten");
+        detail.append(I18n.t("RYDNEX removed this phone. On RYDNEX open Settings → Phone link → Pair a phone, then tap ")
+                      + I18n.t("Pair here."));
         break;
       }
-      label = "Not accepted";
-      detail.append("RYDNEX uses another phone. On RYDNEX open Settings → Phone link, tap Use next to "
-                    + "this phone, then Connect now. If that doesn't help, pair again.");
+      label = I18n.t("Not accepted");
+      detail.append(I18n.t("RYDNEX uses another phone. On RYDNEX open Settings → Phone link, tap Use next to ")
+                    + I18n.t("this phone, then Connect now. If that doesn't help, pair again."));
       break;
     case UPDATE_NEEDED:
-      label = "Update needed";
-      detail.append("RYDNEX speaks protocol v").append(mState.headVersion()).append(", this app v")
-          .append(Protocol.VERSION).append(". Update the older one.");
+      label = I18n.t("Update needed");
+      detail.append(I18n.t("RYDNEX speaks protocol v")).append(mState.headVersion()).append(I18n.t(", this app v"))
+          .append(Protocol.VERSION).append(I18n.t(". Update the older one."));
       break;
     default:
-      label = "Waiting";
-      detail.append(lastSeen(hm)).append("\nConnects by itself when the bike is on.");
+      label = I18n.t("Waiting");
+      detail.append(lastSeen(hm)).append(I18n.t("\nConnects by itself when the bike is on."));
     }
     mStatusLabel.setText(label);
     mStatusLabel.setTextColor(labelColor);
@@ -624,7 +631,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
     mStatusDetail.setText(detail);
     LinkState.Status s = mState.status();
     boolean pairing = s == LinkState.Status.NOT_PAIRED || (s == LinkState.Status.REPAIR_NEEDED && isForgotten());
-    mConnectNow.setText(pairing ? mPairingFailed ? "Try again" : "Pair with RYDNEX" : "Connect now");
+    mConnectNow.setText(pairing ? mPairingFailed ? I18n.t("Try again") : I18n.t("Pair with RYDNEX") : I18n.t("Connect now"));
     mConnectNow.setOnClickListener(pairing ? v -> pair() : v -> LinkService.start(this, "manual"));
     mConnectNow.setVisibility(mBonding == null
                                       && (pairing || s == LinkState.Status.WAITING
@@ -637,18 +644,18 @@ public final class MainActivity extends Activity implements LinkState.Listener
     NotifPrefs prefs = new NotifPrefs(this);
     int allowed = prefs.allowedCount();
     if (!NotifListener.isEnabled(this))
-      mNotifsDetail.setText("Off · allow notification access below");
+      mNotifsDetail.setText(I18n.t("Off · allow notification access below"));
     else if (!prefs.enabled())
-      mNotifsDetail.setText("Off");
+      mNotifsDetail.setText(I18n.t("Off"));
     else if (allowed == 0)
-      mNotifsDetail.setText("No apps switched on yet");
+      mNotifsDetail.setText(I18n.t("No apps switched on yet"));
     else
     {
       SpannableStringBuilder sb = new SpannableStringBuilder();
       sb.append(String.valueOf(prefs.sentToday()), new StyleSpan(Typeface.BOLD), 0);
       int dimFrom = sb.length();
-      sb.append(" sent today");
-      sb.append(" · ").append(String.valueOf(allowed)).append(allowed == 1 ? " app on" : " apps on");
+      sb.append(I18n.t(" sent today"));
+      sb.append(" · ").append(String.valueOf(allowed)).append(allowed == 1 ? I18n.t(" app on") : I18n.t(" apps on"));
       sb.setSpan(new ForegroundColorSpan(mDim), dimFrom, sb.length(), 0);
       mNotifsDetail.setText(sb);
     }
@@ -677,10 +684,10 @@ public final class MainActivity extends Activity implements LinkState.Listener
     }
     boolean busy = WeatherUpdater.isBusy();
     mWeather.setVisibility(w == null && !busy ? View.GONE : View.VISIBLE);
-    mWeather.addView(label("Weather"));
+    mWeather.addView(label(I18n.t("Weather")));
     if (w == null)
     {
-      TextView loading = text("Getting the weather…", 17, true, mText);
+      TextView loading = text(I18n.t("Getting the weather…"), 17, true, mText);
       loading.setPadding(0, dp(4), 0, 0);
       mWeather.addView(loading);
       return;
@@ -689,16 +696,16 @@ public final class MainActivity extends Activity implements LinkState.Listener
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setPadding(0, dp(4), 0, dp(4));
-    TextView big = text(w.temp + "° " + Forecast.name(w.code), 30, true, mText);
+    TextView big = text(w.temp + "° " + I18n.t(Forecast.name(w.code)), 30, true, mText);
     big.setTypeface(Fonts.condensedBold(this));
     row.addView(big, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     if (!w.city.isEmpty())
       row.addView(text(w.city, 15, false, mDim));
     mWeather.addView(row);
-    String rain = Forecast.rainHint(w);
+    String rain = I18n.rainHint(Forecast.rainHint(w));
     if (!rain.isEmpty())
       mWeather.addView(text(rain, 15, true, mDark ? 0xFF5EA2FF : 0xFF1E63C8));
-    String updated = busy ? "Updating…" : "Updated " + hm.format(new Date(w.time * 1000)) + " for this phone's location";
+    String updated = busy ? I18n.t("Updating…") : I18n.t("Updated ") + hm.format(new Date(w.time * 1000)) + I18n.t(" for this phone's location");
     TextView when = text(updated, 15, false, mDim);
     when.setPadding(0, dp(4), 0, 0);
     mWeather.addView(when);
@@ -709,7 +716,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
   {
     mTrips.removeAllViews();
     mTrips.setVisibility(mState.isPaired() ? View.VISIBLE : View.GONE);
-    TextView label = text("Trips", 12, true, mAccent);
+    TextView label = text(I18n.t("Trips"), 12, true, mAccent);
     label.setAllCaps(true);
     label.setLetterSpacing(0.08f);
     mTrips.addView(label);
@@ -720,7 +727,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
       if (e.sent)
       {
         if (last.isEmpty())
-          last = " Last: " + e.name + ", " + hm.format(new Date(e.time));
+          last = I18n.t(" Last: ") + e.name + ", " + hm.format(new Date(e.time));
         continue;
       }
       LinkState.HeadUnit unit = mState.unit(e.address);
@@ -734,25 +741,25 @@ public final class MainActivity extends Activity implements LinkState.Listener
       name.setSingleLine(true);
       name.setEllipsize(android.text.TextUtils.TruncateAt.END);
       texts.addView(name);
-      texts.addView(text("Waiting for " + (unit == null ? "RYDNEX" : unit.name), 14, false, mWarn));
+      texts.addView(text(I18n.t("Waiting for ") + (unit == null ? I18n.t("RYDNEX") : unit.name), 14, false, mWarn));
       row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
       String id = e.id;
-      row.addView(button("Cancel", false, v -> {
+      row.addView(button(I18n.t("Cancel"), false, v -> {
         queue.cancel(id);
         render();
       }));
       mTrips.addView(row);
     }
-    TextView hint = text("Send a .gpx route to RYDNEX." + last, 15, false, mDim);
+    TextView hint = text(I18n.t("Send a .gpx route to RYDNEX.") + last, 15, false, mDim);
     hint.setPadding(0, dp(4), 0, dp(10));
     mTrips.addView(hint);
-    mTrips.addView(button("Send GPX to RYDNEX", true, v -> startActivity(new Intent(this, SendTripActivity.class))));
+    mTrips.addView(button(I18n.t("Send GPX to RYDNEX"), true, v -> startActivity(new Intent(this, SendTripActivity.class))));
   }
 
   private void renderPlaces(SimpleDateFormat hm)
   {
     mPlaces.removeAllViews();
-    TextView label = text("Places", 12, true, mAccent);
+    TextView label = text(I18n.t("Places"), 12, true, mAccent);
     label.setAllCaps(true);
     label.setLetterSpacing(0.08f);
     mPlaces.addView(label);
@@ -782,11 +789,11 @@ public final class MainActivity extends Activity implements LinkState.Listener
       texts.addView(name);
       String action = switch (e.place.action)
       {
-        case Messages.Place.NAVIGATE -> "Navigate";
-        case Messages.Place.SAVE -> "Save";
-        default -> "Show";
+        case Messages.Place.NAVIGATE -> I18n.t("Navigate");
+        case Messages.Place.SAVE -> I18n.t("Save");
+        default -> I18n.t("Show");
       };
-      texts.addView(text(action + " · " + (e.sent ? "sent " + hm.format(new Date(e.time)) : "waiting for RYDNEX"),
+      texts.addView(text(action + " · " + (e.sent ? I18n.t("sent ") + hm.format(new Date(e.time)) : I18n.t("waiting for RYDNEX")),
                          14, false, mDim));
       row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
       View dot = new View(this);
@@ -808,9 +815,9 @@ public final class MainActivity extends Activity implements LinkState.Listener
   /// The last row of Features; it asks to allow installs only when Update is tapped.
   private LinearLayout updateRow()
   {
-    mUpdateButton = button("Check", false, v -> checkUpdate());
+    mUpdateButton = button(I18n.t("Check"), false, v -> checkUpdate());
     LinearLayout row = setupRow(
-        null, "Update", "RYDNEX LINK " + BuildConfig.VERSION_NAME + " · asks to allow installs only when you tap it",
+        null, I18n.t("Update"), I18n.t("RYDNEX LINK ") + BuildConfig.VERSION_NAME + I18n.t(" · asks to allow installs only when you tap it"),
         mDim, mUpdateButton);
     mUpdateStatus = (TextView) ((LinearLayout) row.getChildAt(0)).getChildAt(1);
     return row;
@@ -825,18 +832,18 @@ public final class MainActivity extends Activity implements LinkState.Listener
   {
     if (LinkUpdater.isBusy())
       return;
-    updateStatus("Checking…");
+    updateStatus(I18n.t("Checking…"));
     mUpdateButton.setVisibility(View.GONE);
     LinkUpdater.check((release, error) -> {
       mUpdateButton.setVisibility(View.VISIBLE);
       if (release == null || !release.isNewer())
       {
-        updateStatus(error != null ? error : "Up to date");
+        updateStatus(error != null ? error : I18n.t("Up to date"));
         return;
       }
-      updateStatus("Version " + release.version + " is available"
+      updateStatus(I18n.t("Version ") + release.version + I18n.t(" is available")
                    + (release.size > 0 ? String.format(Locale.ENGLISH, " · %.1f MB", release.size / 1e6) : ""));
-      mUpdateButton.setText("Update");
+      mUpdateButton.setText(I18n.t("Update"));
       mUpdateButton.setOnClickListener(v -> install(release));
     });
   }
@@ -845,7 +852,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
   {
     if (!getPackageManager().canRequestPackageInstalls())
     {
-      updateStatus("Allow installing apps for RYDNEX LINK, then tap Update again.");
+      updateStatus(I18n.t("Allow installing apps for RYDNEX LINK, then tap Update again."));
       startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
       return;
     }
@@ -854,7 +861,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
       @Override
       public void onProgress(int percent)
       {
-        updateStatus("Downloading… " + percent + "%");
+        updateStatus(I18n.t("Downloading… ") + percent + "%");
       }
 
       @Override
@@ -875,24 +882,24 @@ public final class MainActivity extends Activity implements LinkState.Listener
     if (units.isEmpty())
     {
       // Always there, so the list (and how to add one) is reachable before anything is paired.
-      sb.append("Head units");
+      sb.append(I18n.t("Head units"));
       int from = sb.length();
-      sb.append(mBonding != null ? " · pairing…" : " · none paired yet");
+      sb.append(mBonding != null ? I18n.t(" · pairing…") : I18n.t(" · none paired yet"));
       sb.setSpan(new ForegroundColorSpan(mDim), from, sb.length(), 0);
       sb.append("  ›");
       mUnitsRow.setText(sb);
       return;
     }
-    sb.append(units.size() == 1 ? "1 head unit" : units.size() + " head units");
+    sb.append(units.size() == 1 ? I18n.t("1 head unit") : units.size() + I18n.t(" head units"));
     int dimFrom = sb.length();
     String current = mState.address();
     boolean linked = mState.status() == LinkState.Status.CONNECTED;
     for (LinkState.HeadUnit u : units)
       if (!linked || !u.address.equals(current))
       {
-        sb.append(" · ").append(u.name).append(u.forgotten ? " forgot this phone"
-                                               : u.refused ? " not accepted"
-                                                           : " waiting");
+        sb.append(" · ").append(u.name).append(u.forgotten ? I18n.t(" forgot this phone")
+                                               : u.refused ? I18n.t(" not accepted")
+                                                           : I18n.t(" waiting"));
         break;
       }
     sb.setSpan(new ForegroundColorSpan(mDim), dimFrom, sb.length(), 0);
@@ -904,10 +911,10 @@ public final class MainActivity extends Activity implements LinkState.Listener
   {
     long seen = mState.lastSeen();
     if (seen == 0)
-      return "Not seen yet.";
+      return I18n.t("Not seen yet.");
     long min = (System.currentTimeMillis() - seen) / 60_000L;
-    String ago = min < 1 ? "just now" : min < 60 ? min + " min ago" : min < 2880 ? min / 60 + " h ago" : min / 1440 + " days ago";
-    return "Last seen " + hm.format(new Date(seen)) + ", " + ago + ".";
+    String ago = min < 1 ? I18n.t("just now") : min < 60 ? min + I18n.t(" min ago") : min < 2880 ? min / 60 + I18n.t(" h ago") : min / 1440 + I18n.t(" days ago");
+    return I18n.t("Last seen ") + hm.format(new Date(seen)) + ", " + ago + ".";
   }
 
   private TextView sectionLabel(String s)
@@ -923,10 +930,10 @@ public final class MainActivity extends Activity implements LinkState.Listener
   {
     boolean nearby = LinkService.hasPermission(this);
     mNeeded.removeAllViews();
-    setupRow(mNeeded, "Nearby devices", nearby ? "Allowed" : "To connect to RYDNEX", mDim,
+    setupRow(mNeeded, I18n.t("Nearby devices"), nearby ? I18n.t("Allowed") : I18n.t("To connect to RYDNEX"), mDim,
              nearby
                  ? text("✓", 18, true, mOk)
-                 : button("Allow", true,
+                 : button(I18n.t("Allow"), true,
                           v -> requestPermissions(new String[] {Manifest.permission.BLUETOOTH_CONNECT}, REQ_NEARBY)));
     // While it's missing nothing works, so it sits right under the status.
     mRoot.removeView(mNeededBox);
@@ -976,8 +983,8 @@ public final class MainActivity extends Activity implements LinkState.Listener
   {
     if (Features.wasRemoved(this, f))
     {
-      setupRow(mFeatures, f.title, "Turned off · " + f.permission + " was removed", mWarn,
-               button("Turn on", true, v -> turnOn(f)));
+      setupRow(mFeatures, I18n.t(f.title), I18n.t("Turned off · ") + I18n.t(f.permission) + I18n.t(" was removed"), mWarn,
+               button(I18n.t("Turn on"), true, v -> turnOn(f)));
       return;
     }
     boolean on = Features.isOn(this, f);
@@ -996,7 +1003,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
         render();
       }
     });
-    setupRow(mFeatures, f.title, on ? "On · " + f.permission + " allowed" : f.needs, mDim, sw)
+    setupRow(mFeatures, I18n.t(f.title), on ? I18n.t("On · ") + I18n.t(f.permission) + I18n.t(" allowed") : I18n.t(f.needs), mDim, sw)
         .setOnClickListener(v -> sw.toggle());
   }
 
@@ -1040,7 +1047,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
       render();
       return;
     }
-    sheet(f.title, f.explain, f.lines, "Not now", "Continue", () -> askFor(f));
+    sheet(I18n.t(f.title), I18n.t(f.explain), I18n.translate(f.lines), I18n.t("Not now"), I18n.t("Continue"), () -> askFor(f));
   }
 
   private void askFor(Features f)
@@ -1076,11 +1083,11 @@ public final class MainActivity extends Activity implements LinkState.Listener
     if (Features.granted(this, f))
       Features.setWanted(this, f, true);
     else if (f == Features.FORWARD && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
-      sheet("Android blocked this for now",
-            "Apps installed outside the Play Store need one extra step before notification access can be turned on.",
-            new String[] {"1Tap Open app info below", "2Tap ⋮ in the top corner → Allow restricted settings",
-                          "3Come back and turn the feature on again"},
-            "Cancel", "Open app info",
+      sheet(I18n.t("Android blocked this for now"),
+            I18n.t("Apps installed outside the Play Store need one extra step before notification access can be turned on."),
+            new String[] {I18n.t("1Tap Open app info below"), I18n.t("2Tap ⋮ in the top corner → Allow restricted settings"),
+                          I18n.t("3Come back and turn the feature on again")},
+            I18n.t("Cancel"), I18n.t("Open app info"),
             ()
                 -> startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                                             Uri.parse("package:" + getPackageName()))));
@@ -1219,11 +1226,11 @@ public final class MainActivity extends Activity implements LinkState.Listener
     BluetoothAdapter adapter = adapter();
     if (adapter == null || !adapter.isEnabled())
     {
-      setPairingNote("Turn Bluetooth on first.");
+      setPairingNote(I18n.t("Turn Bluetooth on first."));
       startActivity(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE));
       return;
     }
-    setPairingNote("Looking for RYDNEX…");
+    setPairingNote(I18n.t("Looking for RYDNEX…"));
     // Filter by our service UUID, not by address: the head unit's Bluetooth address rotates.
     ScanFilter scan = new ScanFilter.Builder().setServiceUuid(new ParcelUuid(Protocol.SERVICE)).build();
     AssociationRequest request = new AssociationRequest.Builder()
@@ -1253,7 +1260,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
       @Override
       public void onFailure(CharSequence error)
       {
-        pairingFailed("RYDNEX not found. Is it in pairing mode and nearby?" + (error == null ? "" : " (" + error + ")"));
+        pairingFailed(I18n.t("RYDNEX not found. Is it in pairing mode and nearby?") + (error == null ? "" : " (" + error + ")"));
       }
     };
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
@@ -1276,7 +1283,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
     }
     catch (IntentSender.SendIntentException e)
     {
-      pairingFailed("Couldn't open the pairing dialog.");
+      pairingFailed(I18n.t("Couldn't open the pairing dialog."));
     }
   }
 
@@ -1294,7 +1301,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
     BluetoothDevice device = associatedDevice(data);
     if (device == null)
     {
-      pairingFailed("Couldn't read the selected device.");
+      pairingFailed(I18n.t("Couldn't read the selected device."));
       return;
     }
     pinSheet(null, pin -> {
@@ -1316,10 +1323,10 @@ public final class MainActivity extends Activity implements LinkState.Listener
     bg.setColor(mCard);
     bg.setCornerRadii(new float[] {dp(22), dp(22), dp(22), dp(22), 0, 0, 0, 0});
     box.setBackground(bg);
-    TextView t = text("Type the PIN from RYDNEX", 24, true, mText);
+    TextView t = text(I18n.t("Type the PIN from RYDNEX"), 24, true, mText);
     t.setTypeface(Fonts.condensedBold(this));
     box.addView(t);
-    TextView b = text(error != null ? error : "On the head unit: Settings → Phone link → + Pair a phone.", 15,
+    TextView b = text(error != null ? error : I18n.t("On the head unit: Settings → Phone link → + Pair a phone."), 15,
                       error != null, error != null ? mWarn : mDim);
     b.setPadding(0, dp(6), 0, dp(14));
     box.addView(b);
@@ -1351,8 +1358,8 @@ public final class MainActivity extends Activity implements LinkState.Listener
     LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, dp(48), 1f);
     half.rightMargin = dp(10);
     boolean[] done = {false};
-    acts.addView(button("Cancel", false, v -> dialog.dismiss()), half);
-    TextView go = button("Pair", true, v -> {
+    acts.addView(button(I18n.t("Cancel"), false, v -> dialog.dismiss()), half);
+    TextView go = button(I18n.t("Pair"), true, v -> {
       done[0] = true;
       dialog.dismiss();
       onPin.accept(input.getText().toString());
@@ -1437,13 +1444,13 @@ public final class MainActivity extends Activity implements LinkState.Listener
     };
     if (mState.pinRefusal() > 0)
     {
-      pinSheet("Wrong PIN. Check the head unit and try again.", pin -> {
+      pinSheet(I18n.t("Wrong PIN. Check the head unit and try again."), pin -> {
         mState.setPairingPin(pin);
         LinkService.start(this, "pin", address);
       }, forget);
       return;
     }
-    sheet("Pairing closed on RYDNEX", "Too many wrong PINs. On the head unit, tap + Pair a phone again for a new PIN.",
+    sheet(I18n.t("Pairing closed on RYDNEX"), I18n.t("Too many wrong PINs. On the head unit, tap + Pair a phone again for a new PIN."),
           new String[0], null, "OK", forget);
     mPinDialog = mLastSheet;
   }
@@ -1501,7 +1508,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
       if (state == BluetoothDevice.BOND_BONDED)
         onBonded(device);
       else if (state != BluetoothDevice.BOND_BONDING)
-        pairingFailed("Bluetooth refused to pair. Try again.");
+        pairingFailed(I18n.t("Bluetooth refused to pair. Try again."));
     }
   }
 
@@ -1584,6 +1591,55 @@ public final class MainActivity extends Activity implements LinkState.Listener
     lp.bottomMargin = dp(8);
     c.setLayoutParams(lp);
     return c;
+  }
+
+  /// Segmented control: translate icon, then EN | ID; the active language sits in a raised light pill.
+  private View languageToggle()
+  {
+    LinearLayout bar = new LinearLayout(this);
+    bar.setOrientation(LinearLayout.HORIZONTAL);
+    bar.setGravity(Gravity.CENTER_VERTICAL);
+    bar.setPadding(dp(6), dp(3), dp(3), dp(3));
+    GradientDrawable bg = new GradientDrawable();
+    bg.setCornerRadius(dp(16));
+    bg.setColor(mDark ? 0xFF1E252E : 0xFFF1F2F4);
+    bar.setBackground(bg);
+    bar.setContentDescription(I18n.t("Language"));
+    ImageView icon = new ImageView(this);
+    icon.setImageResource(R.drawable.ic_translate);
+    icon.setColorFilter(mText);
+    bar.addView(icon, new LinearLayout.LayoutParams(dp(16), dp(16)));
+    boolean id = I18n.isIndonesian();
+    bar.addView(languageChip("EN", !id, false));
+    bar.addView(languageChip("ID", id, true));
+    return bar;
+  }
+
+  private TextView languageChip(String label, boolean active, boolean indonesian)
+  {
+    TextView t = text(label, 12, true, active ? 0xFF14181F : mDim);
+    t.setGravity(Gravity.CENTER);
+    t.setPadding(dp(9), dp(4), dp(9), dp(4));
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                                                                 ViewGroup.LayoutParams.WRAP_CONTENT);
+    lp.leftMargin = dp(3);
+    t.setLayoutParams(lp);
+    if (active)
+    {
+      GradientDrawable fill = new GradientDrawable();
+      fill.setCornerRadius(dp(12));
+      fill.setColor(0xFFFFFFFF);
+      t.setBackground(fill);
+      t.setElevation(dp(2));
+    }
+    else
+    {
+      t.setOnClickListener(v -> {
+        I18n.setIndonesian(this, indonesian);
+        recreate();
+      });
+    }
+    return t;
   }
 
   private TextView button(String label, boolean primary, View.OnClickListener onClick)

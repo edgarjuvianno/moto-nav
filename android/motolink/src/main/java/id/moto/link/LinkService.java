@@ -274,6 +274,7 @@ public final class LinkService extends Service implements GattClient.Callback
   public void onCreate()
   {
     super.onCreate();
+    I18n.init(this);
     mState = LinkState.get(this);
     mClient = new GattClient(this, this);
     logLastExit();
@@ -686,10 +687,10 @@ public final class LinkService extends Service implements GattClient.Callback
     {
     case CONNECTED:
       int battery = mState.headBattery();
-      text = "Connected to " + mState.headName() + (battery >= 0 ? " · " + battery + "%" : "");
+      text = I18n.t("Connected to ") + mState.headName() + (battery >= 0 ? " · " + battery + "%" : "");
       break;
-    case UPDATE_NEEDED: text = "Update RYDNEX LINK or RYDNEX"; break;
-    default: text = "Looking for " + mState.headName();
+    case UPDATE_NEEDED: text = I18n.t("Update RYDNEX LINK or RYDNEX"); break;
+    default: text = I18n.t("Looking for ") + mState.headName();
     }
     PendingIntent open = PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class),
                                                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
