@@ -559,6 +559,13 @@ public final class MotoI18n
     ID.put("You speak", "Ucapan");
     ID.put("No voice input on this device. Voice commands stay off.",
            "Tidak ada input suara di perangkat ini. Perintah suara tetap mati.");
+    ID.put("Internet", "Internet");
+    ID.put("Link the phone first", "Hubungkan ponsel dulu");
+    ID.put("Online", "Online");
+    ID.put("Offline", "Offline");
+    ID.put("No internet", "Tidak ada internet");
+    ID.put("The head unit has internet", "Head unit punya internet");
+    ID.put("Turn on Bluetooth tethering on your phone", "Nyalakan tethering Bluetooth di ponsel Anda");
     ID.put("Intercom redial starts voice",
            "Redial interkom memulai suara");
     ID.put("Redial listens instead of calling",
