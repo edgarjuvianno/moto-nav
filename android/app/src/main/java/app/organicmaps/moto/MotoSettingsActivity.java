@@ -27,7 +27,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.provider.Settings;
 import android.speech.RecognizerIntent;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
@@ -600,9 +599,9 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     mAsrSwitch.setOnCheckedChangeListener((b, checked) -> toggleFeature(b, MotoSetup.Feature.VOICE_COMMANDS, checked));
     mAsrList.removeAllViews();
     mAsrList.setAlpha(on ? 1f : 0.45f);
+    if (!available)
+      mAsrList.addView(text(MotoI18n.t("No voice input on this device. Voice commands stay off."), 15, false, mColors.bad));
     listRow(mAsrList, MotoI18n.t("Language"), MotoI18n.t("You speak"), languageToggle(), false);
-    listRow(mAsrList, MotoI18n.t("Speech engine"), available ? MotoI18n.t("Your device's voice input") : MotoI18n.t("None on this device, install one"),
-            button(MotoI18n.t("Change"), false, v -> openVoiceInputSettings()), false);
     addFeatureRow(mAsrList, MotoSetup.Feature.INTERCOM, MotoI18n.t("Intercom redial starts voice"),
                   MotoI18n.t("Redial listens instead of calling"));
     listRow(mAsrList, MotoI18n.t("Try it"), MotoI18n.t("Say \u201Cgo to home\u201D or \u201Copen Spotify\u201D"),
@@ -631,18 +630,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       row.addView(t, lp);
     }
     return row;
-  }
-
-  private void openVoiceInputSettings()
-  {
-    try
-    {
-      startActivity(new Intent(Settings.ACTION_VOICE_INPUT_SETTINGS));
-    }
-    catch (RuntimeException e)
-    {
-      Toast.makeText(this, MotoI18n.t("This device has no voice input settings"), Toast.LENGTH_SHORT).show();
-    }
   }
 
   private void tryVoice()

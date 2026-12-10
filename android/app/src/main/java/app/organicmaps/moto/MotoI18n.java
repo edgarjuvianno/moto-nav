@@ -557,11 +557,8 @@ public final class MotoI18n
     ID.put("Language",
            "Bahasa");
     ID.put("You speak", "Ucapan");
-    ID.put("Speech engine", "Pengenal suara");
-    ID.put("Your device's voice input",
-           "Input suara perangkat Anda");
-    ID.put("None on this device, install one",
-           "Tidak ada di perangkat ini, pasang satu");
+    ID.put("No voice input on this device. Voice commands stay off.",
+           "Tidak ada input suara di perangkat ini. Perintah suara tetap mati.");
     ID.put("Intercom redial starts voice",
            "Redial interkom memulai suara");
     ID.put("Redial listens instead of calling",
@@ -571,8 +568,6 @@ public final class MotoI18n
     ID.put("Say \u201Cgo to home\u201D or \u201Copen Spotify\u201D", "Ucapkan \u201Cnavigasi ke rumah\u201D atau \u201Cbuka Spotify\u201D");
     ID.put("Test",
            "Tes");
-    ID.put("This device has no voice input settings",
-           "Perangkat ini tidak punya pengaturan input suara");
     ID.put("Theme",
            "Tema");
     ID.put("Falling petals",
