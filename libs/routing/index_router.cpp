@@ -82,6 +82,10 @@ size_t constexpr kMaxLeapsCandidates = 2;
 // Transit alternatives are exempt because they intentionally trade time for less walking.
 double constexpr kMaxAltEtaRatio = 1.5;
 
+// A car alternative is the best route when every segment of the active one costs this much more, i.e. a
+// real other way (a parallel road, another approach) wins only if it is at most about this much slower.
+double constexpr kAltAvoidFactor = 1.5;
+
 // Transit has no distance-biased road model: its alternative biases walking legs and boardings
 // instead (e.g. a direct bus instead of subway + walk). The boarding penalty is a fixed amount per
 // boarding rather than a multiple of the line's expected wait: scaling the wait penalises
@@ -402,6 +406,8 @@ void IndexRouter::ClearState()
   m_lastAltFakeEdges.reset();
   // A new route starts from the default variant again.
   m_activeStrategy = EdgeEstimator::Strategy::Normal;
+  m_activeAvoid.reset();
+  m_altAvoid.reset();
 }
 
 void IndexRouter::SwapAltRouteToActive()
@@ -411,7 +417,9 @@ void IndexRouter::SwapAltRouteToActive()
   // Keep rebuilding the variant the user follows instead of the fastest one (issue #13205). Transit
   // keeps the default weights: its alternative also scales the walking weights that
   // TransitWorldGraph::CheckLength budgets, so a rebuild with them could find no route at all.
-  if (m_vehicleType != VehicleType::Transit)
+  if (m_vehicleType == VehicleType::Car)
+    std::swap(m_activeAvoid, m_altAvoid);
+  else if (m_vehicleType != VehicleType::Transit)
     m_activeStrategy = OtherStrategy(m_activeStrategy);
 }
 
@@ -479,6 +487,7 @@ RouterResultCode IndexRouter::CalculateRoute(Checkpoints const & checkpoints, m2
     // so the tighter heuristic is only valid without them. They are not attached to the graph yet,
     // hence IsActive() and not IsAttached().
     m_estimator->SetStrategy(m_activeStrategy, !m_guides.IsActive() /* tightHeuristicAllowed */);
+    m_estimator->SetAvoidedSegments(m_activeAvoid, kAltAvoidFactor);
 
     bool doCalculate = true;
     if (adjustToPrevRoute && m_lastRoute && m_lastFakeEdges && finalPoint == m_lastRoute->GetFinish())
@@ -512,13 +521,10 @@ RouterResultCode IndexRouter::CalculateRoute(Checkpoints const & checkpoints, m2
       // EdgeEstimator::CalcHeuristic). Non-transit profiles get the route of the other strategy;
       // transit gets a less-walking / fewer-transfers alternative (e.g. a direct bus instead of
       // subway + walk).
-      // Moto Nav: on large single-mwm regions (whole Indonesian provinces) the alternative costs tens
-      // of seconds on a head unit, so keep it for city-scale car trips only.
-      // Switched off for now: it roughly doubles the wait before a route shows up.
-      bool constexpr kAlternativesEnabled = false;
-      double const altMaxDistanceM = m_vehicleType == VehicleType::Car ? 50'000.0 : 100'000.0;
-      if (kAlternativesEnabled && needAlternatives && (code == RouterResultCode::NoError || code == RouterResultCode::HasWarnings) &&
-          !delegate.IsCancelled() && mercator::DistanceOnEarth(startPoint, finalPoint) <= altMaxDistanceM)
+      // Moto Nav: |needAlternatives| is true only when the rider asked for one, so there is no distance cap:
+      // on large single-mwm regions it can take tens of seconds on a head unit, and that wait is accepted.
+      if (needAlternatives && (code == RouterResultCode::NoError || code == RouterResultCode::HasWarnings) &&
+          !delegate.IsCancelled())
       {
         // Save the active route's adjust-cache; the alternative computation would overwrite it.
         auto savedLastRoute = std::move(m_lastRoute);
@@ -526,6 +532,7 @@ RouterResultCode IndexRouter::CalculateRoute(Checkpoints const & checkpoints, m2
         SCOPE_GUARD(restoreActive, [&]
         {
           m_estimator->SetStrategy(EdgeEstimator::Strategy::Normal);
+          m_estimator->SetAvoidedSegments(m_activeAvoid, kAltAvoidFactor);
           m_estimator->SetTransitAltFactors(1.0, 0.0);
           // Save the alternative route's adjust-cache.
           m_lastAltRoute = std::move(m_lastRoute);
@@ -539,6 +546,18 @@ RouterResultCode IndexRouter::CalculateRoute(Checkpoints const & checkpoints, m2
         {
           // Rewrite walking weights and add a boarding penalty for the alternative route.
           m_estimator->SetTransitAltFactors(kTransitAltWalkFactor, kTransitAltBoardingPenaltyS);
+        }
+        else if (m_vehicleType == VehicleType::Car)
+        {
+          // The best way that avoids the roads of the route above: it differs from it where a real other way
+          // exists, unlike the other strategy, which often picks the same roads.
+          auto avoided = std::make_shared<EdgeEstimator::SegmentSet>();
+          for (auto const & s : route.GetRouteSegments())
+            if (s.GetSegment().IsRealSegment())
+              avoided->insert(EdgeEstimator::SegmentKey(s.GetSegment()));
+          m_altAvoid = std::move(avoided);
+          m_estimator->SetStrategy(EdgeEstimator::Strategy::Normal);
+          m_estimator->SetAvoidedSegments(m_altAvoid, kAltAvoidFactor);
         }
         else
         {
@@ -595,6 +614,7 @@ RouterResultCode IndexRouter::CalculateRoute(Checkpoints const & checkpoints, m2
       // promoted by a stray SwapAltRouteToActive.
       m_lastAltRoute.reset();
       m_lastAltFakeEdges.reset();
+      m_altAvoid.reset();
     }
   }
 

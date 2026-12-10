@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <unordered_set>
 
 class DataSource;
 
@@ -71,6 +72,24 @@ public:
   }
   bool IsHeuristicInflated() const { return m_heuristicInflation > 1.0; }
 
+  /// Segments of a route, by mwm, feature and segment index (direction ignored).
+  using SegmentSet = std::unordered_set<uint64_t>;
+  static uint64_t SegmentKey(Segment const & segment)
+  {
+    return (static_cast<uint64_t>(segment.GetMwmId()) << 48) | (static_cast<uint64_t>(segment.GetFeatureId()) << 16) |
+           (segment.GetSegmentIdx() & 0xFFFF);
+  }
+
+  /// \brief Car alternative route bias, applied to the routing weight only (Purpose::Weight, ETA stays the
+  /// real time): segments in |segments| cost |factor| times more, so the search looks for the best way that
+  /// avoids the route they came from. Weights only grow, so CalcHeuristic() stays admissible.
+  /// nullptr (or an empty set) turns the bias off.
+  void SetAvoidedSegments(std::shared_ptr<SegmentSet const> segments, double factor = 1.0)
+  {
+    m_avoidedSegments = std::move(segments);
+    m_avoidFactor = factor;
+  }
+
   /// \brief Transit alternative route bias, applied to the routing weight only (Purpose::Weight,
   /// ETA stays the real time): scales walking legs and adds a fixed penalty per boarding, to favour
   /// an alternative with less walking and fewer transfers (e.g. a direct bus over subway + walk).
@@ -118,6 +137,14 @@ public:
                                                std::shared_ptr<NumMwmIds> numMwmIds);
 
 protected:
+  /// Multiplies the Weight of a segment of the avoided route (SetAvoidedSegments). No-op for Purpose::ETA.
+  double ApplyAvoid(Purpose purpose, Segment const & segment, double weight) const
+  {
+    if (purpose == Purpose::Weight && m_avoidedSegments && m_avoidedSegments->count(SegmentKey(segment)) != 0)
+      return weight * m_avoidFactor;
+    return weight;
+  }
+
   /// Applies Strategy::DistanceBiased to a Normal |weight|: roads not slower than the cap tie by
   /// pure distance, slower ones keep their full cost. No-op for Purpose::ETA and Strategy::Normal.
   double ApplyStrategy(Purpose purpose, double weight, double distanceM) const
@@ -134,6 +161,8 @@ private:
   Strategy m_strategy = Strategy::Normal;
   bool m_tightHeuristicAllowed = true;
   double m_heuristicInflation = 1.0;
+  std::shared_ptr<SegmentSet const> m_avoidedSegments;
+  double m_avoidFactor = 1.0;
   double m_transitWalkWeightFactor = 1.0;
   double m_transitAltBoardingPenaltyS = 0.0;
 

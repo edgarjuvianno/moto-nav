@@ -465,7 +465,7 @@ double CarEstimator::CalcSegmentWeight(Segment const & segment, RoadGeometry con
     }
   }
 
-  return ApplyStrategy(purpose, result, distanceM);
+  return ApplyStrategy(purpose, ApplyAvoid(purpose, segment, result), distanceM);
 }
 
 // EdgeEstimator -----------------------------------------------------------------------------------

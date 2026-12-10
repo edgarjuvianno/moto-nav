@@ -304,6 +304,11 @@ private:
   // Strategy of the route variant the user follows, flipped by SwapAltRouteToActive and reset by
   // ClearState. Adjustments and full rebuilds use it, see issue #13205.
   EdgeEstimator::Strategy m_activeStrategy = EdgeEstimator::Strategy::Normal;
+  // Car alternatives avoid the roads of the route they are an alternative to: |m_altAvoid| is the set the
+  // current alternative was built against, |m_activeAvoid| the one the followed variant keeps avoiding on
+  // rebuilds (null for the first route). SwapAltRouteToActive exchanges them; ClearState resets them.
+  std::shared_ptr<EdgeEstimator::SegmentSet const> m_activeAvoid;
+  std::shared_ptr<EdgeEstimator::SegmentSet const> m_altAvoid;
 
   // If a ckeckpoint is near to the guide track we need to build route through this track.
   GuidesConnections m_guides;

@@ -3008,6 +3008,21 @@ final class MotoPanels implements SearchListener
     lp.topMargin = dp(12);
     col.addView(scroll, lp);
 
+    // A second search for another way there; the other route shows on the map with its ETA, tap it to switch.
+    boolean altAsked = ready && Framework.nativeAlternativesRequested();
+    boolean altFound = altAsked && Framework.nativeGetRoutesCount() >= 2;
+    String altLabel = !altAsked ? "Alternative route"
+                                : altFound ? "Tap the other route's time on the map" : "No other route found";
+    TextView alt = textButton(altLabel, false, () -> {
+      if (RoutingController.get().isBuilt())
+        RoutingController.get().buildWithAlternatives();
+      render();
+    });
+    alt.setGravity(Gravity.CENTER);
+    alt.setPadding(0, dp(10), 0, dp(10));
+    alt.setEnabled(ready && !altAsked);
+    alt.setAlpha(ready && !altAsked ? 1f : 0.5f);
+    col.addView(alt, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     LinearLayout buttons = new LinearLayout(mActivity);
     buttons.setOrientation(LinearLayout.HORIZONTAL);
     TextView save = button("☆ Save trip", false);

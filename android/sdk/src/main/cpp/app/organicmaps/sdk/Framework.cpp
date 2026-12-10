@@ -1302,6 +1302,21 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeBuildRoute(JNIEnv * env,
   frm()->GetRoutingManager().BuildRoute();
 }
 
+JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeBuildRouteWithAlternatives(JNIEnv * env, jclass)
+{
+  frm()->GetRoutingManager().BuildRoute(routing::RouterDelegate::kNoTimeout, true /* needAlternatives */);
+}
+
+JNIEXPORT jboolean Java_app_organicmaps_sdk_Framework_nativeAlternativesRequested(JNIEnv * env, jclass)
+{
+  return frm()->GetRoutingManager().RoutingSession().NeedAlternatives();
+}
+
+JNIEXPORT jint Java_app_organicmaps_sdk_Framework_nativeGetRoutesCount(JNIEnv * env, jclass)
+{
+  return static_cast<jint>(frm()->GetRoutingManager().GetRoutesCount());
+}
+
 JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeRemoveRoute(JNIEnv * env, jclass)
 {
   frm()->GetRoutingManager().RemoveRoute(false /* deactivateFollowing */);

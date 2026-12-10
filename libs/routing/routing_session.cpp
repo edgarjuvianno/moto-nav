@@ -101,8 +101,8 @@ void RoutingSession::RebuildRoute(m2::PointD const & startPoint, ReadyCallback c
   checkpoints.SetPointFrom(startPoint);
   // Use old-style callback construction, because lambda constructs buggy function on Android
   // (callback param isn't captured by value).
-  // RoutingManager::InsertRoute draws alternatives only outside navigation, don't pay for them.
-  m_router->CalculateRoute(checkpoints, direction, adjustToPrevRoute, !m_isFollowing /* needAlternatives */,
+  // Alternatives are drawn only outside navigation and only when the rider asked for them: they cost a second search.
+  m_router->CalculateRoute(checkpoints, direction, adjustToPrevRoute, m_needAlternatives && !m_isFollowing /* needAlternatives */,
                            DoReadyCallback(*this, readyCallback), needMoreMapsCallback, removeRouteCallback,
                            m_progressCallback, timeoutSec);
 }

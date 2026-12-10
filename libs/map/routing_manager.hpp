@@ -116,6 +116,8 @@ public:
   void SetBookmarkManager(BookmarkManager * bmManager);
   void SetTransitManager(TransitReadManager * transitManager);
 
+  /// Routes (the active one and its alternatives) of the last build that was drawn.
+  size_t GetRoutesCount() const { return m_routesCount; }
   routing::RoutingSession const & RoutingSession() const { return m_routingSession; }
   routing::RoutingSession & RoutingSession() { return m_routingSession; }
   void SetRouter(routing::RouterType type);
@@ -128,7 +130,7 @@ public:
   bool IsOnRoute() const { return m_routingSession.IsOnRoute(); }
   bool IsRoutingFollowing() const { return m_routingSession.IsFollowing(); }
   bool IsRouteValid() const { return m_routingSession.IsRouteValid(); }
-  void BuildRoute(uint32_t timeoutSec = routing::RouterDelegate::kNoTimeout);
+  void BuildRoute(uint32_t timeoutSec = routing::RouterDelegate::kNoTimeout, bool needAlternatives = false);
   void SetUserCurrentPosition(m2::PointD const & position);
   void ResetRoutingSession() { m_routingSession.Reset(); }
   // FollowRoute has a bug where the router follows the route even if the method hads't been called.
@@ -379,6 +381,7 @@ private:
   routing::RouterType m_currentRouterType = routing::RouterType::Count;
   bool m_loadAltitudes = false;
   routing::RoutingSession m_routingSession;
+  size_t m_routesCount = 0;
   Delegate & m_delegate;
 
   BookmarkManager * m_bmManager = nullptr;

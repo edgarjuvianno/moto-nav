@@ -239,6 +239,14 @@ public class Framework
 
   public static native void nativeBuildRoute();
 
+  public static native void nativeBuildRouteWithAlternatives();
+
+  /// Whether the last build also looked for an alternative route.
+  public static native boolean nativeAlternativesRequested();
+
+  /// How many routes (active + alternatives) the last build drew.
+  public static native int nativeGetRoutesCount();
+
   public static native void nativeRemoveRoute();
 
   public static native void nativeFollowRoute();

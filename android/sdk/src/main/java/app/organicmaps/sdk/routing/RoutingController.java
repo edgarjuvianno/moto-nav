@@ -363,6 +363,17 @@ public class RoutingController
 
   private void build()
   {
+    build(false);
+  }
+
+  /// Builds the route again and also looks for an alternative (the rider asked for one).
+  public void buildWithAlternatives()
+  {
+    build(true);
+  }
+
+  private void build(boolean alternatives)
+  {
     Framework.nativeRemoveRoute();
 
     Logger.d(TAG, "build");
@@ -378,7 +389,10 @@ public class RoutingController
     // This build uses the current settings and route marks, so it consumes any deferred options change.
     mPendingOptionsRebuild = false;
     enforceMotoOptions();
-    Framework.nativeBuildRoute();
+    if (alternatives)
+      Framework.nativeBuildRouteWithAlternatives();
+    else
+      Framework.nativeBuildRoute();
   }
 
   public void restoreRoute()

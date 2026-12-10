@@ -49,6 +49,9 @@ public:
 
   /// @param[in] checkpoints in mercator
   /// @param[in] timeoutSec timeout in seconds, if zero then there is no timeout
+  /// The next BuildRoute() also looks for an alternative route (costs a second search).
+  void SetNeedAlternatives(bool need) { m_needAlternatives = need; }
+  bool NeedAlternatives() const { return m_needAlternatives; }
   void BuildRoute(Checkpoints const & checkpoints, uint32_t timeoutSec);
   void RebuildRoute(m2::PointD const & startPoint, ReadyCallback const & readyCallback,
                     NeedMoreMapsCallback const & needMoreMapsCallback, RemoveRouteCallback const & removeRouteCallback,
@@ -196,6 +199,7 @@ private:
   /// Current position metrics to check for RouteNeedRebuild state.
   double m_lastDistance = 0.0;
   int m_moveAwayCounter = 0;
+  bool m_needAlternatives = false;
   m2::PointD m_lastGoodPosition;
 
   m2::PointD m_userCurrentPosition;

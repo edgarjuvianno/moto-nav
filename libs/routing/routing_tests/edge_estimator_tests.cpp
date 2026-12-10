@@ -13,6 +13,7 @@
 #include "geometry/point_with_altitude.hpp"
 
 #include <cmath>
+#include <memory>
 
 namespace
 {
@@ -193,5 +194,34 @@ UNIT_TEST(HeuristicInflation_OnlyNormalWithoutLeaps)
   // DistanceBiased keeps its own tight bound.
   estimator->SetStrategy(EdgeEstimator::Strategy::DistanceBiased);
   TEST_ALMOST_EQUAL_ABS(estimator->CalcHeuristic(fromLL, toLL, true /* tightAllowed */), tight, kAccuracyEps, ());
+}
+// Car alternatives avoid the roads of the active route: only the Weight of its segments grows, in both
+// directions; ETA and other segments stay real.
+UNIT_TEST(AvoidedSegments_CarWeightOnly)
+{
+  auto const estimator = EdgeEstimator::Create(VehicleType::Car, 100.0 /* maxWeightSpeedKMpH */,
+                                               {0.01 /* weight */, kNotUsed /* eta */}, nullptr /* trafficStash */,
+                                               nullptr /* dataSourcePtr */, nullptr /* numMwmIds */);
+  RoadGeometry::Points const points = {m2::PointD(0.0, 0.0), m2::PointD(0.0, 0.001)};
+  RoadGeometry const road(false /* oneWay */, Maxspeed(measurement_utils::Units::Metric, 50, kInvalidSpeed), points);
+  Segment const avoided(1 /* mwmId */, 7 /* featureId */, 0 /* segmentIdx */, true /* forward */);
+  Segment const reversed(1, 7, 0, false);
+  Segment const other(1, 8, 0, true);
+
+  using Purpose = EdgeEstimator::Purpose;
+  double const weight = estimator->CalcSegmentWeight(avoided, road, Purpose::Weight);
+  double const eta = estimator->CalcSegmentWeight(avoided, road, Purpose::ETA);
+
+  auto segments = std::make_shared<EdgeEstimator::SegmentSet>();
+  segments->insert(EdgeEstimator::SegmentKey(avoided));
+  estimator->SetAvoidedSegments(segments, 1.5);
+
+  TEST_ALMOST_EQUAL_ABS(estimator->CalcSegmentWeight(avoided, road, Purpose::Weight), weight * 1.5, kAccuracyEps, ());
+  TEST_ALMOST_EQUAL_ABS(estimator->CalcSegmentWeight(reversed, road, Purpose::Weight), weight * 1.5, kAccuracyEps, ());
+  TEST_ALMOST_EQUAL_ABS(estimator->CalcSegmentWeight(other, road, Purpose::Weight), weight, kAccuracyEps, ());
+  TEST_ALMOST_EQUAL_ABS(estimator->CalcSegmentWeight(avoided, road, Purpose::ETA), eta, kAccuracyEps, ());
+
+  estimator->SetAvoidedSegments(nullptr);
+  TEST_ALMOST_EQUAL_ABS(estimator->CalcSegmentWeight(avoided, road, Purpose::Weight), weight, kAccuracyEps, ());
 }
 }  // namespace

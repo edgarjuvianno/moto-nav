@@ -823,6 +823,8 @@ bool RoutingManager::InsertRoute(RoutesResult const & result)
   if (!m_drapeEngine || result.m_routes.empty())
     return false;
 
+  m_routesCount = result.m_routes.size();
+
   // TODO: Now we always update whole route, so we need to remove previous one.
   RemoveRoute(false /* deactivateFollowing */);
 
@@ -1380,7 +1382,7 @@ void RoutingManager::GenerateNotifications(std::vector<std::string> & turnNotifi
   m_routingSession.GenerateNotifications(turnNotifications, announceStreets);
 }
 
-void RoutingManager::BuildRoute(uint32_t timeoutSec)
+void RoutingManager::BuildRoute(uint32_t timeoutSec, bool needAlternatives)
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ("BuildRoute"));
 
@@ -1451,6 +1453,7 @@ void RoutingManager::BuildRoute(uint32_t timeoutSec)
   for (auto const & point : routePoints)
     points.push_back(point.m_position);
 
+  m_routingSession.SetNeedAlternatives(needAlternatives);
   m_routingSession.BuildRoute(Checkpoints(std::move(points)), timeoutSec);
 }
 
