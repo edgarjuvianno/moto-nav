@@ -150,12 +150,12 @@ public final class MotoUpdater
       {
         release = fetchLatest();
         if (release == null)
-          error = "No release with an APK found";
+          error = MotoI18n.t("No release with an APK found");
       }
       catch (Exception e)
       {
         Log.w(TAG, "Update check failed", e);
-        error = e instanceof java.io.FileNotFoundException ? "No published release found" : "Couldn't reach GitHub";
+        error = e instanceof java.io.FileNotFoundException ? MotoI18n.t("No published release found") : MotoI18n.t("Couldn't reach GitHub");
       }
       Release r = release;
       String err = error;
@@ -199,7 +199,7 @@ public final class MotoUpdater
       return;
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
       nm.createNotificationChannel(
-          new android.app.NotificationChannel(CHANNEL, "Updates", android.app.NotificationManager.IMPORTANCE_DEFAULT));
+          new android.app.NotificationChannel(CHANNEL, MotoI18n.t("Updates"), android.app.NotificationManager.IMPORTANCE_DEFAULT));
     Intent open = new Intent(context, MotoSettingsActivity.class)
                       .putExtra(MotoSettingsActivity.EXTRA_UPDATE_NOW, true)
                       .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
@@ -208,8 +208,8 @@ public final class MotoUpdater
     String size = release.size > 0 ? " · " + Math.max(1, release.size / (1024 * 1024)) + " MB" : "";
     androidx.core.app.NotificationCompat.Builder b = new androidx.core.app.NotificationCompat.Builder(context, CHANNEL)
                                                          .setSmallIcon(android.R.drawable.stat_sys_download_done)
-                                                         .setContentTitle("RYDNEX " + release.version + " is ready")
-                                                         .setContentText("Tap to update now" + size)
+                                                         .setContentTitle("RYDNEX " + release.version + MotoI18n.t(" is ready"))
+                                                         .setContentText(MotoI18n.t("Tap to update now") + size)
                                                          .setContentIntent(tap)
                                                          .setAutoCancel(true);
     try
@@ -246,7 +246,7 @@ public final class MotoUpdater
     HttpURLConnection c = (HttpURLConnection) new URL(BuildConfig.MOTO_UPDATE_API).openConnection();
     c.setConnectTimeout(10_000);
     c.setReadTimeout(15_000);
-    c.setRequestProperty("Accept", "application/vnd.github+json");
+    c.setRequestProperty(MotoI18n.t("Accept"), "application/vnd.github+json");
     c.setRequestProperty("User-Agent", "MotoNav/" + currentVersion());
     String body;
     try (InputStream in = c.getInputStream())
@@ -298,8 +298,8 @@ public final class MotoUpdater
               f.delete();
         download(release, apk, callback);
         if (!release.sha256.equals(sha256(apk)))
-          throw new IllegalStateException("Checksum mismatch");
-        post(callback, "Installing…", false);
+          throw new IllegalStateException(MotoI18n.t("Checksum mismatch"));
+        post(callback, MotoI18n.t("Installing…"), false);
         install(app, apk, callback);
       }
       catch (Exception e)
@@ -307,7 +307,7 @@ public final class MotoUpdater
         Log.w(TAG, "Update failed", e);
         apk.delete();
         sBusy = false;
-        post(callback, "Update failed: " + (e.getMessage() == null ? "error" : e.getMessage()), true);
+        post(callback, MotoI18n.t("Update failed: ") + (e.getMessage() == null ? "error" : e.getMessage()), true);
       }
     });
   }
@@ -362,7 +362,7 @@ public final class MotoUpdater
         MotoRoot.runSync("pm install -r -i " + BuildConfig.APPLICATION_ID + " \"" + apk.getAbsolutePath() + "\"");
     sBusy = false;
     apk.delete();
-    post(callback, out.contains("Success") ? "Updated, restarting…" : "Update failed: " + out.trim(), true);
+    post(callback, out.contains("Success") ? MotoI18n.t("Updated, restarting…") : MotoI18n.t("Update failed: ") + out.trim(), true);
   }
 
   private static void installWithSession(@NonNull Context context, @NonNull File apk, @NonNull InstallCallback callback)
@@ -392,13 +392,13 @@ public final class MotoUpdater
                   | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ? PendingIntent.FLAG_MUTABLE : 0);
         session.commit(PendingIntent.getBroadcast(context, id, status, flags).getIntentSender());
       }
-      post(callback, "Confirm the update to finish installing", false);
+      post(callback, MotoI18n.t("Confirm the update to finish installing"), false);
     }
     catch (Exception e)
     {
       Log.w(TAG, "Session install failed", e);
       sBusy = false;
-      post(callback, "Update failed: " + (e.getMessage() == null ? "error" : e.getMessage()), true);
+      post(callback, MotoI18n.t("Update failed: ") + (e.getMessage() == null ? "error" : e.getMessage()), true);
     }
   }
 
@@ -419,7 +419,7 @@ public final class MotoUpdater
       if (status != PackageInstaller.STATUS_SUCCESS)
       {
         String msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-        Toast.makeText(context, "Update not installed" + (msg == null ? "" : ": " + msg), Toast.LENGTH_LONG).show();
+        Toast.makeText(context, MotoI18n.t("Update not installed") + (msg == null ? "" : ": " + msg), Toast.LENGTH_LONG).show();
       }
     }
   }

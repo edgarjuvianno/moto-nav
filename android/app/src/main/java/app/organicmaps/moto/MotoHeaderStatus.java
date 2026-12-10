@@ -85,7 +85,7 @@ final class MotoHeaderStatus extends LinearLayout
   {
     Date now = new Date();
     mClock.setText(new SimpleDateFormat("HH:mm", Locale.ENGLISH).format(now));
-    mDate.setText(new SimpleDateFormat("EEE d MMM", Locale.ENGLISH).format(now));
+    mDate.setText(new SimpleDateFormat("EEE d MMM", MotoI18n.locale()).format(now));
 
     Intent b = getContext().registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
     int level = b == null ? -1 : b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);

@@ -171,7 +171,7 @@ public final class MotoCallRedirect extends CallRedirectionService
       v.put(CallLog.Calls.DATE, System.currentTimeMillis());
       v.put(CallLog.Calls.DURATION, 0);
       v.put(CallLog.Calls.NEW, 0);
-      v.put(CallLog.Calls.CACHED_NAME, "RYDNEX voice");
+      v.put(CallLog.Calls.CACHED_NAME, MotoI18n.t("RYDNEX voice"));
       context.getContentResolver().insert(CallLog.Calls.CONTENT_URI, v);
       Log.i(TAG, "Seeded intercom redial entry");
     }

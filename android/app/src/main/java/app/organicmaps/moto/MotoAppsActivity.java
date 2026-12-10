@@ -88,7 +88,7 @@ public final class MotoAppsActivity extends AppCompatActivity
     header.setPadding(dp(12), dp(10), dp(12), dp(8));
     header.addView(MotoColors.backButton(this, mColors.pill, mColors.text, v -> finish()),
                    MotoColors.backParams(this));
-    header.addView(title(picking() ? "Choose a shortcut" : "Menu"),
+    header.addView(title(picking() ? MotoI18n.t("Choose a shortcut") : MotoI18n.t("Menu")),
                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     if (picking())
       header.addView(button("Bluetooth", v -> pick(MotoApps.BLUETOOTH)));
@@ -379,15 +379,15 @@ public final class MotoAppsActivity extends AppCompatActivity
   @NonNull
   private View tripPlannerWidget()
   {
-    LinearLayout w = widget(R.drawable.ic_moto_route, "Trip planner", () -> backToMap(MotoBar.MENU_TRIPS, null));
+    LinearLayout w = widget(R.drawable.ic_moto_route, MotoI18n.t("Trip planner"), () -> backToMap(MotoBar.MENU_TRIPS, null));
     List<MotoTripPlans.Plan> plans = MotoTripPlans.load(this);
     if (plans.isEmpty())
     {
-      TextView hint = text("No saved trips yet. Plan one, or import a GPX.", 14, mColors.textDim, false);
+      TextView hint = text(MotoI18n.t("No saved trips yet. Plan one, or import a GPX."), 14, mColors.textDim, false);
       hint.setMaxLines(2);
       w.addView(hint);
       w.addView(spacer());
-      w.addView(feature("", "", "Plan a ride", () -> backToMap(MotoBar.MENU_TRIPS, MotoBar.MENU_NEW_TRIP), true));
+      w.addView(feature("", "", MotoI18n.t("Plan a ride"), () -> backToMap(MotoBar.MENU_TRIPS, MotoBar.MENU_NEW_TRIP), true));
     }
     else
     {
@@ -399,7 +399,7 @@ public final class MotoAppsActivity extends AppCompatActivity
       if (next.route != null)
         sub.append(km(next.route.meters)).append(" · ");
       sub.append(count(next.stopCount(), "stop"));
-      w.addView(feature(next.name, sub.toString(), "Ride", () -> backToMap(MotoBar.MENU_START_TRIP, next.name)));
+      w.addView(feature(next.name, sub.toString(), MotoI18n.t("Ride"), () -> backToMap(MotoBar.MENU_START_TRIP, next.name)));
     }
     return w;
   }
@@ -409,13 +409,13 @@ public final class MotoAppsActivity extends AppCompatActivity
   @NonNull
   private View bookmarksWidget()
   {
-    LinearLayout w = widget(R.drawable.ic_moto_star_outline, "Bookmarks", () -> backToMap(MotoBar.MENU_PLACES, null));
+    LinearLayout w = widget(R.drawable.ic_moto_star_outline, MotoI18n.t("Bookmarks"), () -> backToMap(MotoBar.MENU_PLACES, null));
     List<MotoPlaces.Place> places = MotoPlaces.load(this);
-    w.addView(text(places.isEmpty() ? "No places" : count(places.size(), "place"), 14, mColors.textDim, false));
+    w.addView(text(places.isEmpty() ? MotoI18n.t("No places") : count(places.size(), "place"), 14, mColors.textDim, false));
     w.addView(spacer());
     if (places.isEmpty())
     {
-      w.addView(feature("Save a place", "Tap a place on the map, then Save", null, null));
+      w.addView(feature(MotoI18n.t("Save a place"), MotoI18n.t("Tap a place on the map, then Save"), null, null));
       return w;
     }
     Location loc = MwmApplication.from(this).getLocationHelper().getSavedLocation();
@@ -447,28 +447,28 @@ public final class MotoAppsActivity extends AppCompatActivity
       if (best == Float.MAX_VALUE && here != null)
       {
         String where = MotoPlaces.where(here);
-        w.addView(feature("You're at " + here.nickname, where, null, null));
+        w.addView(feature(MotoI18n.t("You're at ") + here.nickname, where, null, null));
         return w;
       }
     }
     MotoPlaces.Place target = nearest;
     String place = MotoPlaces.where(target);
-    String sub = loc == null ? (place.isEmpty() ? "Saved place" : place)
-                             : "Nearest · " + distance(best) + (place.isEmpty() ? "" : " · " + place);
-    w.addView(feature(target.nickname, sub, "Navigate", () -> backToMap(MotoBar.MENU_NAVIGATE, target.nickname)));
+    String sub = loc == null ? (place.isEmpty() ? MotoI18n.t("Saved place") : place)
+                             : MotoI18n.t("Nearest · ") + distance(best) + (place.isEmpty() ? "" : " · " + place);
+    w.addView(feature(target.nickname, sub, MotoI18n.t("Navigate"), () -> backToMap(MotoBar.MENU_NAVIGATE, target.nickname)));
     return w;
   }
 
   @NonNull
   private View tripsWidget()
   {
-    LinearLayout w = widget(R.drawable.ic_moto_chart, "Trips",
+    LinearLayout w = widget(R.drawable.ic_moto_chart, MotoI18n.t("Trips"),
                             () -> startActivity(new Intent(this, MotoTripsActivity.class)));
     w.addView(spacer());
     LinearLayout line = new LinearLayout(this);
     line.setGravity(Gravity.BOTTOM);
     line.addView(text(mWeekKm == null ? "–" : mWeekKm, 26, mColors.text, true));
-    TextView label = text("this week", 14, mColors.textDim, false);
+    TextView label = text(MotoI18n.t("this week"), 14, mColors.textDim, false);
     label.setPadding(dp(8), 0, 0, dp(3));
     line.addView(label);
     w.addView(line);
@@ -478,10 +478,10 @@ public final class MotoAppsActivity extends AppCompatActivity
   @NonNull
   private View settingsWidget()
   {
-    LinearLayout w = widget(R.drawable.ic_moto_settings, "Settings",
+    LinearLayout w = widget(R.drawable.ic_moto_settings, MotoI18n.t("Settings"),
                             () -> startActivity(new Intent(this, MotoSettingsActivity.class)));
     w.addView(spacer());
-    w.addView(text("Phone link, voice, theme and more", 14, mColors.textDim, false));
+    w.addView(text(MotoI18n.t("Phone link, voice, theme and more"), 14, mColors.textDim, false));
     return w;
   }
 
@@ -509,7 +509,7 @@ public final class MotoAppsActivity extends AppCompatActivity
   @NonNull
   private static String count(int n, @NonNull String noun)
   {
-    return n + " " + noun + (n == 1 ? "" : "s");
+    return MotoI18n.isIndonesian() ? n + " " + MotoI18n.t(noun) : n + " " + noun + (n == 1 ? "" : "s");
   }
 
   @NonNull
@@ -559,13 +559,13 @@ public final class MotoAppsActivity extends AppCompatActivity
   {
     android.widget.PopupMenu menu = new android.widget.PopupMenu(this, anchor);
     boolean inDock = MotoApps.dock(this).contains(e.packageName);
-    menu.getMenu().add(0, 1, 0, inDock ? "Already in dock" : "Add to dock").setEnabled(!inDock);
-    menu.getMenu().add(0, 2, 1, "App info");
+    menu.getMenu().add(0, 1, 0, inDock ? MotoI18n.t("Already in dock") : MotoI18n.t("Add to dock")).setEnabled(!inDock);
+    menu.getMenu().add(0, 2, 1, MotoI18n.t("App info"));
     menu.setOnMenuItemClickListener(item -> {
       if (item.getItemId() == 1)
       {
         boolean ok = MotoApps.addToDock(this, e.packageName);
-        android.widget.Toast.makeText(this, ok ? "Added to dock" : "Dock is full (" + MotoApps.DOCK_MAX + ")",
+        android.widget.Toast.makeText(this, ok ? MotoI18n.t("Added to dock") : MotoI18n.t("Dock is full (") + MotoApps.DOCK_MAX + ")",
                                       android.widget.Toast.LENGTH_SHORT).show();
       }
       else

@@ -81,12 +81,12 @@ final class MotoSpeedCard extends LinearLayout
     stats.setOrientation(HORIZONTAL);
     mRose = new Rose(context);
     mHeading = text(17, 1f);
-    stats.addView(stat("HEADING", mRose, dp(18), mHeading), new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    stats.addView(stat(MotoI18n.t("HEADING"), mRose, dp(18), mHeading), new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     ImageView mountain = new ImageView(context);
     mountain.setImageResource(R.drawable.ic_moto_mountain);
     mountain.setColorFilter(0x99FFFFFF);
     mAltitude = text(17, 1f);
-    stats.addView(stat("ALTITUDE", mountain, dp(15), mAltitude),
+    stats.addView(stat(MotoI18n.t("ALTITUDE"), mountain, dp(15), mAltitude),
                   new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     right.addView(stats);
     mGps = text(9, 1f);

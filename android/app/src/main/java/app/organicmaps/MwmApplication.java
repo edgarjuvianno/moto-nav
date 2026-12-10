@@ -121,6 +121,7 @@ public class MwmApplication extends Application implements Application.ActivityL
   public void onCreate()
   {
     super.onCreate();
+    app.organicmaps.moto.MotoI18n.init(this);
     Logger.i(TAG, "Initializing application");
 
     sInstance = this;

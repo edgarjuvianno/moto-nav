@@ -70,7 +70,7 @@ public final class MotoColors
     b.setColorFilter(fg);
     b.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
     b.setPadding(pad, pad, pad, pad);
-    b.setContentDescription("Back");
+    b.setContentDescription(MotoI18n.t("Back"));
     b.setBackground(rounded(bg, 22 * density));
     b.setOnClickListener(onBack);
     return b;

@@ -120,7 +120,7 @@ final class MotoWeatherCard extends FrameLayout
     mState.addView(bars, barsLp);
     TextView loading = text(10);
     loading.setAlpha(0.75f);
-    loading.setText("Getting weather…");
+    loading.setText(MotoI18n.t("Getting weather…"));
     mState.addView(loading);
     mState.setVisibility(GONE);
     addView(mState, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -156,13 +156,13 @@ final class MotoWeatherCard extends FrameLayout
     int[] g = skyGradient(w.code, wet, day);
     setBackground(gradient(g[0], g[1]));
     mTemp.setText(w.temp + "°");
-    String cond = Forecast.name(w.code);
+    String cond = MotoI18n.t(Forecast.name(w.code));
     mLine1.setText(age == null ? cond : cond + " · " + age);
     // The " · 40%" tail is for the forecast panel; the tile is too narrow for it.
     CharSequence rain = rainLine(w);
     int dot = rain.toString().indexOf(" · ");
     String head = (dot > 0 ? rain.subSequence(0, dot) : rain).toString();
-    mLine2.setText(head.equals("Low chance of rain") ? "Low rain chance" : head);
+    mLine2.setText(head.equals(MotoI18n.t("Low chance of rain")) ? MotoI18n.t("Low rain chance") : head);
     Drawable drop = getContext().getDrawable(R.drawable.ic_moto_drop);
     if (drop != null)
     {
@@ -220,7 +220,7 @@ final class MotoWeatherCard extends FrameLayout
     String tail = null;
     if (wetNow)
     {
-      head = "Raining now";
+      head = MotoI18n.t("Raining now");
       for (Messages.Weather.Hour h : w.hours)
         if (!Forecast.isWet(h))
         {
@@ -241,16 +241,16 @@ final class MotoWeatherCard extends FrameLayout
       }
       if (first != null)
       {
-        head = String.format(Locale.ROOT, "Rain from %02d:00", first.hour);
+        head = String.format(Locale.ROOT, MotoI18n.t("Rain from %02d:00"), first.hour);
         tail = first.pop + "%";
       }
       else if (max > 10)
       {
-        head = "Low chance of rain";
+        head = MotoI18n.t("Low chance of rain");
         tail = max + "%";
       }
       else
-        return "Dry next hours";
+        return MotoI18n.t("Dry next hours");
     }
     if (tail == null)
       return head;

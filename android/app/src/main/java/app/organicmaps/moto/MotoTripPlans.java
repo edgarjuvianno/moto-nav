@@ -138,7 +138,7 @@ public final class MotoTripPlans
   @NonNull
   private static String titleOf(@NonNull RouteMarkData p)
   {
-    return p.mTitle == null || p.mTitle.isEmpty() ? "Point" : p.mTitle;
+    return p.mTitle == null || p.mTitle.isEmpty() ? MotoI18n.t("Point") : p.mTitle;
   }
 
   // Stops and the destination in riding order, without the start.

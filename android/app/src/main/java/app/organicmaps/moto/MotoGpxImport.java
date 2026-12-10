@@ -13,9 +13,9 @@ import java.util.List;
 // Turns a parsed GPX file into a saved trip, and cuts a trip to join it from where the rider is.
 final class MotoGpxImport
 {
-  static final String VIA_TITLE = "Via point";
+  static final String VIA_TITLE = MotoI18n.t("Via point");
   // Used when the file and the map have no name for the start.
-  static final String START_TITLE = "Start";
+  static final String START_TITLE = MotoI18n.t("Start");
   // A trip starting further away than this is joined at its nearest point instead.
   static final double JOIN_AFTER_M = 2_000;
   // Rough motorbike average over mixed roads, for a ride time before RYDNEX builds the route.
@@ -69,7 +69,7 @@ final class MotoGpxImport
       boolean last = i == points.size() - 1;
       if (!p.via && !last)
         stop++;
-      String fallback = last ? "Destination" : "Stop " + stop;
+      String fallback = last ? MotoI18n.t("Destination") : MotoI18n.t("Stop ") + stop;
       waypoints.add(new MotoTripPlans.Waypoint(p.via ? VIA_TITLE : title(p, namer, fallback), p.lat, p.lon, p.via,
                                                p.via || p.type != StopType.STOP ? p.type : namer.typeAt(p.lat, p.lon)));
     }

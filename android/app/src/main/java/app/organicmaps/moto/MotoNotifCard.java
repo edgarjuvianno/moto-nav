@@ -20,8 +20,8 @@ import app.organicmaps.R;
 import java.util.List;
 
 // The notifications card of the left column (spec home-cards.html). Navigation off: a list that scrolls inside the
-// card with a fixed "Clear all" under it. Navigation on: one notification at a time, swiped left / right, no clear.
-// Empty: a bell and "No notifications"; no phone linked: "Phone not connected" with a shortcut to Phone link settings.
+// card with a fixed MotoI18n.t("Clear all") under it. Navigation on: one notification at a time, swiped left / right, no clear.
+// Empty: a bell and MotoI18n.t("No notifications"); no phone linked: MotoI18n.t("Phone not connected") with a shortcut to Phone link settings.
 final class MotoNotifCard extends FrameLayout
 {
   interface Listener
@@ -97,7 +97,7 @@ final class MotoNotifCard extends FrameLayout
     mClearLine = new View(context);
     mHome.addView(mClearLine, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, hairline()));
     mClear = new TextView(context);
-    mClear.setText("Clear all");
+    mClear.setText(MotoI18n.t("Clear all"));
     mClear.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
     mClear.setTypeface(Typeface.DEFAULT_BOLD);
     mClear.setLetterSpacing(0.02f);
@@ -291,13 +291,13 @@ final class MotoNotifCard extends FrameLayout
       icon.setAlpha(0.5f);
     TextView title = text(12, notLinked ? c.text : c.textDim);
     title.setTypeface(notLinked ? Typeface.DEFAULT_BOLD : Typeface.create("sans-serif-medium", Typeface.NORMAL));
-    title.setText(notLinked ? "Phone not connected" : "No notifications");
+    title.setText(notLinked ? MotoI18n.t("Phone not connected") : MotoI18n.t("No notifications"));
     TextView pill = null;
     if (notLinked)
     {
       pill = text(mNavMode ? 10 : 10, 0xFFFFFFFF);
       pill.setTypeface(Typeface.DEFAULT_BOLD);
-      pill.setText(mNavMode ? "Settings" : "Phone link settings");
+      pill.setText(mNavMode ? MotoI18n.t("Settings") : MotoI18n.t("Phone link settings"));
       pill.setGravity(Gravity.CENTER);
       pill.setBackground(MotoColors.rounded(kLinkBlue, dp(20)));
       pill.setPadding(dp(mNavMode ? 10 : 14), dp(6), dp(mNavMode ? 10 : 14), dp(6));
@@ -317,7 +317,7 @@ final class MotoNotifCard extends FrameLayout
       if (notLinked)
       {
         TextView sub = text(9, c.textDim);
-        sub.setText("Connect RYDNEX LINK");
+        sub.setText(MotoI18n.t("Connect RYDNEX LINK"));
         col.addView(sub);
       }
       LinearLayout.LayoutParams colLp = notLinked
@@ -342,8 +342,8 @@ final class MotoNotifCard extends FrameLayout
     sub.setSingleLine(false);
     sub.setMaxLines(2);
     sub.setGravity(Gravity.CENTER);
-    sub.setText(notLinked ? "Connect RYDNEX LINK to see your phone’s notifications here"
-                          : "Messages from your phone show here");
+    sub.setText(notLinked ? MotoI18n.t("Connect RYDNEX LINK to see your phone’s notifications here")
+                          : MotoI18n.t("Messages from your phone show here"));
     if (!notLinked)
       sub.setAlpha(0.8f);
     LinearLayout.LayoutParams subLp =

@@ -50,10 +50,10 @@ public final class MotoApps
 
   public static final List<Shortcut> BAR = Arrays.asList(
       new Shortcut("Bluetooth", false, "android.settings.BLUETOOTH_SETTINGS"),
-      new Shortcut("Files", false, "com.android.documentsui", "com.google.android.documentsui"),
-      new Shortcut("Music", false, "in.krosbits.musicolet", "org.lineageos.twelve", "org.lineageos.eleven", "com.android.music",
+      new Shortcut(MotoI18n.t("Files"), false, "com.android.documentsui", "com.google.android.documentsui"),
+      new Shortcut(MotoI18n.t("Music"), false, "in.krosbits.musicolet", "org.lineageos.twelve", "org.lineageos.eleven", "com.android.music",
                    "org.videolan.vlc", "code.name.monkey.retromusic"),
-      new Shortcut("Settings", false, "com.android.settings"));
+      new Shortcut(MotoI18n.t("Settings"), false, "com.android.settings"));
 
   public static final int DOCK_MAX = 4;
   public static final String BLUETOOTH = "android.settings.BLUETOOTH_SETTINGS";

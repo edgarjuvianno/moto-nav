@@ -173,7 +173,7 @@ public final class MotoSplash
   {
     File dir = dir(context);
     if (dir == null)
-      throw new IllegalStateException("No storage");
+      throw new IllegalStateException(MotoI18n.t("No storage"));
     for (String ext : EXTS)
       new File(dir, name + ext).delete();
     File tmp = new File(dir, name + ".tmp");
@@ -185,6 +185,6 @@ public final class MotoSplash
       bitmap.compress(format, 90, out);
     }
     if (!tmp.renameTo(new File(dir, name + ".webp")))
-      throw new IllegalStateException("Rename failed");
+      throw new IllegalStateException(MotoI18n.t("Rename failed"));
   }
 }

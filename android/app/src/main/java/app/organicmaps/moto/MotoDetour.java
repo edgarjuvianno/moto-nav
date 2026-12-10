@@ -113,7 +113,7 @@ final class MotoDetour
   String offLabel()
   {
     if (onRoute())
-      return "on route";
+      return MotoI18n.t("on route");
     if (offM < 1000)
       return Math.round(offM / 10) * 10 + " m off";
     return String.format(Locale.US, "%.1f km off", offM / 1000);

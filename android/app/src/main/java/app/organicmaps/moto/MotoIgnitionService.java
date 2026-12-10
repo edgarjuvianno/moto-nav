@@ -155,11 +155,11 @@ public final class MotoIgnitionService extends Service
     super.onCreate();
     NotificationManager nm = getSystemService(NotificationManager.class);
     if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-      nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Ignition", NotificationManager.IMPORTANCE_MIN));
+      nm.createNotificationChannel(new NotificationChannel(CHANNEL, MotoI18n.t("Ignition"), NotificationManager.IMPORTANCE_MIN));
     Notification n = new NotificationCompat.Builder(this, CHANNEL)
                          .setSmallIcon(R.drawable.ic_moto_bolt)
                          .setContentTitle("RYDNEX")
-                         .setContentText("Watching the ignition")
+                         .setContentText(MotoI18n.t("Watching the ignition"))
                          .setOngoing(true)
                          .setPriority(NotificationCompat.PRIORITY_MIN)
                          .build();

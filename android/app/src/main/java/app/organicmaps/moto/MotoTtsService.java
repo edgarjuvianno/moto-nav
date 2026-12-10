@@ -23,7 +23,7 @@ public final class MotoTtsService extends TextToSpeechService
 {
   private static final String TAG = "MotoTts";
   private static final String ASSET_DIR = "moto-tts";
-  private static final int DATA_VERSION = 1;
+  private static final int DATA_VERSION = 2;
 
   @Nullable
   private static OfflineTts sTts;
@@ -112,11 +112,18 @@ public final class MotoTtsService extends TextToSpeechService
   @Override
   protected int onIsLanguageAvailable(String lang, String country, String variant)
   {
-    if (lang == null || !(lang.equalsIgnoreCase("eng") || lang.equalsIgnoreCase("en")))
+    boolean english = lang != null && (lang.equalsIgnoreCase("eng") || lang.equalsIgnoreCase("en"));
+    boolean indonesian = lang != null && (lang.equalsIgnoreCase("ind") || lang.equalsIgnoreCase("id")
+                                          || lang.equalsIgnoreCase("in"));
+    if (!english && !indonesian)
       return TextToSpeech.LANG_NOT_SUPPORTED;
-    if (!hasVoice(getApplicationContext()))
+    MotoVoices.Voice voice = MotoVoices.selected(getApplicationContext());
+    if (voice == null)
       return TextToSpeech.LANG_MISSING_DATA;
-    if (country == null || country.isEmpty())
+    // One voice at a time: only its own language is ready.
+    if (!(english ? "en" : "id").equals(voice.code()))
+      return TextToSpeech.LANG_NOT_SUPPORTED;
+    if (country == null || country.isEmpty() || indonesian)
       return TextToSpeech.LANG_AVAILABLE;
     return country.equalsIgnoreCase("USA") || country.equalsIgnoreCase("US") ? TextToSpeech.LANG_COUNTRY_AVAILABLE
                                                                           : TextToSpeech.LANG_AVAILABLE;
@@ -125,7 +132,9 @@ public final class MotoTtsService extends TextToSpeechService
   @Override
   protected String[] onGetLanguage()
   {
-    return new String[] {"eng", "USA", ""};
+    MotoVoices.Voice voice = MotoVoices.selected(getApplicationContext());
+    return voice != null && "id".equals(voice.code()) ? new String[] {"ind", "IDN", ""}
+                                                       : new String[] {"eng", "USA", ""};
   }
 
   @Override

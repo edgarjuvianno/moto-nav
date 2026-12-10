@@ -56,7 +56,7 @@ public final class MotoTripsActivity extends AppCompatActivity
     header.setPadding(dp(12), dp(10), dp(12), dp(10));
     header.addView(MotoColors.backButton(this, mColors.surfaceHigh, mColors.text, v -> finish()),
                    MotoColors.backParams(this));
-    TextView title = text("Trips", 22, true, mColors.text);
+    TextView title = text(MotoI18n.t("Trips"), 22, true, mColors.text);
     title.setPadding(dp(12), 0, 0, 0);
     header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     header.addView(new MotoHeaderStatus(this, mColors));
@@ -104,10 +104,10 @@ public final class MotoTripsActivity extends AppCompatActivity
     LinearLayout summary = new LinearLayout(this);
     summary.setOrientation(LinearLayout.HORIZONTAL);
     long now = System.currentTimeMillis();
-    summary.addView(summaryCard("Today", trips, startOfDay(0), now));
-    summary.addView(summaryCard("This week", trips, startOfWeek(), now));
-    summary.addView(summaryCard("This month", trips, startOfMonth(), now));
-    summary.addView(summaryCard("All time", trips, 0, now));
+    summary.addView(summaryCard(MotoI18n.t("Today"), trips, startOfDay(0), now));
+    summary.addView(summaryCard(MotoI18n.t("This week"), trips, startOfWeek(), now));
+    summary.addView(summaryCard(MotoI18n.t("This month"), trips, startOfMonth(), now));
+    summary.addView(summaryCard(MotoI18n.t("All time"), trips, 0, now));
     mContent.addView(summary);
 
     long today = startOfDay(0);
@@ -118,7 +118,7 @@ public final class MotoTripsActivity extends AppCompatActivity
 
     if (mDay == today && recorder.isRecording())
     {
-      TextView live = text("● Recording · " + km(recorder.currentMeters()) + " since "
+      TextView live = text(MotoI18n.t("● Recording · ") + km(recorder.currentMeters()) + MotoI18n.t(" since ")
                                + time(recorder.currentStart()), 15, true, mColors.ok);
       live.setPadding(dp(4), dp(4), 0, dp(4));
       mContent.addView(live);
@@ -137,16 +137,15 @@ public final class MotoTripsActivity extends AppCompatActivity
 
     if (count == 0)
     {
-      String hint = trips.isEmpty() ? "No trips yet. A trip starts automatically when you ride faster than 10 km/h "
-                                          + "and ends after 5 minutes stopped."
-                                    : "No trips on this day.";
+      String hint = trips.isEmpty() ? MotoI18n.t("No trips yet. A trip starts automatically when you ride faster than 10 km/h and ends after 5 minutes stopped.")
+                                    : MotoI18n.t("No trips on this day.");
       TextView empty = text(hint, 15, false, mColors.textDim);
       empty.setPadding(dp(4), dp(12), dp(4), 0);
       mContent.addView(empty);
       return;
     }
 
-    TextView total = text(count + (count == 1 ? " trip · " : " trips · ") + km(meters) + " · " + duration(ms), 14,
+    TextView total = text(count + (count == 1 ? MotoI18n.t(" trip · ") : MotoI18n.t(" trips · ")) + km(meters) + " · " + duration(ms), 14,
                           false, mColors.textDim);
     total.setPadding(dp(4), dp(4), 0, dp(6));
     mContent.addView(total);
@@ -222,14 +221,14 @@ public final class MotoTripsActivity extends AppCompatActivity
   private static String dayLabel(long day, long today)
   {
     if (day == today)
-      return "Today";
+      return MotoI18n.t("Today");
     if (day == previousDay(today))
-      return "Yesterday";
+      return MotoI18n.t("Yesterday");
     Calendar c = Calendar.getInstance();
     c.setTimeInMillis(day);
     Calendar now = Calendar.getInstance();
     String pattern = c.get(Calendar.YEAR) == now.get(Calendar.YEAR) ? "EEE, d MMM" : "EEE, d MMM yyyy";
-    return new SimpleDateFormat(pattern, Locale.ENGLISH).format(new Date(day));
+    return new SimpleDateFormat(pattern, MotoI18n.locale()).format(new Date(day));
   }
 
   @NonNull
@@ -251,7 +250,7 @@ public final class MotoTripsActivity extends AppCompatActivity
     card.setBackground(MotoColors.rounded(mColors.card, dp(18)));
     card.addView(text(label, 13, false, mColors.textDim));
     card.addView(text(km(meters), 26, true, mColors.text));
-    card.addView(text(count + (count == 1 ? " trip · " : " trips · ") + duration(ms), 13, false, mColors.textDim));
+    card.addView(text(count + (count == 1 ? MotoI18n.t(" trip · ") : MotoI18n.t(" trips · ")) + duration(ms), 13, false, mColors.textDim));
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
     lp.setMargins(dp(4), dp(4), dp(4), dp(4));
     card.setLayoutParams(lp);
@@ -288,10 +287,10 @@ public final class MotoTripsActivity extends AppCompatActivity
       head.addView(where);
     }
     row.addView(head, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.6f));
-    row.addView(stat(km(t.meters), "distance"));
-    row.addView(stat(duration(t.end - t.start), "duration"));
-    row.addView(stat(Math.round(t.avgKmh()) + " km/h", "average"));
-    row.addView(stat(Math.round(t.maxKmh) + " km/h", "top speed"));
+    row.addView(stat(km(t.meters), MotoI18n.t("distance")));
+    row.addView(stat(duration(t.end - t.start), MotoI18n.t("duration")));
+    row.addView(stat(Math.round(t.avgKmh()) + " km/h", MotoI18n.t("average")));
+    row.addView(stat(Math.round(t.maxKmh) + " km/h", MotoI18n.t("top speed")));
     TextView chevron = text("›", 28, false, mColors.textDim);
     chevron.setPadding(dp(8), 0, 0, dp(4));
     row.addView(chevron);
@@ -300,12 +299,12 @@ public final class MotoTripsActivity extends AppCompatActivity
                                                                                t.start)));
     row.setOnLongClickListener(v -> {
       new AlertDialog.Builder(this)
-          .setMessage("Delete this trip?")
-          .setPositiveButton("Delete", (d, w) -> {
+          .setMessage(MotoI18n.t("Delete this trip?"))
+          .setPositiveButton(MotoI18n.t("Delete"), (d, w) -> {
             MotoTrips.get(this).delete(t);
             render();
           })
-          .setNegativeButton("Cancel", null)
+          .setNegativeButton(MotoI18n.t("Cancel"), null)
           .show();
       return true;
     });
@@ -316,7 +315,7 @@ public final class MotoTripsActivity extends AppCompatActivity
     return row;
   }
 
-  /// "Start street → end street" of a recorded line, or empty when unknown.
+  /// MotoI18n.t("Start street → end street") of a recorded line, or empty when unknown.
   @NonNull
   static String fromTo(@NonNull double[] path)
   {
@@ -362,7 +361,7 @@ public final class MotoTripsActivity extends AppCompatActivity
   private static String duration(long ms)
   {
     long min = Math.max(0, Math.round(ms / 60000.0));
-    return min >= 60 ? (min / 60) + " h " + (min % 60) + " min" : min + " min";
+    return min >= 60 ? (min / 60) + MotoI18n.t(" h ") + (min % 60) + " min" : min + " min";
   }
 
   @NonNull

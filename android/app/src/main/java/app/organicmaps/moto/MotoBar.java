@@ -79,7 +79,8 @@ import java.util.Locale;
 public final class MotoBar extends LinearLayout
     implements DefaultLifecycleObserver, MotoMedia.Listener, MotoLinkServer.PhoneListener, MotoMediaListener.Listener
 {
-  private static final Locale INDONESIA = Locale.ENGLISH;
+  // Dates follow the app language; the zone is always the rider's own.
+  private static final Locale INDONESIA = MotoI18n.isIndonesian() ? new Locale("id", "ID") : Locale.ENGLISH;
 
   private final MwmActivity mActivity;
   private final MotoMedia mMedia;
@@ -143,7 +144,7 @@ public final class MotoBar extends LinearLayout
   @Nullable
   private View mRoot;
   private final LinearLayout mLoader;
-  /// "No GPS" in the bottom-left map corner on the home screen.
+  /// MotoI18n.t("No GPS") in the bottom-left map corner on the home screen.
   private final TextView mGpsPill;
   private boolean mGpsLost;
   private final android.widget.ProgressBar mLoaderSpinner;
@@ -211,7 +212,7 @@ public final class MotoBar extends LinearLayout
   private final TextView mBannerTitle;
   private final TextView mBannerText;
   private final TextView mBannerAction;
-  // A grey "Later" next to the action; only some banners show it.
+  // A grey MotoI18n.t("Later") next to the action; only some banners show it.
   private final TextView mBannerLater;
   @Nullable
   private Runnable mBannerActionRun;
@@ -665,11 +666,11 @@ public final class MotoBar extends LinearLayout
         return;
       if (!app.organicmaps.sdk.downloader.MapManager.nativeHasSpaceToUpdate(root))
       {
-        toast("Map update available, but storage is full");
+        toast(MotoI18n.t("Map update available, but storage is full"));
         return;
       }
       app.organicmaps.sdk.downloader.MapManager.startUpdate(root);
-      toast("Updating offline maps · " + Math.max(1, info.totalSize / (1024 * 1024)) + " MB over Wi-Fi");
+      toast(MotoI18n.t("Updating offline maps · ") + Math.max(1, info.totalSize / (1024 * 1024)) + " MB over Wi-Fi");
     }
     catch (RuntimeException ignored)
     {}
@@ -802,7 +803,7 @@ public final class MotoBar extends LinearLayout
     mLoader.addView(mLoaderText,
                     new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     mLoaderCancel = text(15, true);
-    mLoaderCancel.setText("Cancel");
+    mLoaderCancel.setText(MotoI18n.t("Cancel"));
     mLoaderCancel.setGravity(Gravity.CENTER);
     mLoaderCancel.setPadding(dp(16), 0, dp(16), 0);
     mLoaderCancel.setOnClickListener(v -> endNavigation());
@@ -817,7 +818,7 @@ public final class MotoBar extends LinearLayout
 
 
     mMic = roundButton(R.drawable.ic_moto_mic, 46);
-    mMic.setContentDescription("Voice command");
+    mMic.setContentDescription(MotoI18n.t("Voice command"));
     mMic.setOnClickListener(v -> runUnlocked(this::startVoice));
     // Time left, date over the batteries right: one line at the bottom of the side column.
     mStatus = new LinearLayout(activity);
@@ -937,10 +938,10 @@ public final class MotoBar extends LinearLayout
     altUnit.setText(" m");
     mEtaTime = text(13, true);
     TextView leftLabel = text(10, false);
-    leftLabel.setText(" left");
+    leftLabel.setText(MotoI18n.t(" left"));
     mArrive = text(13, true);
     TextView arriveLabel = text(10, false);
-    arriveLabel.setText(" arrive");
+    arriveLabel.setText(MotoI18n.t(" arrive"));
     mNavLabels = new TextView[] {mNavSpeedUnit, altUnit, leftLabel, arriveLabel};
     mNavIcons = new ImageView[4];
     mNavSeps = new View[2];
@@ -1015,7 +1016,7 @@ public final class MotoBar extends LinearLayout
     });
     mEndNav = new TextView(activity);
     mEndNav.setText("✕");
-    mEndNav.setContentDescription("End navigation");
+    mEndNav.setContentDescription(MotoI18n.t("End navigation"));
     mEndNav.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
     mEndNav.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
     mEndNav.setGravity(Gravity.CENTER);
@@ -1081,7 +1082,7 @@ public final class MotoBar extends LinearLayout
     mBannerLater.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
     mBannerLater.setGravity(Gravity.CENTER);
     mBannerLater.setPadding(dp(22), 0, dp(22), 0);
-    mBannerLater.setText("Later");
+    mBannerLater.setText(MotoI18n.t("Later"));
     mBannerLater.setVisibility(GONE);
     mBannerLater.setOnClickListener(v -> {
       mHandler.removeCallbacks(mHideBanner);
@@ -1106,7 +1107,7 @@ public final class MotoBar extends LinearLayout
     mFuel.setImageResource(R.drawable.ic_moto_fuel);
     mFuel.setPadding(dp(14), dp(14), dp(14), dp(14));
     mFuel.setElevation(dp(6));
-    mFuel.setContentDescription("Nearest gas station");
+    mFuel.setContentDescription(MotoI18n.t("Nearest gas station"));
     mFuel.setOnClickListener(v -> searchFuel());
     mSaveDest = new TextView(activity);
     mSaveDest.setText("＋ Stop");
@@ -1222,10 +1223,10 @@ public final class MotoBar extends LinearLayout
     addView(mMic, new LayoutParams(dp(46), dp(46)));
 
     mApps = roundButton(R.drawable.ic_moto_apps, 46);
-    mApps.setContentDescription("Apps");
+    mApps.setContentDescription(MotoI18n.t("Apps"));
     mApps.setOnClickListener(v -> {
       if (mRiding)
-        toast("Apps are locked while riding");
+        toast(MotoI18n.t("Apps are locked while riding"));
       else
         runUnlocked(this::openDrawer);
     });
@@ -1243,7 +1244,7 @@ public final class MotoBar extends LinearLayout
     mSearchIcon = icon(R.drawable.ic_search);
     mSearchBox.addView(mSearchIcon, new LayoutParams(dp(24), dp(24)));
     mSearchHint = text(16, false);
-    mSearchHint.setText("Search places or addresses");
+    mSearchHint.setText(MotoI18n.t("Search places or addresses"));
     mSearchHint.setSingleLine(true);
     mSearchHint.setEllipsize(TextUtils.TruncateAt.END);
     mSearchHint.setPadding(dp(12), 0, dp(8), 0);
@@ -1318,7 +1319,7 @@ public final class MotoBar extends LinearLayout
       @Override
       public void savePlace(@NonNull String title, double lat, double lon)
       {
-        askNickname("Save place", title, lat, lon);
+        askNickname(MotoI18n.t("Save place"), title, lat, lon);
       }
     };
   }
@@ -1802,15 +1803,15 @@ public final class MotoBar extends LinearLayout
     TextView title = text(30, true);
     title.setTypeface(mCondensed);
     title.setTextColor(mColors.text);
-    title.setText("Ringing your phone");
+    title.setText(MotoI18n.t("Ringing your phone"));
     title.setPadding(0, dp(12), 0, dp(4));
     card.addView(title);
     TextView body = text(16, false);
     body.setTextColor(mColors.textDim);
-    body.setText("It keeps ringing until you find it");
+    body.setText(MotoI18n.t("It keeps ringing until you find it"));
     card.addView(body);
     TextView found = text(20, true);
-    found.setText("Found it");
+    found.setText(MotoI18n.t("Found it"));
     found.setTextColor(0xFFFFFFFF);
     found.setGravity(Gravity.CENTER);
     found.setBackground(MotoColors.rounded(mColors.accent, dp(30)));
@@ -1844,7 +1845,7 @@ public final class MotoBar extends LinearLayout
     else if (level <= 20 && !mPhoneLowWarned)
     {
       mPhoneLowWarned = true;
-      showBanner("Phone battery", "Your phone is at " + level + "%", "Consider charging it", false, 5000L);
+      showBanner(MotoI18n.t("Phone battery"), MotoI18n.t("Your phone is at ") + level + "%", MotoI18n.t("Consider charging it"), false, 5000L);
     }
   }
 
@@ -1906,10 +1907,10 @@ public final class MotoBar extends LinearLayout
     }
     int icon = MotoStopTypes.icon(MotoStopTypes.fromSymbol(next.mSymbol));
     mNextStopIcon.setImageResource(icon != 0 ? icon : R.drawable.ic_moto_stop_plain);
-    String name = next.mTitle == null || next.mTitle.isEmpty() ? "Stop" : next.mTitle;
+    String name = next.mTitle == null || next.mTitle.isEmpty() ? MotoI18n.t("Stop") : next.mTitle;
     String dist = meters < 1000 ? Math.round(meters / 10) * 10 + " m"
                                 : String.format(Locale.ROOT, meters < 10_000 ? "%.1f km" : "%.0f km", meters / 1000);
-    android.text.SpannableString line = new android.text.SpannableString("Next stop: " + name + " · " + dist);
+    android.text.SpannableString line = new android.text.SpannableString(MotoI18n.t("Next stop: ") + name + " · " + dist);
     line.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), 0, 10, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     mNextStopText.setText(line);
     mNextStop.setVisibility(VISIBLE);
@@ -1927,7 +1928,7 @@ public final class MotoBar extends LinearLayout
       mLoader.setVisibility(GONE);
       return;
     }
-    mLoaderText.setText(waitingGps ? "Waiting for GPS…" : "Calculating route…");
+    mLoaderText.setText(waitingGps ? MotoI18n.t("Waiting for GPS…") : MotoI18n.t("Calculating route…"));
     mLoader.setVisibility(VISIBLE);
   }
 
@@ -2051,9 +2052,9 @@ public final class MotoBar extends LinearLayout
       mNavLabels[1].setVisibility(GONE);
     }
     int tint = !permission || !mProviderEnabled ? mColors.bad : fresh ? mColors.ok : mColors.warn;
-    String gps = !permission || !mProviderEnabled ? "No GPS"
-               : fresh && loc != null ? "GPS · " + mSatsUsed + " sats · ±" + Math.round(loc.getAccuracy()) + " m"
-                                      : "GPS searching " + mSatsUsed + "/" + mSatsSeen;
+    String gps = !permission || !mProviderEnabled ? MotoI18n.t("No GPS")
+               : fresh && loc != null ? MotoI18n.t("GPS · ") + mSatsUsed + MotoI18n.t(" sats · ±") + Math.round(loc.getAccuracy()) + " m"
+                                      : MotoI18n.t("GPS searching ") + mSatsUsed + "/" + mSatsSeen;
     mGpsLost = !fresh;
     mGpsPill.setText(gps);
     mGpsPill.setTextColor(tint);
@@ -2067,17 +2068,17 @@ public final class MotoBar extends LinearLayout
     mGpsPill.setCompoundDrawablesRelative(gpsIcon, null, null, null);
     updateGpsPill();
     updateIdleCard(RoutingController.get().isNavigating());
-    String chip = !permission ? "GPS · no permission"
-                : !mProviderEnabled ? "GPS · location off"
-                : fresh && loc != null ? "GPS · " + mSatsUsed + " satellites · ±" + Math.round(loc.getAccuracy()) + " m"
-                                       : "Searching GPS…";
+    String chip = !permission ? MotoI18n.t("GPS · no permission")
+                : !mProviderEnabled ? MotoI18n.t("GPS · location off")
+                : fresh && loc != null ? MotoI18n.t("GPS · ") + mSatsUsed + MotoI18n.t(" satellites · ±") + Math.round(loc.getAccuracy()) + " m"
+                                       : MotoI18n.t("Searching GPS…");
     mSpeedCard.update(fresh ? loc : null, chip, fresh ? 0xFF7BE0A3 : 0xFFFFD37A);
   }
 
   /// Home screen only: navigation has its own GPS wait indicator and a side panel covers that corner.
   private void updateGpsPill()
   {
-    // Home only, and only without a fix: "No GPS" or searching with satellite counts. Navigation has its own wait.
+    // Home only, and only without a fix: MotoI18n.t("No GPS") or searching with satellite counts. Navigation has its own wait.
     boolean show = !mFocus && !RoutingController.get().isNavigating() && mGpsLost;
     mGpsPill.setVisibility(show ? VISIBLE : GONE);
   }
@@ -2087,8 +2088,8 @@ public final class MotoBar extends LinearLayout
     if (!mMediaAccess)
     {
       mTitle.setCompoundDrawablesRelative(null, null, null, null);
-      mTitle.setText("Music controls off");
-      mArtist.setText("Turn on in Settings");
+      mTitle.setText(MotoI18n.t("Music controls off"));
+      mArtist.setText(MotoI18n.t("Turn on in Settings"));
     }
     else if (title != null)
     {
@@ -2105,9 +2106,9 @@ public final class MotoBar extends LinearLayout
   private void showIdleMusic()
   {
     String app = mMedia.lastAppLabel();
-    mTitle.setText(app == null ? "Music" : app);
+    mTitle.setText(app == null ? MotoI18n.t("Music") : app);
     mTitle.setCompoundDrawablesRelative(null, null, null, null);
-    mArtist.setText(app == null ? "Tap ▶ to pick a music app" : "Tap ▶ to resume");
+    mArtist.setText(app == null ? MotoI18n.t("Tap ▶ to pick a music app") : MotoI18n.t("Tap ▶ to resume"));
   }
 
   @Override
@@ -2335,21 +2336,21 @@ public final class MotoBar extends LinearLayout
     MapObject end = mActivity.getMotoPendingEnd();
     if (end == null && mRiding)
     {
-      mSearchHint.setText("Riding · tap to say a destination");
+      mSearchHint.setText(MotoI18n.t("Riding · tap to say a destination"));
       mSearchHint.setTextColor(mColors.text);
       mSearchIcon.setImageResource(R.drawable.ic_moto_mic);
       mSearchIcon.setColorFilter(mColors.accent);
     }
     else if (end == null)
     {
-      mSearchHint.setText("Search places or addresses");
+      mSearchHint.setText(MotoI18n.t("Search places or addresses"));
       mSearchHint.setTextColor(mColors.textDim);
       mSearchIcon.setImageResource(R.drawable.ic_search);
       mSearchIcon.setColorFilter(mColors.textDim);
     }
     else
     {
-      mSearchHint.setText("Waiting for GPS → " + end.getName());
+      mSearchHint.setText(MotoI18n.t("Waiting for GPS → ") + end.getName());
       mSearchHint.setTextColor(mColors.text);
       mSearchIcon.setImageResource(R.drawable.ic_moto_gps);
       mSearchIcon.setColorFilter(mColors.warn);
@@ -2445,8 +2446,8 @@ public final class MotoBar extends LinearLayout
     int left = MotoSetup.missingRequired(mActivity);
     if (left <= 0)
       return;
-    showBanner("RYDNEX", "Finish setting up", left + (left == 1 ? " step" : " steps") + " left in Settings", false,
-               10_000L, "Open", () -> mActivity.startActivity(new Intent(mActivity, MotoSettingsActivity.class)));
+    showBanner("RYDNEX", MotoI18n.t("Finish setting up"), left + (left == 1 ? MotoI18n.t(" step") : MotoI18n.t(" steps")) + MotoI18n.t(" left in Settings"), false,
+               10_000L, MotoI18n.t("Open"), () -> mActivity.startActivity(new Intent(mActivity, MotoSettingsActivity.class)));
   }
 
   private void autoRecenter()
@@ -2567,7 +2568,7 @@ public final class MotoBar extends LinearLayout
       ImageView add = new ImageView(mActivity);
       add.setImageResource(R.drawable.ic_moto_apps);
       add.setPadding(dp(12), dp(12), dp(12), dp(12));
-      add.setContentDescription("Add shortcut");
+      add.setContentDescription(MotoI18n.t("Add shortcut"));
       add.setOnClickListener(x -> openPicker(0));
       mActionViews.add(add);
       mDock.addView(add, new LayoutParams(dp(46), dp(46)));
@@ -2597,16 +2598,16 @@ public final class MotoBar extends LinearLayout
     int size = mDockItems.size();
     if (slot >= 0)
     {
-      menu.getMenu().add(0, 1, 0, "Replace");
+      menu.getMenu().add(0, 1, 0, MotoI18n.t("Replace"));
       if (slot > 0)
-        menu.getMenu().add(0, 2, 1, "Move left");
+        menu.getMenu().add(0, 2, 1, MotoI18n.t("Move left"));
       if (slot < size - 1)
-        menu.getMenu().add(0, 3, 2, "Move right");
-      menu.getMenu().add(0, 4, 3, "Remove");
+        menu.getMenu().add(0, 3, 2, MotoI18n.t("Move right"));
+      menu.getMenu().add(0, 4, 3, MotoI18n.t("Remove"));
     }
     if (size < MotoApps.DOCK_MAX)
-      menu.getMenu().add(0, 5, 4, "Add shortcut");
-    menu.getMenu().add(0, 6, 5, "Reset to default");
+      menu.getMenu().add(0, 5, 4, MotoI18n.t("Add shortcut"));
+    menu.getMenu().add(0, 6, 5, MotoI18n.t("Reset to default"));
     menu.setOnMenuItemClickListener(item -> {
       List<String> items = new ArrayList<>(mDockItems);
       switch (item.getItemId())
@@ -2658,7 +2659,7 @@ public final class MotoBar extends LinearLayout
     }
     if (!hot || mHeatDismissed)
       return;
-    StringBuilder sb = new StringBuilder("Phone is hot \u00B7 Battery ");
+    StringBuilder sb = new StringBuilder(MotoI18n.t("Phone is hot \u00B7 Battery "));
     sb.append(String.format(Locale.ENGLISH, "%.0f\u00B0C", battery));
     if (cpu > 0)
       sb.append(String.format(Locale.ENGLISH, " \u00B7 CPU %.0f\u00B0C", cpu));
@@ -2670,7 +2671,7 @@ public final class MotoBar extends LinearLayout
 
   private void navigateToPlace(@NonNull MotoPlaces.Place p)
   {
-    toast("Navigating to " + p.nickname);
+    toast(MotoI18n.t("Navigating to ") + p.nickname);
     mActivity.startLocationToPoint(app.organicmaps.sdk.bookmarks.data.MapObject.createMapObject(
         app.organicmaps.sdk.bookmarks.data.MapObject.SEARCH, p.title.isEmpty() ? p.nickname : p.title, p.nickname,
         p.lat, p.lon));
@@ -2745,7 +2746,7 @@ public final class MotoBar extends LinearLayout
     box.setPadding(dp(24), dp(8), dp(24), 0);
     android.widget.EditText input = new android.widget.EditText(mActivity);
     input.setSingleLine(true);
-    input.setHint("Name you will say, e.g. office");
+    input.setHint(MotoI18n.t("Name you will say, e.g. office"));
     input.setText(placeTitle);
     input.setSelectAllOnFocus(true);
     box.addView(input);
@@ -2767,17 +2768,17 @@ public final class MotoBar extends LinearLayout
     box.addView(presets);
     new android.app.AlertDialog.Builder(mActivity)
         .setTitle(dialogTitle)
-        .setMessage("Say \"navigate to <name>\" to go there later.")
+        .setMessage(MotoI18n.t("Say \"navigate to <name>\" to go there later."))
         .setView(box)
-        .setPositiveButton("Save",
+        .setPositiveButton(MotoI18n.t("Save"),
                            (d, w) -> {
                              String nick = input.getText().toString().trim();
                              if (nick.isEmpty())
                                return;
                              MotoPlaces.add(mActivity, new MotoPlaces.Place(nick, placeTitle, lat, lon));
-                             toast("Saved \"" + nick + "\"");
+                             toast(MotoI18n.t("Saved \"") + nick + "\"");
                            })
-        .setNegativeButton("Cancel", null)
+        .setNegativeButton(MotoI18n.t("Cancel"), null)
         .show();
   }
 
@@ -2863,7 +2864,7 @@ public final class MotoBar extends LinearLayout
 
   /// Forecasts older than this count as no weather (spec: 1–6 h shows "updated N h ago").
   private static final long WEATHER_FRESH_MS = 6 * 3600_000L;
-  /// After the phone links, the weather card waits this long for a forecast with "Getting weather…".
+  /// After the phone links, the weather card waits this long for a forecast with MotoI18n.t("Getting weather…").
   private static final long WEATHER_LOADING_MS = 20_000L;
   private long mLinkedAt;
 
@@ -2932,7 +2933,7 @@ public final class MotoBar extends LinearLayout
                     : isDayHour();
     // A forecast is refreshed every 15 minutes; its age only matters once it is over an hour old.
     long ageMin = (now - w.time * 1000) / 60_000L;
-    String age = ageMin < WEATHER_STALE_MIN ? null : (ageMin / 60) + "h";
+    String age = ageMin < WEATHER_STALE_MIN ? null : (ageMin / 60) + MotoI18n.t("h");
     mWxBox.render(w, day, age);
     mWxNav.render(w, day, age);
     updateIdleCard(RoutingController.get().isNavigating());
@@ -2958,8 +2959,8 @@ public final class MotoBar extends LinearLayout
     if (key.equals(mRainWarnedKey) || mBannerCall)
       return;
     mRainWarnedKey = key;
-    showBanner("Weather", String.format(Locale.ENGLISH, "Rain expected around %02d:00", next.hour),
-               next.pop + "% · get your rain gear ready", false, 8000L);
+    showBanner(MotoI18n.t("Weather"), String.format(Locale.ENGLISH, MotoI18n.t("Rain expected around %02d:00"), next.hour),
+               next.pop + MotoI18n.t("% · get your rain gear ready"), false, 8000L);
     bannerGlyph(R.drawable.ic_moto_rain, rainColor());
   }
 
@@ -3056,7 +3057,7 @@ public final class MotoBar extends LinearLayout
     if (modal != null && modal.getParent() instanceof ViewGroup)
       ((ViewGroup) modal.getParent()).removeView(modal);
     if (MotoLinkServer.get(getContext()).wasFindRefused())
-      toast("Find phone is off in RYDNEX LINK on your phone");
+      toast(MotoI18n.t("Find phone is off in RYDNEX LINK on your phone"));
     updatePhoneStatus();
   }
 
@@ -3067,7 +3068,7 @@ public final class MotoBar extends LinearLayout
     MotoLinkServer link = MotoLinkServer.get(mActivity);
     boolean linked = link.isLinked();
     if (mWasLinked != null && mWasLinked != linked)
-      toast(linked ? "Phone connected" : "Phone disconnected");
+      toast(linked ? MotoI18n.t("Phone connected") : MotoI18n.t("Phone disconnected"));
     if (linked && !Boolean.TRUE.equals(mWasLinked))
       mLinkedAt = SystemClock.elapsedRealtime();
     mWasLinked = linked;
@@ -3161,10 +3162,10 @@ public final class MotoBar extends LinearLayout
       }
       return;
     }
-    String caller = call.name.isEmpty() ? "Unknown caller" : call.name;
-    addNotif(null, "Call", caller, call.app.isEmpty() ? "Incoming call" : call.app + " call", "");
-    showBanner(call.app.isEmpty() ? "Incoming call" : call.app + " call", caller,
-               call.app.isEmpty() ? "" : "Incoming call", true, 30000L);
+    String caller = call.name.isEmpty() ? MotoI18n.t("Unknown caller") : call.name;
+    addNotif(null, MotoI18n.t("Call"), caller, call.app.isEmpty() ? MotoI18n.t("Incoming call") : call.app + MotoI18n.t(" call"), "");
+    showBanner(call.app.isEmpty() ? MotoI18n.t("Incoming call") : call.app + MotoI18n.t(" call"), caller,
+               call.app.isEmpty() ? "" : MotoI18n.t("Incoming call"), true, 30000L);
     bannerGlyph(R.drawable.ic_moto_call, 0x33FFFFFF);
   }
 
@@ -3188,7 +3189,7 @@ public final class MotoBar extends LinearLayout
       msg.append(msg.length() > 0 ? " · " : "").append("approximate");
     RoutingController rc = RoutingController.get();
     boolean routing = rc.isNavigating() || rc.isPlanning();
-    String label = "Place from phone";
+    String label = MotoI18n.t("Place from phone");
     switch (p.action)
     {
     case Messages.Place.NAVIGATE:
@@ -3201,7 +3202,7 @@ public final class MotoBar extends LinearLayout
       break;
     case Messages.Place.SAVE:
       MotoPlaces.add(mActivity, target);
-      label = "Saved from phone";
+      label = MotoI18n.t("Saved from phone");
       break;
     default: showPin(p, !routing); break;
     }
@@ -3221,13 +3222,13 @@ public final class MotoBar extends LinearLayout
     int stops = plan.stopCount();
     String phone = MotoLinkServer.get(mActivity).getPhoneName();
     String msg =
-        (stops == 1 ? "1 stop" : stops + " stops") + (phone == null || phone.isEmpty() ? "" : " · from " + phone);
+        (stops == 1 ? MotoI18n.t("1 stop") : stops + MotoI18n.t(" stops")) + (phone == null || phone.isEmpty() ? "" : MotoI18n.t(" · from ") + phone);
     if (mBannerCall)
     {
-      toast("Trip received: " + plan.name);
+      toast(MotoI18n.t("Trip received: ") + plan.name);
       return;
     }
-    showBanner("Trip received", plan.name, msg, false, 30000L, "Open", () -> {
+    showBanner(MotoI18n.t("Trip received"), plan.name, msg, false, 30000L, MotoI18n.t("Open"), () -> {
       mPanels.openSaved(true);
       mPanels.reviewTrip(trip, plan.name);
     });
@@ -3241,7 +3242,7 @@ public final class MotoBar extends LinearLayout
   private void showPin(@NonNull Messages.Place p, boolean move)
   {
     String url = String.format(Locale.ROOT, "om://map?v=1&ll=%.6f,%.6f&n=%s", p.lat, p.lon,
-                               android.net.Uri.encode(p.name.isEmpty() ? "Place from phone" : p.name));
+                               android.net.Uri.encode(p.name.isEmpty() ? MotoI18n.t("Place from phone") : p.name));
     if (app.organicmaps.sdk.Framework.nativeParseAndSetApiUrl(url) != app.organicmaps.sdk.api.RequestType.MAP)
       return;
     if (move)
@@ -3284,12 +3285,12 @@ public final class MotoBar extends LinearLayout
   {
     if (!MotoSetup.isOn(mActivity, MotoSetup.Feature.VOICE_COMMANDS))
     {
-      toast("Turn on Voice commands in Settings › Setup");
+      toast(MotoI18n.t("Turn on Voice commands in Settings › Setup"));
       return;
     }
     if (!MotoVoice.available(mActivity))
     {
-      toast("No voice input on this device");
+      toast(MotoI18n.t("No voice input on this device"));
       return;
     }
     // The device's own voice input hears the user; the text still goes through RYDNEX's command mapping.
@@ -3303,7 +3304,7 @@ public final class MotoBar extends LinearLayout
     MotoVoice.Command cmd = MotoVoice.parse(heard);
     if (cmd == null)
     {
-      toast("\"" + heard.get(0) + "\" not recognized");
+      toast("\"" + heard.get(0) + MotoI18n.t("\" not recognized"));
       return;
     }
     switch (cmd.kind)
@@ -3316,17 +3317,17 @@ public final class MotoBar extends LinearLayout
       else if (MotoVoice.isFuel(cmd.argument))
       {
         mActivity.showSearch("Gas station ", "en", false);
-        toast("Searching gas stations");
+        toast(MotoI18n.t("Searching gas stations"));
       }
       else
       {
         String q = MotoVoice.cleanQuery(cmd.argument);
-        toast("Looking for \"" + q + "\"");
+        toast(MotoI18n.t("Looking for \"") + q + "\"");
         MotoNameMatcher.match(mActivity, q, name -> {
           String target = name != null ? name : q;
           mActivity.showSearch(target);
           if (name != null && !MotoNameMatcher.clean(name).equals(MotoNameMatcher.clean(q)))
-            toast("Found \"" + name + "\"");
+            toast(MotoI18n.t("Found \"") + name + "\"");
         });
       }
     }
@@ -3334,29 +3335,29 @@ public final class MotoBar extends LinearLayout
     {
       MotoApps.Entry e = MotoVoice.matchApp(MotoApps.load(mActivity), cmd.argument);
       if (e != null && MotoApps.launch(mActivity, e.component))
-        toast("Opening " + e.label);
+        toast(MotoI18n.t("Opening ") + e.label);
       else
-        toast("App \"" + cmd.argument + "\" not found");
+        toast(MotoI18n.t("App \"") + cmd.argument + MotoI18n.t("\" not found"));
     }
     case PLAY ->
     {
       mMedia.play();
-      toast("Play");
+      toast(MotoI18n.t("Play"));
     }
     case PAUSE ->
     {
       mMedia.pause();
-      toast("Pause");
+      toast(MotoI18n.t("Pause"));
     }
     case NEXT ->
     {
       mMedia.next();
-      toast("Next track");
+      toast(MotoI18n.t("Next track"));
     }
     case PREVIOUS ->
     {
       mMedia.previous();
-      toast("Previous track");
+      toast(MotoI18n.t("Previous track"));
     }
     case DRAWER -> openDrawer();
     }

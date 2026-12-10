@@ -24,12 +24,14 @@ public final class MotoVoices
 {
   public static final class Voice
   {
+    public final String lang;
     public final String id;
     public final String name;
     public final String description;
 
-    Voice(String id, String name, String description)
+    Voice(String lang, String id, String name, String description)
     {
+      this.lang = lang;
       this.id = id;
       this.name = name;
       this.description = description;
@@ -38,13 +40,20 @@ public final class MotoVoices
     @NonNull
     String repo()
     {
-      return "https://huggingface.co/csukuangfj/vits-piper-en_US-" + id + "/resolve/main/";
+      return "https://huggingface.co/csukuangfj/vits-piper-" + lang + "-" + id + "/resolve/main/";
     }
 
     @NonNull
     String modelFile()
     {
-      return "en_US-" + id + ".onnx";
+      return lang + "-" + id + ".onnx";
+    }
+
+    /// The language code of the turn instructions this voice reads, as the core names it.
+    @NonNull
+    String code()
+    {
+      return lang.substring(0, 2);
     }
   }
 
@@ -54,14 +63,15 @@ public final class MotoVoices
   }
 
   public static final List<Voice> CATALOG = Arrays.asList(
-      new Voice("amy-medium", "Amy", "Female · warm and friendly"),
-      new Voice("lessac-medium", "Lessac", "Female · clear and neutral"),
-      new Voice("kristin-medium", "Kristin", "Female · bright"),
-      new Voice("hfc_female-medium", "HFC Female", "Female · natural"),
-      new Voice("ryan-medium", "Ryan", "Male · calm"),
-      new Voice("joe-medium", "Joe", "Male · relaxed"),
-      new Voice("john-medium", "John", "Male · deep"),
-      new Voice("hfc_male-medium", "HFC Male", "Male · natural"));
+      new Voice("en_US", "amy-medium", "Amy", "Female · warm and friendly"),
+      new Voice("en_US", "lessac-medium", "Lessac", "Female · clear and neutral"),
+      new Voice("en_US", "kristin-medium", "Kristin", "Female · bright"),
+      new Voice("en_US", "hfc_female-medium", "HFC Female", "Female · natural"),
+      new Voice("en_US", "ryan-medium", "Ryan", "Male · calm"),
+      new Voice("en_US", "joe-medium", "Joe", "Male · relaxed"),
+      new Voice("en_US", "john-medium", "John", "Male · deep"),
+      new Voice("en_US", "hfc_male-medium", "HFC Male", "Male · natural"),
+      new Voice("id_ID", "news_tts-medium", "Bahasa Indonesia", MotoI18n.t("Indonesian · news reader")));
 
   private static final String TAG = "MotoVoices";
   private static final String PREFS = "moto";
@@ -117,6 +127,8 @@ public final class MotoVoices
   public static void select(@NonNull Context context, @NonNull Voice v)
   {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_VOICE, v.id).apply();
+    // The turn instructions follow the voice's language.
+    app.organicmaps.sdk.util.Config.TTS.setLanguage(v.code());
     MotoTtsService.reset();
     notifyChanged();
   }
@@ -176,7 +188,7 @@ public final class MotoVoices
         Log.w(TAG, "Download failed for " + v.id, e);
         PROGRESS.remove(v.id);
         new File(d, v.modelFile()).delete();
-        MAIN.post(() -> android.widget.Toast.makeText(app, "Download failed. Check your connection.",
+        MAIN.post(() -> android.widget.Toast.makeText(app, MotoI18n.t("Download failed. Check your connection."),
                                                       android.widget.Toast.LENGTH_SHORT).show());
         notifyChanged();
       }
@@ -198,7 +210,7 @@ public final class MotoVoices
     int code = c.getResponseCode();
     if (code / 100 == 3)
     {
-      String next = c.getHeaderField("Location");
+      String next = c.getHeaderField(MotoI18n.t("Location"));
       c.disconnect();
       if (next == null)
         throw new IOException("Redirect without location");

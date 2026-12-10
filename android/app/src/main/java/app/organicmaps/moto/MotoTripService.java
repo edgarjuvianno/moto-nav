@@ -113,11 +113,11 @@ public final class MotoTripService extends Service
     sRunning = true;
     NotificationManager nm = getSystemService(NotificationManager.class);
     if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-      nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Trip recording", NotificationManager.IMPORTANCE_MIN));
+      nm.createNotificationChannel(new NotificationChannel(CHANNEL, MotoI18n.t("Trip recording"), NotificationManager.IMPORTANCE_MIN));
     Notification n = new NotificationCompat.Builder(this, CHANNEL)
                          .setSmallIcon(R.drawable.ic_moto_bolt)
                          .setContentTitle("RYDNEX")
-                         .setContentText("Recording trip")
+                         .setContentText(MotoI18n.t("Recording trip"))
                          .setOngoing(true)
                          .setPriority(NotificationCompat.PRIORITY_MIN)
                          .build();
@@ -128,7 +128,7 @@ public final class MotoTripService extends Service
       if (mLocationManager == null
           || ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION)
                  != PackageManager.PERMISSION_GRANTED)
-        throw new SecurityException("No location access");
+        throw new SecurityException(MotoI18n.t("No location access"));
       mLocationManager.requestLocationUpdates(LocationManager.GPS_PROVIDER, 1000L, 0f, mListener,
                                               Looper.getMainLooper());
       startGravity();

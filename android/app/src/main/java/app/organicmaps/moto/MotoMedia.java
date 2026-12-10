@@ -292,7 +292,7 @@ public final class MotoMedia
       else if (app == null)
       {
         Intent pick = Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_MUSIC);
-        MotoApps.start(mContext, Intent.createChooser(pick, "Music app"));
+        MotoApps.start(mContext, Intent.createChooser(pick, MotoI18n.t("Music app")));
       }
       else
         sendKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE);

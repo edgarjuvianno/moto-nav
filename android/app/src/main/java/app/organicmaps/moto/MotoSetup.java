@@ -18,10 +18,10 @@ public final class MotoSetup
 {
   public enum Item
   {
-    HOME("Home screen", "Opens RYDNEX on wake", true),
-    LOCATION("Location", "Map, speed, navigation", true),
-    VOICE("Guidance voice", "63 MB · works offline", true),
-    NOTIFICATIONS("Notifications", "Map download progress", false);
+    HOME(MotoI18n.t("Home screen"), MotoI18n.t("Opens RYDNEX on wake"), true),
+    LOCATION(MotoI18n.t("Location"), MotoI18n.t("Map, speed, navigation"), true),
+    VOICE(MotoI18n.t("Guidance voice"), MotoI18n.t("63 MB · works offline"), true),
+    NOTIFICATIONS(MotoI18n.t("Notifications"), MotoI18n.t("Map download progress"), false);
 
     public final String title;
     public final String description;
@@ -38,26 +38,26 @@ public final class MotoSetup
   /// Optional features: off until the rider turns them on, and each asks for its permissions only then.
   public enum Feature
   {
-    VOICE_COMMANDS("Voice commands", "Microphone", "microphone", "voice_commands",
-                   "Say \"navigate to …\", \"next song\" or \"find a gas station\" after tapping the mic button.",
-                   new String[] {"✓ Microphone: Android asks to let RYDNEX record audio",
-                                 "✓ Speech model: pick one under Voice, it works offline",
-                                 "✕ Audio stays on this head unit. Turn off any time."}),
-    MUSIC("Music controls", "Notification access", "notification access", "music_controls",
-          "Shows the song playing on the home screen and lets you pause or skip tracks.",
-          new String[] {"✓ Notification access: Android will open its settings page",
-                        "✓ Reads only the song that is playing",
-                        "✕ Nothing leaves this head unit. Turn off any time."}),
-    PHONE_LINK("Phone link", "Nearby devices", "nearby devices", "phone_link",
-               "Connects RYDNEX LINK on your phone for notifications, calls and weather.",
-               new String[] {"✓ Nearby devices: Android asks to let RYDNEX find your phone",
-                             "✓ Only the phone you pair connects",
-                             "✕ No internet needed, nothing is uploaded. Turn off any time."}),
-    INTERCOM("Intercom button", "Redial starts voice", "call access", "intercom_redial",
-             "Press redial on your intercom to start a voice command instead of calling.",
-             new String[] {"✓ Android asks to let RYDNEX handle outgoing calls",
-                           "✓ Call history: removes the fake redial call it catches",
-                           "✕ Never uploads or shares your calls. Turn off any time."});
+    VOICE_COMMANDS(MotoI18n.t("Voice commands"), MotoI18n.t("Microphone"), "microphone", "voice_commands",
+                   MotoI18n.t("Say \"navigate to …\", \"next song\" or \"find a gas station\" after tapping the mic button."),
+                   new String[] {MotoI18n.t("✓ Microphone: Android asks to let RYDNEX record audio"),
+                                 MotoI18n.t("✓ Speech model: pick one under Voice, it works offline"),
+                                 MotoI18n.t("✕ Audio stays on this head unit. Turn off any time.")}),
+    MUSIC(MotoI18n.t("Music controls"), MotoI18n.t("Notification access"), "notification access", "music_controls",
+          MotoI18n.t("Shows the song playing on the home screen and lets you pause or skip tracks."),
+          new String[] {MotoI18n.t("✓ Notification access: Android will open its settings page"),
+                        MotoI18n.t("✓ Reads only the song that is playing"),
+                        MotoI18n.t("✕ Nothing leaves this head unit. Turn off any time.")}),
+    PHONE_LINK(MotoI18n.t("Phone link"), MotoI18n.t("Nearby devices"), "nearby devices", "phone_link",
+               MotoI18n.t("Connects RYDNEX LINK on your phone for notifications, calls and weather."),
+               new String[] {MotoI18n.t("✓ Nearby devices: Android asks to let RYDNEX find your phone"),
+                             MotoI18n.t("✓ Only the phone you pair connects"),
+                             MotoI18n.t("✕ No internet needed, nothing is uploaded. Turn off any time.")}),
+    INTERCOM(MotoI18n.t("Intercom button"), MotoI18n.t("Redial starts voice"), "call access", "intercom_redial",
+             MotoI18n.t("Press redial on your intercom to start a voice command instead of calling."),
+             new String[] {MotoI18n.t("✓ Android asks to let RYDNEX handle outgoing calls"),
+                           MotoI18n.t("✓ Call history: removes the fake redial call it catches"),
+                           MotoI18n.t("✕ Never uploads or shares your calls. Turn off any time.")});
 
     public final String title;
     /// What it needs, shown under the title while off.

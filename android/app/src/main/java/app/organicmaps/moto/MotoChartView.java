@@ -178,7 +178,7 @@ final class MotoChartView extends View
     if (hiIndex < 0)
     {
       mLabel.setTextAlign(Paint.Align.CENTER);
-      canvas.drawText("No data", (left + right) / 2, (top + bottom) / 2, mLabel);
+      canvas.drawText(MotoI18n.t("No data"), (left + right) / 2, (top + bottom) / 2, mLabel);
       return;
     }
 
