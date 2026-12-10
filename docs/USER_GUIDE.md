@@ -43,7 +43,7 @@ If a step is still missing, RYDNEX reminds you with a banner on the home screen.
 
 RYDNEX works fully offline. You only need internet to download maps, voices and updates, ideally over Wi-Fi.
 
-The signal bars at the top right show the head unit's internet: grey = none, green = working, orange = low signal. To share your phone's internet, turn on Bluetooth tethering on the phone (RYDNEX LINK has a **Share internet** card with a button to its settings); **Settings → Phone link** shows the status.
+The signal bars at the top right show your phone's mobile signal: one bar is grey, two or three are orange, four are green. The number of lit bars follows the signal.
 
 ## 3. The home screen
 
@@ -115,7 +115,7 @@ What you get:
 Setup:
 1. Install `RYDNEX-LINK-…apk` from [Releases](https://github.com/edgarjuvianno/moto-nav/releases/latest) on your main phone. If Google Play Protect says the app was blocked, see [Installing when Play Protect blocks it](#installing-when-play-protect-blocks-it) below.
 2. On the head unit, turn Bluetooth on. In **Settings → Setup**, switch on **Phone link**.
-3. On the head unit, open **Settings → Phone link → + Pair a phone**. It shows a 4-digit PIN; pairing stays open for 2 minutes.
+3. On the head unit, open **Settings → Phone link → + Pair a phone**. It shows a 4-digit PIN; pairing stays open for 2 minutes. Location must be on in the head unit's Android settings, otherwise Android hides its pairing prompt and the button stays greyed out.
 4. On the main phone, open RYDNEX LINK and tap **Pair with RYDNEX**. Pick RYDNEX, then type the PIN. The first time, Android shows the same 6 digits on both screens: tap **Pair** on both. After 3 wrong PINs pairing closes; tap **+ Pair a phone** again for a new PIN. RYDNEX LINK 1.6.0 or newer is needed to pair.
 5. In RYDNEX LINK, allow **Nearby devices** under **Needed** if it's still there. Then switch on the **Features** you want: **Forward notifications & calls**, **Weather on RYDNEX**, **Link status** and **Find phone**. Each one explains what Android will ask before the prompt, and everything off works without it. If Android won't give notification access, the app shows how to allow restricted settings (**App info → ⋮ → Allow restricted settings**).
 6. In RYDNEX LINK, open **Notifications** and switch on the apps you want on the bike. Every app starts off. Phone calls always come through.

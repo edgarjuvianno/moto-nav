@@ -28,9 +28,6 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
-import android.net.ConnectivityManager;
-import android.net.Network;
-import android.net.NetworkCapabilities;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -124,7 +121,6 @@ public final class MainActivity extends Activity implements LinkState.Listener
   /// Bumped per share so a slow lookup can't overwrite a newer one.
   private int mShareSeq;
   private LinearLayout mPlaces;
-  private LinearLayout mInternet;
   private LinearLayout mTrips;
   /// Shown under Setup while notification access is missing: sideloaded apps need "restricted settings" first.
   private LinearLayout mWeather;
@@ -254,8 +250,6 @@ public final class MainActivity extends Activity implements LinkState.Listener
     status.addView(mUnitsRow, unitsLp);
     mStatusCard = status;
     root.addView(status);
-    mInternet = card();
-    root.addView(mInternet);
     mTrips = card();
     root.addView(mTrips);
     mWeather = card();
@@ -666,7 +660,6 @@ public final class MainActivity extends Activity implements LinkState.Listener
       mNotifsDetail.setText(sb);
     }
     renderTrips(hm);
-    renderInternet();
     renderWeather(hm);
     renderPlaces(hm);
     mNotifsCard.setVisibility(Features.isOn(this, Features.FORWARD) ? View.VISIBLE : View.GONE);
@@ -676,57 +669,6 @@ public final class MainActivity extends Activity implements LinkState.Listener
 
   /// The last forecast sent to RYDNEX; hidden until there is one.
   /// The forecast for the phone's position, also sent to RYDNEX; a progress line while the first one loads.
-  /// Bluetooth tethering cannot be switched on by an app, so this shows the state the head unit reports and opens the
-  /// phone's tethering settings.
-  private void renderInternet()
-  {
-    mInternet.removeAllViews();
-    int internet = mState.headInternet();
-    boolean linked = mState.status() == LinkState.Status.CONNECTED;
-    mInternet.setVisibility(linked && internet >= 0 ? View.VISIBLE : View.GONE);
-    if (!linked || internet < 0)
-      return;
-    mInternet.addView(label(I18n.t("Share internet")));
-    boolean phoneOnline = hasInternet();
-    String title = internet > 0 ? I18n.t("Head unit is online") : !phoneOnline ? I18n.t("Mobile data is off") : I18n.t("Off");
-    String detail = internet > 0 ? I18n.t("The head unit has internet.")
-                    : !phoneOnline ? I18n.t("This phone has no internet to share. Turn on mobile data.")
-                                   : I18n.t("The head unit has no internet. Turn on Bluetooth tethering so it can use this phone's data.");
-    mInternet.addView(text(title, 17, true, mText));
-    TextView d = text(detail, 14, false, mDim);
-    d.setPadding(0, dp(2), 0, 0);
-    mInternet.addView(d);
-    TextView open = button(internet > 0 || phoneOnline ? I18n.t("Open tethering settings") : I18n.t("Open data settings"),
-                           internet == 0 && phoneOnline, v -> openTetheringSettings(phoneOnline));
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                                                                 ViewGroup.LayoutParams.WRAP_CONTENT);
-    lp.topMargin = dp(8);
-    mInternet.addView(open, lp);
-  }
-
-  private boolean hasInternet()
-  {
-    ConnectivityManager cm = getSystemService(ConnectivityManager.class);
-    Network net = cm.getActiveNetwork();
-    NetworkCapabilities caps = net == null ? null : cm.getNetworkCapabilities(net);
-    return caps != null && caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
-  }
-
-  private void openTetheringSettings(boolean tethering)
-  {
-    try
-    {
-      if (tethering)
-        startActivity(new Intent().setClassName("com.android.settings", "com.android.settings.TetherSettings"));
-      else
-        startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS));
-    }
-    catch (RuntimeException e)
-    {
-      startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS));
-    }
-  }
-
   private void renderWeather(SimpleDateFormat hm)
   {
     mWeather.removeAllViews();

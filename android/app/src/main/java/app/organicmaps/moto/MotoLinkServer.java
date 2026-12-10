@@ -23,9 +23,6 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
-import android.net.ConnectivityManager;
-import android.net.Network;
-import android.net.NetworkCapabilities;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Handler;
@@ -235,24 +232,6 @@ public final class MotoLinkServer
   private boolean mBatteryCharging;
   private int mSentBatteryLevel = -1;
   private boolean mSentBatteryCharging;
-  /// 1 when the head unit has working internet, else 0; sent to the phone with the battery.
-  private int mInternet;
-  private int mSentInternet = -1;
-
-  private final ConnectivityManager.NetworkCallback mNetworkCallback = new ConnectivityManager.NetworkCallback() {
-    @Override
-    public void onCapabilitiesChanged(@NonNull Network network, @NonNull NetworkCapabilities caps)
-    {
-      mHandler.post(() -> onInternetChanged(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)));
-    }
-
-    @Override
-    public void onLost(@NonNull Network network)
-    {
-      mHandler.post(() -> onInternetChanged(false));
-    }
-  };
-
   private final AdvertiseCallback mAdvertiseCallback = new AdvertiseCallback() {
     @Override
     public void onStartSuccess(AdvertiseSettings settingsInEffect)
@@ -697,8 +676,6 @@ public final class MotoLinkServer
       return;
     }
     mStarted = true;
-    mInternet = MotoInternet.isOnline(mContext) ? 1 : 0;
-    mContext.getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(mNetworkCallback);
     ContextCompat.registerReceiver(mContext, mAdapterReceiver,
                                    new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
                                    ContextCompat.RECEIVER_NOT_EXPORTED);
@@ -718,7 +695,6 @@ public final class MotoLinkServer
     if (!mStarted)
       return;
     mStarted = false;
-    mContext.getSystemService(ConnectivityManager.class).unregisterNetworkCallback(mNetworkCallback);
     mContext.unregisterReceiver(mAdapterReceiver);
     mContext.unregisterReceiver(mBatteryReceiver);
     mContext.unregisterReceiver(mBondReceiver);
@@ -1455,33 +1431,16 @@ public final class MotoLinkServer
     changed();
   }
 
-  private void onInternetChanged(boolean online)
-  {
-    int internet = online ? 1 : 0;
-    if (internet == mInternet)
-      return;
-    mInternet = internet;
-    sendBatteryIfChanged();
-    changed();
-  }
-
-  /// True when the head unit has working internet (any source).
-  public boolean hasInternet()
-  {
-    return mInternet > 0;
-  }
-
   private void sendBatteryIfChanged()
   {
     Peer phone = mPhone;
     if (phone == null || mVersionMismatch || mBatteryLevel < 0)
       return;
-    if (mBatteryLevel == mSentBatteryLevel && mBatteryCharging == mSentBatteryCharging && mInternet == mSentInternet)
+    if (mBatteryLevel == mSentBatteryLevel && mBatteryCharging == mSentBatteryCharging)
       return;
     mSentBatteryLevel = mBatteryLevel;
     mSentBatteryCharging = mBatteryCharging;
-    mSentInternet = mInternet;
-    send(phone, Messages.battery(mBatteryLevel, mBatteryCharging, mInternet));
+    send(phone, Messages.battery(mBatteryLevel, mBatteryCharging));
   }
 
   private void markSeen()

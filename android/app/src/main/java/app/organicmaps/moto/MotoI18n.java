@@ -361,8 +361,6 @@ public final class MotoI18n
            "Hapus semua");
     ID.put("No notifications",
            "Tidak ada notifikasi");
-    ID.put("Phone not connected",
-           "Ponsel tidak terhubung");
     ID.put("Phone link settings",
            "Pengaturan tautan ponsel");
     ID.put("Connect RYDNEX LINK",
@@ -559,13 +557,6 @@ public final class MotoI18n
     ID.put("You speak", "Ucapan");
     ID.put("No voice input on this device. Voice commands stay off.",
            "Tidak ada input suara di perangkat ini. Perintah suara tetap mati.");
-    ID.put("Internet", "Internet");
-    ID.put("Link the phone first", "Hubungkan ponsel dulu");
-    ID.put("Online", "Online");
-    ID.put("Offline", "Offline");
-    ID.put("No internet", "Tidak ada internet");
-    ID.put("The head unit has internet", "Head unit punya internet");
-    ID.put("Turn on Bluetooth tethering on your phone", "Nyalakan tethering Bluetooth di ponsel Anda");
     ID.put("Intercom redial starts voice",
            "Redial memulai suara");
     ID.put("Redial listens instead of calling",
@@ -745,6 +736,8 @@ public final class MotoI18n
            "Android memblokirnya untuk sementara");
     ID.put("Apps installed outside the Play Store need one extra step before notification access can be turned on.",
            "Aplikasi yang dipasang di luar Play Store perlu satu langkah tambahan sebelum akses notifikasi bisa dinyalakan.");
+    ID.put("Turn on Location in Android settings to pair. Without it Android hides the pairing prompt.",
+           "Nyalakan Lokasi di pengaturan Android untuk pairing. Tanpa itu Android menyembunyikan permintaan pairing.");
     ID.put("Open app info",
            "Buka info aplikasi");
     ID.put("Not now", "Nanti saja");

@@ -85,8 +85,6 @@ final class LinkState
   private final List<Listener> mListeners = new ArrayList<>();
   private Status mStatus;
   private int mHeadBattery = -1;
-  /// 1 / 0 as reported by the head unit, -1 unknown (not linked or an older head unit).
-  private int mHeadInternet = -1;
   private boolean mHeadCharging;
   private long mConnectedSince;
   private int mHeadVersion;
@@ -330,7 +328,6 @@ final class LinkState
       e.remove(KEY_CURRENT).remove(KEY_PIN).remove(KEY_PIN_REFUSED);
     e.apply();
     mHeadBattery = -1;
-    mHeadInternet = -1;
     setStatus(restingStatus());
     changed();
   }
@@ -385,7 +382,6 @@ final class LinkState
       mConnectedSince = System.currentTimeMillis();
     if (status != Status.CONNECTED)
       mHeadBattery = -1;
-      mHeadInternet = -1;
     if (status == mStatus)
       return;
     mStatus = status;
@@ -403,10 +399,9 @@ final class LinkState
     changed();
   }
 
-  void onHeadBattery(int level, boolean charging, int internet)
+  void onHeadBattery(int level, boolean charging)
   {
     mHeadBattery = level;
-    mHeadInternet = internet;
     mHeadCharging = charging;
     changed();
   }
@@ -449,11 +444,6 @@ final class LinkState
   int headVersion()
   {
     return mHeadVersion;
-  }
-
-  int headInternet()
-  {
-    return mHeadInternet;
   }
 
   int headBattery()

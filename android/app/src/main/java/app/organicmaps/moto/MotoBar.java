@@ -1771,7 +1771,7 @@ public final class MotoBar extends LinearLayout
     mPhoneText.setVisibility(connected && level >= 0 ? VISIBLE : GONE);
     mPhoneIcon.setVisibility(connected ? VISIBLE : GONE);
     int signal = connected ? link.getPhoneSignal() : -1;
-    mSignal.set(signal, MotoInternet.barColor(mSignalIcon.getContext(), mColors, signal));
+    mSignal.set(signal, MotoSignalDrawable.colorFor(mColors, signal));
     mSignalIcon.setVisibility(signal >= 0 ? VISIBLE : GONE);
     mSignalText.setTextColor(mColors.textDim);
     mSignalText.setText(link.getPhoneNet());

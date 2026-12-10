@@ -21,6 +21,14 @@ final class MotoSignalDrawable extends Drawable
   private int mLevel;
   private int mColor;
 
+  /// One bar is a weak signal (grey-white), two or three a middling one (orange), all four a full one (green).
+  static int colorFor(@NonNull MotoColors colors, int level)
+  {
+    if (level >= kBars)
+      return colors.ok;
+    return level >= 2 ? colors.warn : colors.textDim;
+  }
+
   void set(int level, int color)
   {
     mLevel = level;

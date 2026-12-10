@@ -139,7 +139,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         if (result.getResultCode() == RESULT_OK && heard != null && !heard.isEmpty())
           Toast.makeText(this, MotoI18n.t("Heard: \u201C") + heard.get(0) + "\u201D", Toast.LENGTH_LONG).show();
       });
-  private LinearLayout mLinkInternet;
   private LinearLayout mAsrList;
   private SwitchCompat mAsrSwitch;
   private LinearLayout mThemeRow;
@@ -1223,10 +1222,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     page.addView(left, cardParams());
     LinearLayout right = column();
     right.addView(mLinkRight);
-    mLinkInternet = bareCard();
-    LinearLayout.LayoutParams internetLp = new LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT);
-    internetLp.topMargin = dp(10);
-    right.addView(mLinkInternet, internetLp);
     page.addView(right, cardParams());
     ScrollView scroll = new ScrollView(this);
     scroll.setVerticalScrollBarEnabled(false);
@@ -1255,7 +1250,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         .append(link.getOldLinkPhone())
         .append(link.wasClosedByWrongPins())
         .append(link.getBondingPhone())
-        .append(link.hasInternet());
+        .append(locationOn());
     for (MotoLinkServer.Phone p : phones)
       key.append('/').append(p.name).append(p.app).append(seenShort(p.lastSeen));
     if (!key.toString().equals(mLinkBuiltFor))
@@ -1263,7 +1258,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       mLinkBuiltFor = key.toString();
       mLinkLeft.removeAllViews();
       mLinkRight.removeAllViews();
-      mLinkInternet.removeAllViews();
       mLinkCountdown = null;
       mBondCountdown = null;
       buildPhoneLink(link, phones);
@@ -1330,7 +1324,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     {
       l.addView(caption(MotoI18n.t("In use")));
       warnRow(l, MotoI18n.t("Pairing closed"), MotoI18n.t("3 wrong PINs. Open it again for a new PIN"));
-      l.addView(endButton(button(MotoI18n.t("Pair a phone"), true, v -> openPairing(link))));
+      l.addView(endButton(pairButton(MotoI18n.t("Pair a phone"), true, link)));
+      locationHint(l);
     }
     else if (used == null)
     {
@@ -1341,7 +1336,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       if (phones.isEmpty())
       {
         pairSteps(l);
-        l.addView(buttonRow(button(MotoI18n.t("Pair a phone"), true, v -> openPairing(link))));
+        l.addView(buttonRow(pairButton(MotoI18n.t("Pair a phone"), true, link)));
+        locationHint(l);
       }
     }
     else
@@ -1410,32 +1406,13 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     }
     if (!link.isPairing())
     {
-      TextView pair = button("+ " + MotoI18n.t("Pair a phone"), false, v -> openPairing(link));
+      TextView pair = pairButton("+ " + MotoI18n.t("Pair a phone"), false, link);
       LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT);
       lp.topMargin = dp(8);
       lp.bottomMargin = dp(4);
       r.addView(pair, lp);
+      locationHint(r);
     }
-    renderInternetCard(link);
-  }
-
-  /// Phones card's neighbour: whether the head unit has internet. Tethering is switched on from the phone.
-  private void renderInternetCard(@NonNull MotoLinkServer link)
-  {
-    LinearLayout c = mLinkInternet;
-    c.addView(caption(MotoI18n.t("Internet")));
-    boolean online = link.hasInternet();
-    String title = !link.isLinked() ? MotoI18n.t("Phone not connected")
-                   : online         ? MotoI18n.t("Online")
-                                    : MotoI18n.t("No internet");
-    String sub = !link.isLinked() ? MotoI18n.t("Link the phone first")
-                 : online         ? MotoI18n.t("The head unit has internet")
-                                  : MotoI18n.t("Turn on Bluetooth tethering on your phone");
-    int color = online ? mColors.ok : mColors.warn;
-    TextView chip = text(online ? MotoI18n.t("Online") : MotoI18n.t("Offline"), 15, true, color);
-    chip.setPadding(dp(12), dp(6), dp(12), dp(6));
-    chip.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(17)));
-    addSetupRow(c, title, sub, mColors.textDim, chip);
   }
 
   @NonNull
@@ -1464,6 +1441,36 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     LinearLayout row = (LinearLayout) buttonRow(b);
     row.setGravity(Gravity.END);
     return row;
+  }
+
+  /// Android refuses Bluetooth scans while Location is off, and without a scan its pairing prompt never shows,
+  /// so pairing cannot start until Location is on.
+  @NonNull
+  private TextView pairButton(@NonNull String label, boolean primary, @NonNull MotoLinkServer link)
+  {
+    TextView b = button(label, primary, v -> openPairing(link));
+    if (!locationOn())
+    {
+      b.setEnabled(false);
+      b.setAlpha(0.4f);
+    }
+    return b;
+  }
+
+  /// Under a disabled Pair button: why it is disabled.
+  private void locationHint(@NonNull LinearLayout parent)
+  {
+    if (locationOn())
+      return;
+    TextView hint = text(MotoI18n.t("Turn on Location in Android settings to pair. Without it Android hides the pairing prompt."),
+                         14, false, mColors.warn);
+    hint.setPadding(dp(4), dp(4), dp(4), 0);
+    parent.addView(hint);
+  }
+
+  private boolean locationOn()
+  {
+    return getSystemService(android.location.LocationManager.class).isLocationEnabled();
   }
 
   private void pairSteps(@NonNull LinearLayout card)
