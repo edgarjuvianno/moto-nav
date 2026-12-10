@@ -399,6 +399,53 @@ UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestRouteRebuildingMovingA
   TEST(checkTimedSignal.WaitUntil(steady_clock::now() + kRouteBuildingMaxDuration), ("Route was not rebuilt."));
 }
 
+// Heading away from the route rebuilds sooner than heading along it (GPS drift, parallel road).
+UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestRouteRebuildingByBearing)
+{
+  size_t counter = 0;
+  TimedSignal builtSignal;
+  GetPlatform().RunTask(Platform::Thread::Gui, [&builtSignal, this, &counter]()
+  {
+    InitRoutingSession();
+    m_session->SetRouter(make_unique<DummyRouter>(counter), nullptr);
+    m_session->SetRoutingCallbacks([&builtSignal](RoutesResult const &, RouterResultCode) { builtSignal.Signal(); },
+                                   nullptr, nullptr, nullptr);
+    m_session->BuildRoute(Checkpoints(kTestRoute.front(), kTestRoute.back()), RouterDelegate::kNoTimeout);
+  });
+  TEST(builtSignal.WaitUntil(steady_clock::now() + kRouteBuildingMaxDuration), ("Route was not built."));
+
+  TimedSignal doneSignal;
+  GetPlatform().RunTask(Platform::Thread::Gui, [&doneSignal, this]()
+  {
+    location::GpsInfo info;
+    info.m_horizontalAccuracy = 0.01;
+    info.m_verticalAccuracy = 0.01;
+    info.m_longitude = 0.;
+    info.m_speed = measurement_utils::KmphToMps(60);
+
+    // Moves away from the route start (it runs north); the first fix is on the route.
+    auto const moveAway = [&](double bearing, size_t count)
+    {
+      info.m_bearing = bearing;
+      info.m_latitude = 1.;
+      SessionState code = SessionState::NoValidRoute;
+      for (size_t i = 0; i < count; ++i)
+      {
+        code = m_session->OnLocationPositionChanged(info);
+        info.m_latitude -= 0.1;
+      }
+      return code;
+    };
+
+    // Heading along the route direction: 7 off-route fixes are not enough.
+    TEST_NOT_EQUAL(moveAway(0.0, 8), SessionState::RouteNeedRebuild, ());
+    // Heading away: 3 off-route fixes are.
+    TEST_EQUAL(moveAway(180.0, 4), SessionState::RouteNeedRebuild, ());
+    doneSignal.Signal();
+  });
+  TEST(doneSignal.WaitUntil(steady_clock::now() + kRouteBuildingMaxDuration), ("Test did not finish."));
+}
+
 // Test on route rebuilding when current position moving to the route starting far from the route.
 // Each next position is closer to the route then previous one but is not covered by route matching passage.
 UNIT_CLASS_TEST(AsyncGuiThreadTestWithRoutingSession, TestRouteRebuildingMovingToRoute)

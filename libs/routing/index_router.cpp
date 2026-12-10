@@ -514,8 +514,10 @@ RouterResultCode IndexRouter::CalculateRoute(Checkpoints const & checkpoints, m2
       // subway + walk).
       // Moto Nav: on large single-mwm regions (whole Indonesian provinces) the alternative costs tens
       // of seconds on a head unit, so keep it for city-scale car trips only.
+      // Switched off for now: it roughly doubles the wait before a route shows up.
+      bool constexpr kAlternativesEnabled = false;
       double const altMaxDistanceM = m_vehicleType == VehicleType::Car ? 50'000.0 : 100'000.0;
-      if (needAlternatives && (code == RouterResultCode::NoError || code == RouterResultCode::HasWarnings) &&
+      if (kAlternativesEnabled && needAlternatives && (code == RouterResultCode::NoError || code == RouterResultCode::HasWarnings) &&
           !delegate.IsCancelled() && mercator::DistanceOnEarth(startPoint, finalPoint) <= altMaxDistanceM)
       {
         // Save the active route's adjust-cache; the alternative computation would overwrite it.

@@ -643,6 +643,14 @@ double Route::GetPolySegAngle(size_t ind) const
   return (i == polySz) ? 0 : math::RadToDeg(ang::AngleTo(p1, p2));
 }
 
+std::optional<double> Route::GetCurrentSegmentBearing() const
+{
+  size_t const ind = m_poly.GetCurrentIter().m_ind;
+  if (ind + 1 >= m_poly.GetPolyline().GetSize())
+    return std::nullopt;
+  return location::AngleToBearing(GetPolySegAngle(ind));
+}
+
 bool Route::MatchLocationToRoute(location::GpsInfo & location, location::RouteMatchingInfo & routeMatchingInfo) const
 {
   if (!IsValid())

@@ -8,9 +8,19 @@
 #include "geometry/angles.hpp"
 #include "geometry/mercator.hpp"
 
+#include <cmath>
+
 namespace
 {
 int constexpr kOnRouteMissedCount = 10;
+// Moving this far from the route direction counts as leaving it on purpose.
+double constexpr kDivergedBearingDeg = 45.0;
+
+double BearingDiffDeg(double a, double b)
+{
+  double const d = std::fmod(std::abs(a - b), 360.0);
+  return d > 180.0 ? 360.0 - d : d;
+}
 
 double constexpr kShowLanesMinDistInMeters = 500.0;
 
@@ -302,15 +312,21 @@ SessionState RoutingSession::OnLocationPositionChanged(GpsInfo const & info)
     if (AlmostEqualAbs(dist, m_lastDistance, kRunawayDistanceSensitivityMeters))
       return m_state;
 
-    if (!info.HasSpeed() || info.m_speed < m_routingSettings.m_minSpeedForRouteRebuildMpS)
-      m_moveAwayCounter += 1;
-    else
-      m_moveAwayCounter += 2;
+    bool const moving = info.HasSpeed() && info.m_speed >= m_routingSettings.m_minSpeedForRouteRebuildMpS;
+    int weight = moving ? 2 : 1;
+    // Heading tells a real departure from GPS drift or a parallel road: heading away from the route direction
+    // rebuilds in ~3 fixes, heading along it waits longer (it may drift back into the corridor).
+    auto const routeBearing = m_route->GetCurrentSegmentBearing();
+    if (moving && info.HasBearing() && routeBearing)
+      weight = BearingDiffDeg(info.m_bearing, *routeBearing) >= kDivergedBearingDeg ? 4 : 1;
+    m_moveAwayCounter += weight;
 
     m_lastDistance = dist;
 
     if (m_moveAwayCounter > kOnRouteMissedCount)
     {
+      LOG(LINFO, ("Off route:", dist, "m from the last good point, speed", info.m_speed, "bearing", info.m_bearing,
+                  "route bearing", routeBearing.value_or(-1.0)));
       m_passedDistanceOnRouteMeters += m_route->GetCurrentDistanceFromBeginMeters();
       SetState(SessionState::RouteNeedRebuild);
     }

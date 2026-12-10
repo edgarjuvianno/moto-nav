@@ -531,6 +531,9 @@ public:
 
   std::string DebugPrintTurns() const;
 
+  /// Bearing (degrees from North, like GpsInfo) of the route segment matched to the last location.
+  std::optional<double> GetCurrentSegmentBearing() const;
+
 private:
   friend std::string DebugPrint(Route const & r);
 
