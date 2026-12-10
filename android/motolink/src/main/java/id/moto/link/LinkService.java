@@ -511,7 +511,7 @@ public final class LinkService extends Service implements GattClient.Callback
       case Protocol.PING: mClient.send(Messages.pong(Messages.parseTime(m))); break;
       case Protocol.BATTERY:
         Messages.Battery b = Messages.parseBattery(m);
-        mState.onHeadBattery(b.level, b.charging);
+        mState.onHeadBattery(b.level, b.charging, b.internet);
         updateNotification();
         break;
       case Protocol.FIND:

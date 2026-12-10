@@ -139,6 +139,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         if (result.getResultCode() == RESULT_OK && heard != null && !heard.isEmpty())
           Toast.makeText(this, MotoI18n.t("Heard: \u201C") + heard.get(0) + "\u201D", Toast.LENGTH_LONG).show();
       });
+  private LinearLayout mLinkInternet;
   private LinearLayout mAsrList;
   private SwitchCompat mAsrSwitch;
   private LinearLayout mThemeRow;
@@ -1222,6 +1223,10 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     page.addView(left, cardParams());
     LinearLayout right = column();
     right.addView(mLinkRight);
+    mLinkInternet = bareCard();
+    LinearLayout.LayoutParams internetLp = new LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT);
+    internetLp.topMargin = dp(10);
+    right.addView(mLinkInternet, internetLp);
     page.addView(right, cardParams());
     ScrollView scroll = new ScrollView(this);
     scroll.setVerticalScrollBarEnabled(false);
@@ -1249,7 +1254,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         .append(link.pinTriesLeft())
         .append(link.getOldLinkPhone())
         .append(link.wasClosedByWrongPins())
-        .append(link.getBondingPhone());
+        .append(link.getBondingPhone())
+        .append(link.hasInternet());
     for (MotoLinkServer.Phone p : phones)
       key.append('/').append(p.name).append(p.app).append(seenShort(p.lastSeen));
     if (!key.toString().equals(mLinkBuiltFor))
@@ -1257,6 +1263,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       mLinkBuiltFor = key.toString();
       mLinkLeft.removeAllViews();
       mLinkRight.removeAllViews();
+      mLinkInternet.removeAllViews();
       mLinkCountdown = null;
       mBondCountdown = null;
       buildPhoneLink(link, phones);
@@ -1409,6 +1416,26 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       lp.bottomMargin = dp(4);
       r.addView(pair, lp);
     }
+    renderInternetCard(link);
+  }
+
+  /// Phones card's neighbour: whether the head unit has internet. Tethering is switched on from the phone.
+  private void renderInternetCard(@NonNull MotoLinkServer link)
+  {
+    LinearLayout c = mLinkInternet;
+    c.addView(caption(MotoI18n.t("Internet")));
+    boolean online = link.hasInternet();
+    String title = !link.isLinked() ? MotoI18n.t("Phone not connected")
+                   : online         ? MotoI18n.t("Online")
+                                    : MotoI18n.t("No internet");
+    String sub = !link.isLinked() ? MotoI18n.t("Link the phone first")
+                 : online         ? MotoI18n.t("The head unit has internet")
+                                  : MotoI18n.t("Turn on Bluetooth tethering on your phone");
+    int color = online ? mColors.ok : mColors.warn;
+    TextView chip = text(online ? MotoI18n.t("Online") : MotoI18n.t("Offline"), 15, true, color);
+    chip.setPadding(dp(12), dp(6), dp(12), dp(6));
+    chip.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(17)));
+    addSetupRow(c, title, sub, mColors.textDim, chip);
   }
 
   @NonNull

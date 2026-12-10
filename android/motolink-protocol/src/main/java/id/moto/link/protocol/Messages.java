@@ -49,13 +49,21 @@ public final class Messages
     public final int signal;
     /// Mobile network label such as "4G" or "5G"; empty when unknown.
     public final String net;
+    /// Head unit only: 1 when it has working internet, 0 when not, -1 when unknown (or an older head unit).
+    public final int internet;
 
     public Battery(int level, boolean charging, int signal, String net)
+    {
+      this(level, charging, signal, net, -1);
+    }
+
+    public Battery(int level, boolean charging, int signal, String net, int internet)
     {
       this.level = level;
       this.charging = charging;
       this.signal = signal;
       this.net = net;
+      this.internet = internet;
     }
   }
 
@@ -259,6 +267,17 @@ public final class Messages
     return battery(level, charging, -1, "");
   }
 
+  /// The head unit's battery plus whether it has internet (1 / 0, or -1 to leave the field out).
+  public static Message battery(int level, boolean charging, int internet)
+  {
+    Map<String, Object> o = new LinkedHashMap<>();
+    o.put("level", level);
+    o.put("charging", charging);
+    if (internet >= 0)
+      o.put("internet", internet > 0);
+    return Message.json(Protocol.BATTERY, Json.write(o));
+  }
+
   /// Signal and network are optional fields, so older peers ignore them and newer ones read -1 / "" when absent.
   public static Message battery(int level, boolean charging, int signal, String net)
   {
@@ -280,7 +299,8 @@ public final class Messages
       throw new ProtocolException("bad battery level " + level);
     int signal = Json.getInt(o, "signal", -1);
     return new Battery(level, Json.getBoolean(o, "charging", false), signal >= 0 && signal <= 4 ? signal : -1,
-                       Json.getString(o, "net", ""));
+                       Json.getString(o, "net", ""),
+                       o.containsKey("internet") ? (Json.getBoolean(o, "internet", false) ? 1 : 0) : -1);
   }
 
   public static Message notif(Notif n)

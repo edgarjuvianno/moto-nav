@@ -403,6 +403,22 @@ final class I18n
            "Menunggu");
     ID.put("Waiting for ",
            "Menunggu ");
+    ID.put("Share internet",
+           "Bagikan internet");
+    ID.put("Head unit is online",
+           "Head unit online");
+    ID.put("Mobile data is off",
+           "Data seluler mati");
+    ID.put("It is using this phone's internet.",
+           "Memakai internet ponsel ini.");
+    ID.put("This phone has no internet to share. Turn on mobile data.",
+           "Ponsel ini tidak punya internet untuk dibagikan. Nyalakan data seluler.");
+    ID.put("The head unit has no internet. Turn on Bluetooth tethering so it can use this phone's data.",
+           "Head unit tidak punya internet. Nyalakan tethering Bluetooth agar memakai data ponsel ini.");
+    ID.put("Open tethering settings",
+           "Buka pengaturan tethering");
+    ID.put("Open data settings",
+           "Buka pengaturan data");
     ID.put("Weather",
            "Cuaca");
     ID.put("Weather on RYDNEX",
