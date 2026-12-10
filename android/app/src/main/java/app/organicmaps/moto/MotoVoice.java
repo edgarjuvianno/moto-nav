@@ -20,6 +20,33 @@ public final class MotoVoice
     return new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(c.getPackageManager()) != null;
   }
 
+  private static final String KEY_LANGUAGE = "voice_language";
+  public static final String[][] LANGUAGES = {{"en-US", "English"}, {"id-ID", "Indonesia"}};
+
+  /// The language the device's voice input should listen for; commands in both languages are understood.
+  @NonNull
+  public static String language(@NonNull Context c)
+  {
+    return c.getSharedPreferences("moto", Context.MODE_PRIVATE).getString(KEY_LANGUAGE, LANGUAGES[0][0]);
+  }
+
+  public static void setLanguage(@NonNull Context c, @NonNull String tag)
+  {
+    c.getSharedPreferences("moto", Context.MODE_PRIVATE).edit().putString(KEY_LANGUAGE, tag).apply();
+  }
+
+  @NonNull
+  public static Intent recognizerIntent(@NonNull Context c)
+  {
+    String tag = language(c);
+    return new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag)
+        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, tag)
+        .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+        .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a command");
+  }
+
   public enum Kind
   {
     SEARCH,

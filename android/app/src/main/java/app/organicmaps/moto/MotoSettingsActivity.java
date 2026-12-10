@@ -598,12 +598,37 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     mAsrSwitch.setOnCheckedChangeListener((b, checked) -> toggleFeature(b, MotoSetup.Feature.VOICE_COMMANDS, checked));
     mAsrList.removeAllViews();
     mAsrList.setAlpha(on ? 1f : 0.45f);
+    listRow(mAsrList, "Language", "You speak", languageToggle(), false);
     listRow(mAsrList, "Speech engine", available ? "Your device's voice input" : "None on this device, install one",
             button("Change", false, v -> openVoiceInputSettings()), false);
     addFeatureRow(mAsrList, MotoSetup.Feature.INTERCOM, "Intercom redial starts voice",
                   "Redial listens instead of calling");
     listRow(mAsrList, "Try it", "Say \u201Cgo to home\u201D or \u201Copen Spotify\u201D",
             button("Test", false, v -> tryVoice()), false);
+  }
+
+  @NonNull
+  private View languageToggle()
+  {
+    LinearLayout row = new LinearLayout(this);
+    row.setPadding(dp(4), dp(4), dp(4), dp(4));
+    row.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(16)));
+    String current = MotoVoice.language(this);
+    for (String[] l : MotoVoice.LANGUAGES)
+    {
+      boolean on = l[0].equals(current);
+      TextView t = text(l[1], 16, true, on ? mColors.onAccent : mColors.text);
+      t.setGravity(Gravity.CENTER);
+      t.setBackground(on ? MotoColors.rounded(mColors.accent, dp(12)) : null);
+      t.setOnClickListener(v -> {
+        MotoVoice.setLanguage(this, l[0]);
+        renderVoiceCommands();
+      });
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(104), dp(40));
+      lp.leftMargin = row.getChildCount() > 0 ? dp(4) : 0;
+      row.addView(t, lp);
+    }
+    return row;
   }
 
   private void openVoiceInputSettings()
@@ -620,10 +645,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
 
   private void tryVoice()
   {
-    Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
-                        .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a command");
+    Intent intent = MotoVoice.recognizerIntent(this);
     try
     {
       mTryVoice.launch(intent);

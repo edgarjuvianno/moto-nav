@@ -3293,11 +3293,7 @@ public final class MotoBar extends LinearLayout
       return;
     }
     // The device's own voice input hears the user; the text still goes through RYDNEX's command mapping.
-    Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                        .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
-                        .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-                        .putExtra(RecognizerIntent.EXTRA_PROMPT, "Say a command");
+    Intent intent = MotoVoice.recognizerIntent(mActivity);
     MotoNameMatcher.cancelActive();
     mVoiceLauncher.launch(intent);
   }
