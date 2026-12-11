@@ -410,7 +410,7 @@ public final class MotoTripsActivity extends AppCompatActivity
     return c.getTimeInMillis();
   }
 
-  private static long startOfMonth()
+  static long startOfMonth()
   {
     Calendar c = Calendar.getInstance();
     c.set(Calendar.DAY_OF_MONTH, 1);

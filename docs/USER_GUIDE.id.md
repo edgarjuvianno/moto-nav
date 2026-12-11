@@ -161,6 +161,16 @@ RYDNEX mencatat perjalanan secara otomatis:
 
 Buka Trips dengan mengetuk kartu kecepatan, atau dari menu. Setiap perjalanan menampilkan jam, jarak, durasi, kecepatan rata-rata, dan kecepatan tertinggi. Di bagian atas ada total untuk hari ini, 7 hari terakhir, bulan ini, dan semua waktu. Tekan lama sebuah perjalanan untuk menghapusnya.
 
+### Perjalanan di ponsel
+
+Di RYDNEX LINK, ketuk **Perjalanan di RYDNEX ›** di bawah Perjalanan. Anda melihat total minggu ini, bulan ini, dan sepanjang waktu, lalu perjalanan terbaru. Ketuk sebuah perjalanan untuk mengunduhnya lewat Bluetooth, lalu lihat rutenya di peta, enam angka (jarak, waktu bergerak, kecepatan rata-rata dan tertinggi, tanjakan, kemiringan maks) dan grafik kecepatan atau ketinggian. **Simpan GPX** menulisnya ke Downloads/RYDNEX dan **Bagikan** mengirimnya ke aplikasi apa pun. Perjalanan yang sudah diunduh bertanda **Di HP** dan bisa dibuka tanpa koneksi.
+
+Perjalanan yang direkam sebelum 2.7 hanya menyimpan rute kasar, dan ditandai begitu. Perjalanan baru menyimpan jalur lengkap.
+
+### Cari motor
+
+Saat kontak dimatikan, RYDNEX mengirim lokasi parkir ke ponsel. RYDNEX LINK menampilkannya di kartu **Motor** dengan **Jalan ke motor**, yang membuka petunjuk jalan kaki di aplikasi peta. Ketuk **Catatan** untuk menambah catatan dan foto (misalnya lantai atau pilar); keduanya tetap di ponsel dan dihapus saat Anda parkir lagi. Kalau GPS hilang sebelum motor berhenti, kartu memberi tahu bahwa pin hanya menunjukkan tempat sinyal terakhir, kemungkinan di dalam gedung. Matikan lewat **Ingat tempat parkir saya** di Fitur.
+
 ### Trip planner
 
 Rencanakan perjalanan dengan beberapa stop, simpan, lalu mulai kapan saja. Buka menu → **Trip planner**.

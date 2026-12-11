@@ -54,6 +54,8 @@ RYDNEX turns a spare Android phone into a dashboard for your motorcycle. It runs
 - Weather with a 12-hour rain chart and rain warnings
 - Share a place from Google Maps to navigate to it, show it or save it
 - Send a GPX trip from your phone with a map preview; it waits if the bike is off and arrives as a new trip
+- Pull your recorded rides to the phone: route map, stats, chart, save or share as GPX
+- Find my bike: the parking spot on your phone with walking directions, plus an optional note and photo
 - Find your phone from the head unit
 - Every feature is opt-in: the app asks only for what you switch on
 

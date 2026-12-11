@@ -159,6 +159,16 @@ RYDNEX records your rides automatically:
 
 Open Trips by tapping the speed card, or from the menu. Each trip shows its time, distance, duration, average speed and top speed. At the top you'll find totals for today, the last 7 days, this month and all time. Long-press a trip to delete it.
 
+### Rides on your phone
+
+In RYDNEX LINK, tap **Rides on RYDNEX ›** under Trips. You get totals for this week, this month and all time, then your latest rides. Tap a ride to download it over Bluetooth, then see its route on a map, six numbers (distance, moving time, average and top speed, climb, max lean) and a speed or altitude chart. **Save GPX** writes it to Downloads/RYDNEX and **Share** sends it to any app. Downloaded rides are tagged **On phone** and open offline.
+
+Rides recorded before 2.7 only kept a rough route, and say so. New rides keep the full track.
+
+### Find my bike
+
+When you switch off the ignition, RYDNEX sends the parking spot to your phone. RYDNEX LINK shows it on a **Bike** card with **Walk to bike**, which opens walking directions in your maps app. Tap **Note** to add a text note and a photo (for example the level or pillar); they stay on the phone and are removed when you park again. If GPS was lost before the bike stopped, the card says the pin is only where the signal ended, probably indoors. Turn it off with **Remember where I parked** under Features.
+
 ### Trip planner
 
 Plan a ride with several stops, save it, and start it whenever you like. Open the menu → **Trip planner**.

@@ -27,7 +27,12 @@ enum Features
   FIND("Find phone", "Full-screen alarm over lock screen", "full-screen alarm",
        "Lets RYDNEX ring this phone at full volume, even on silent, until you find it.",
        new String[] {"✓Notifications: Android asks once", "✓Full-screen alarm: shows over the lock screen",
-                     "✕Only your paired RYDNEX can ring it"});
+                     "✕Only your paired RYDNEX can ring it"}),
+  BIKE("Remember where I parked", "No permission needed", "",
+       "Keeps the spot where RYDNEX last saw your bike, so you can walk back to it.",
+       new String[] {"✓Only the last parking spot is kept, on this phone",
+                     "✓A note and photo are optional and stay here",
+                     "✕Nothing is sent anywhere"});
 
   private static final String PREFS = "features";
 
@@ -58,6 +63,7 @@ enum Features
     case FORWARD: return NotifListener.isEnabled(c);
     case WEATHER: return WeatherUpdater.hasPermission(c);
     case STATUS: return canPost(c);
+    case BIKE: return true;
     default:
       return canPost(c)
    && (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE

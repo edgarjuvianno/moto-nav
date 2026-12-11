@@ -122,6 +122,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
   private int mShareSeq;
   private LinearLayout mPlaces;
   private LinearLayout mTrips;
+  private LinearLayout mBike;
   /// Shown under Setup while notification access is missing: sideloaded apps need "restricted settings" first.
   private LinearLayout mWeather;
   private LinearLayout mStatusCard;
@@ -250,6 +251,8 @@ public final class MainActivity extends Activity implements LinkState.Listener
     status.addView(mUnitsRow, unitsLp);
     mStatusCard = status;
     root.addView(status);
+    mBike = card();
+    root.addView(mBike);
     mTrips = card();
     root.addView(mTrips);
     mWeather = card();
@@ -659,6 +662,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
       sb.setSpan(new ForegroundColorSpan(mDim), dimFrom, sb.length(), 0);
       mNotifsDetail.setText(sb);
     }
+    renderBike(hm);
     renderTrips(hm);
     renderWeather(hm);
     renderPlaces(hm);
@@ -754,6 +758,101 @@ public final class MainActivity extends Activity implements LinkState.Listener
     hint.setPadding(0, dp(4), 0, dp(10));
     mTrips.addView(hint);
     mTrips.addView(button(I18n.t("Send GPX to RYDNEX"), true, v -> startActivity(new Intent(this, SendTripActivity.class))));
+    LinkState.HeadUnit unit = mState.unit(mState.address());
+    if (unit != null && Protocol.supportsRides(unit.minor))
+    {
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                                   ViewGroup.LayoutParams.WRAP_CONTENT);
+      lp.topMargin = dp(8);
+      mTrips.addView(button(I18n.t("Rides on RYDNEX ›"), false, v -> startActivity(new Intent(this, RidesActivity.class))),
+                     lp);
+    }
+  }
+
+  /// Where the bike is: the last parking spot RYDNEX reported, with a way to walk back to it and a note.
+  private void renderBike(SimpleDateFormat hm)
+  {
+    mBike.removeAllViews();
+    BikeStore store = BikeStore.get(this);
+    BikeStore.Pos pos = store.pos();
+    boolean show = mState.isPaired() && Features.isOn(this, Features.BIKE) && pos != null;
+    mBike.setVisibility(show ? View.VISIBLE : View.GONE);
+    if (!show)
+      return;
+    TextView label = text(I18n.t("Bike"), 12, true, mAccent);
+    label.setAllCaps(true);
+    label.setLetterSpacing(0.08f);
+    mBike.addView(label);
+    if (!pos.parked)
+    {
+      mBike.addView(text(I18n.t("Riding"), 16, true, mText));
+      return;
+    }
+    mBike.addView(text(I18n.t("Parked ") + hm.format(new Date(pos.fixTime)), 16, true, mText));
+    MapPreview map = new MapPreview(this, pos.lat, pos.lon, mDark ? 0xFF1C2A3A : 0xFFC9D3DD, mAccent);
+    LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150));
+    mlp.topMargin = dp(8);
+    mBike.addView(map, mlp);
+    if (pos.approximate())
+    {
+      TextView hint = text(I18n.t("GPS was lost ") + (pos.accuracyM > 0 ? pos.accuracyM + " m " : "")
+                               + I18n.t("from here: probably indoors."),
+                           13, false, mWarn);
+      hint.setPadding(0, dp(6), 0, 0);
+      mBike.addView(hint);
+    }
+    if (store.hasNote())
+    {
+      LinearLayout row = new LinearLayout(this);
+      row.setGravity(Gravity.CENTER_VERTICAL);
+      row.setPadding(dp(14), dp(14), dp(14), dp(14));
+      row.setMinimumHeight(dp(52));
+      row.setBackground(rounded(mDark ? 0xFF1F252D : 0xFFEFF2F5, dp(12)));
+      String note = store.note().isEmpty() ? I18n.t("Photo") : store.note();
+      TextView t = text(note, 16, false, mText);
+      t.setSingleLine(true);
+      t.setEllipsize(android.text.TextUtils.TruncateAt.END);
+      row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+      row.addView(text("›", 20, false, mDim));
+      row.setOnClickListener(v -> startActivity(new Intent(this, BikeNoteActivity.class)));
+      LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                                    ViewGroup.LayoutParams.WRAP_CONTENT);
+      rlp.topMargin = dp(10);
+      mBike.addView(row, rlp);
+    }
+    LinearLayout buttons = new LinearLayout(this);
+    buttons.setPadding(0, dp(10), 0, 0);
+    TextView walk = button(I18n.t("Walk to bike"), true, v -> walkTo(pos));
+    LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    buttons.addView(walk, wlp);
+    if (!store.hasNote())
+    {
+      TextView note = button(I18n.t("Note"), false, v -> startActivity(new Intent(this, BikeNoteActivity.class)));
+      LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+      nlp.leftMargin = dp(8);
+      buttons.addView(note, nlp);
+    }
+    mBike.addView(buttons);
+  }
+
+  private void walkTo(BikeStore.Pos pos)
+  {
+    Uri nav = Uri.parse("google.navigation:q=" + pos.lat + "," + pos.lon + "&mode=w");
+    Uri geo = Uri.parse("geo:" + pos.lat + "," + pos.lon + "?q=" + pos.lat + "," + pos.lon + "(RYDNEX)");
+    try
+    {
+      startActivity(new Intent(Intent.ACTION_VIEW, nav));
+    }
+    catch (android.content.ActivityNotFoundException e)
+    {
+      try
+      {
+        startActivity(new Intent(Intent.ACTION_VIEW, geo));
+      }
+      catch (android.content.ActivityNotFoundException ignored)
+      {
+      }
+    }
   }
 
   private void renderPlaces(SimpleDateFormat hm)
@@ -1000,10 +1099,13 @@ public final class MainActivity extends Activity implements LinkState.Listener
       else
       {
         Features.setWanted(this, f, false);
+        if (f == Features.BIKE)
+          BikeStore.get(this).clearAll();
         render();
       }
     });
-    setupRow(mFeatures, I18n.t(f.title), on ? I18n.t("On · ") + I18n.t(f.permission) + I18n.t(" allowed") : I18n.t(f.needs), mDim, sw)
+    setupRow(mFeatures, I18n.t(f.title), on ? (f.permission.isEmpty() ? I18n.t("On") : I18n.t("On · ") + I18n.t(f.permission) + I18n.t(" allowed"))
+                  : I18n.t(f.needs), mDim, sw)
         .setOnClickListener(v -> sw.toggle());
   }
 

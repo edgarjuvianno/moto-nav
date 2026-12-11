@@ -17,6 +17,120 @@ final class I18n
 
   static
   {
+    ID.put("Rides",
+           "Perjalanan");
+    ID.put("Loading rides…",
+           "Memuat perjalanan…");
+    ID.put("No rides yet.",
+           "Belum ada perjalanan.");
+    ID.put("Connect to RYDNEX to see its rides.",
+           "Hubungkan ke RYDNEX untuk melihat perjalanannya.");
+    ID.put("Not connected: showing the last list.",
+           "Tidak terhubung: menampilkan daftar terakhir.");
+    ID.put("This week",
+           "Minggu ini");
+    ID.put("This month",
+           "Bulan ini");
+    ID.put("All time",
+           "Sepanjang waktu");
+    ID.put(" ride",
+           " perjalanan");
+    ID.put(" rides",
+           " perjalanan");
+    ID.put("On phone",
+           "Di HP");
+    ID.put("Ride",
+           "Detail perjalanan");
+    ID.put("Downloading from RYDNEX…",
+           "Mengunduh dari RYDNEX…");
+    ID.put("RYDNEX no longer has this ride.",
+           "RYDNEX sudah tidak menyimpan perjalanan ini.");
+    ID.put("Connect to RYDNEX to download this ride.",
+           "Hubungkan ke RYDNEX untuk mengunduh perjalanan ini.");
+    ID.put("Distance",
+           "Jarak");
+    ID.put("Moving",
+           "Bergerak");
+    ID.put("Average",
+           "Rata-rata");
+    ID.put("Top speed",
+           "Kecepatan tertinggi");
+    ID.put("Climb",
+           "Tanjakan");
+    ID.put("Max lean",
+           "Kemiringan maks");
+    ID.put("Speed",
+           "Kecepatan");
+    ID.put("Altitude",
+           "Ketinggian");
+    ID.put("Recorded before RYDNEX 2.7: the route is rough.",
+           "Direkam sebelum RYDNEX 2.7: rute kasar.");
+    ID.put("Save GPX",
+           "Simpan GPX");
+    ID.put("Open GPX",
+           "Buka GPX");
+    ID.put("Share",
+           "Bagikan");
+    ID.put("Could not save the file.",
+           "Gagal menyimpan file.");
+    ID.put("Saved in Downloads/RYDNEX",
+           "Disimpan di Downloads/RYDNEX");
+    ID.put("Rides on RYDNEX ›",
+           "Perjalanan di RYDNEX ›");
+    ID.put("Bike",
+           "Motor");
+    ID.put("Riding",
+           "Sedang jalan");
+    ID.put("Parked ",
+           "Parkir ");
+    ID.put("Walk to bike",
+           "Jalan ke motor");
+    ID.put("Note",
+           "Catatan");
+    ID.put("Photo",
+           "Foto");
+    ID.put("GPS was lost ",
+           "GPS hilang ");
+    ID.put("from here: probably indoors.",
+           "dari sini: kemungkinan di dalam gedung.");
+    ID.put("Parking note",
+           "Catatan parkir");
+    ID.put("Where exactly? Level, pillar, row…",
+           "Tepatnya di mana? Lantai, pilar, baris…");
+    ID.put("Take photo",
+           "Ambil foto");
+    ID.put("Choose photo",
+           "Pilih foto");
+    ID.put("Saved ",
+           "Disimpan ");
+    ID.put("Edit",
+           "Ubah");
+    ID.put("Delete",
+           "Hapus");
+    ID.put("Tap again to delete",
+           "Ketuk lagi untuk menghapus");
+    ID.put("Remember where I parked",
+           "Ingat tempat parkir saya");
+    ID.put("No permission needed",
+           "Tanpa izin");
+    ID.put("Keeps the spot where RYDNEX last saw your bike, so you can walk back to it.",
+           "Menyimpan lokasi terakhir motor dilihat RYDNEX, supaya Anda bisa jalan kembali ke sana.");
+    ID.put("✓Only the last parking spot is kept, on this phone",
+           "✓Hanya lokasi parkir terakhir yang disimpan, di HP ini");
+    ID.put("✓A note and photo are optional and stay here",
+           "✓Catatan dan foto bersifat opsional dan tetap di sini");
+    ID.put("✕Nothing is sent anywhere",
+           "✕Tidak ada yang dikirim ke mana pun");
+    ID.put("On",
+           "Aktif");
+    ID.put("h",
+           "j");
+    ID.put("min",
+           "mnt");
+    ID.put("avg",
+           "rata-rata");
+    ID.put("max",
+           "maks");
     ID.put(" Last: ",
            " Terakhir: ");
     ID.put(" allowed",

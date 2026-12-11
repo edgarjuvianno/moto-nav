@@ -107,7 +107,7 @@ public final class MotoTripDetailActivity extends AppCompatActivity
     left.addView(mapBox, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
     float leanL = series == null ? Float.NaN : max(series.leanDeg);
     float leanR = series == null ? Float.NaN : max(negate(series.leanDeg));
-    float climb = series == null ? Float.NaN : climb(series.altitudeM);
+    float climb = series == null ? Float.NaN : MotoTripSamples.climb(series.altitudeM);
     left.addView(tileRow(tile(MotoI18n.t("Distance"), String.format(Locale.US, "%.1f", trip.meters / 1000), "km"),
                          tile(MotoI18n.t("Riding time"), String.valueOf(Math.round(trip.movingMs / 60_000.0)), "min"),
                          tile(MotoI18n.t("Average"), String.valueOf(Math.round(trip.avgKmh())), "km/h")));
@@ -215,26 +215,6 @@ public final class MotoTripDetailActivity extends AppCompatActivity
       if (Math.abs(trip.pathSec[i] - second) < Math.abs(trip.pathSec[best] - second))
         best = i;
     return best;
-  }
-
-  // Total metres gone up, ignoring wiggles under 3 m so GPS altitude noise doesn't add up.
-  private static float climb(@NonNull float[] altitude)
-  {
-    float total = 0;
-    float ref = Float.NaN;
-    for (float a : altitude)
-    {
-      if (Float.isNaN(a))
-        continue;
-      if (Float.isNaN(ref) || a < ref)
-        ref = a;
-      else if (a - ref >= 3)
-      {
-        total += a - ref;
-        ref = a;
-      }
-    }
-    return total;
   }
 
   @NonNull

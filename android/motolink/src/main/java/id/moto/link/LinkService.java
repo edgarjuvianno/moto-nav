@@ -36,6 +36,7 @@ import android.util.Log;
 import id.moto.link.protocol.Message;
 import id.moto.link.protocol.Messages;
 import id.moto.link.protocol.Protocol;
+import id.moto.link.protocol.Rides;
 import id.moto.link.protocol.ProtocolException;
 import java.util.ArrayList;
 import java.util.List;
@@ -532,6 +533,16 @@ public final class LinkService extends Service implements GattClient.Callback
         if (new TripQueue(this).markSent(Messages.parseTripAck(m)))
           mState.notifyChanged();
         break;
+      case Protocol.BIKE_POS:
+        if (Features.isOn(this, Features.BIKE))
+        {
+          BikeStore.get(this).onPos(Rides.parseBikePos(m));
+          mState.notifyChanged();
+        }
+        break;
+      case Protocol.TRIPS_LIST: RidesRepo.get(this).onList(m); break;
+      case Protocol.TRIP_PART: RidesRepo.get(this).onPart(Rides.parseTripPart(m)); break;
+      case Protocol.TRIP_ERR: RidesRepo.get(this).onErr(Rides.parseTripErr(m)); break;
       case Protocol.ICON_REQ:
         String hash = Messages.parseIconRequest(m);
         byte[] png = AppIcons.get(this).png(hash);
@@ -590,6 +601,7 @@ public final class LinkService extends Service implements GattClient.Callback
   @Override
   public void onDisconnected(int status, boolean authError)
   {
+    RidesRepo.get(this).onLinkLost();
     sLinked = null;
     mHandler.removeCallbacks(mPing);
     mHandler.removeCallbacks(mPongTimeout);

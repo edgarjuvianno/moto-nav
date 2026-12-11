@@ -285,6 +285,7 @@ public final class MotoIgnitionService extends Service
   {
     pauseMusic();
     Log.i(TAG, "Ignition off: screen off now, parking in " + OFF_DELAY_MS / 1000 + " s");
+    MotoLinkServer.get(this).sendBikeParked();
     mHandler.removeCallbacks(mParkRunnable);
     acquireWakeLock();
     MotoRoot.run("input keyevent 223");

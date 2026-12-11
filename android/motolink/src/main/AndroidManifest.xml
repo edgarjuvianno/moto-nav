@@ -71,6 +71,18 @@
       android:exported="false"/>
 
     <activity
+      android:name=".RidesActivity"
+      android:exported="false"/>
+
+    <activity
+      android:name=".RideDetailActivity"
+      android:exported="false"/>
+
+    <activity
+      android:name=".BikeNoteActivity"
+      android:exported="false"/>
+
+    <activity
       android:name=".FindActivity"
       android:exported="false"
       android:excludeFromRecents="true"

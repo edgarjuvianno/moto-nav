@@ -257,4 +257,24 @@ final class MotoTripSamples
     }
     return values;
   }
+
+  // Total metres gone up, ignoring wiggles under 3 m so GPS altitude noise doesn't add up.
+  static float climb(@NonNull float[] altitude)
+  {
+    float total = 0;
+    float ref = Float.NaN;
+    for (float a : altitude)
+    {
+      if (Float.isNaN(a))
+        continue;
+      if (Float.isNaN(ref) || a < ref)
+        ref = a;
+      else if (a - ref >= 3)
+      {
+        total += a - ref;
+        ref = a;
+      }
+    }
+    return total;
+  }
 }

@@ -110,6 +110,9 @@ public final class MotoTrips
   // Per-second chart data of the ride in progress.
   @Nullable
   private MotoTripSamples.Recorder mSamples;
+  // Full track of the ride in progress, for the phone.
+  @Nullable
+  private MotoTripTrack.Recorder mTrack;
 
   private MotoTrips(@NonNull Context context)
   {
@@ -161,11 +164,79 @@ public final class MotoTrips
       mPathStart = mTracker.start;
     }
     if (loc.getAccuracy() <= kPathMaxAccuracyM)
+    {
       addPathPoint(loc.getLatitude(), loc.getLongitude(), (now - mTracker.start) / 1000.0);
+      recordTrackPoint(loc, now);
+    }
     mSamples.onFix(now, loc.hasSpeed() ? loc.getSpeed() : Float.NaN,
                    loc.hasAltitude() ? (float) loc.getAltitude() : Float.NaN);
     if (now - mLastSave > SAVE_EVERY_MS)
       saveActive();
+  }
+
+  private void recordTrackPoint(@NonNull Location loc, long now)
+  {
+    if (mTrack == null || mTrack.start() != mTracker.start)
+      mTrack = new MotoTripTrack.Recorder(mTracker.start);
+    float meters = 0;
+    if (mTrack.size() > 0)
+    {
+      float[] d = new float[1];
+      Location.distanceBetween(mTrack.lastLat(), mTrack.lastLon(), loc.getLatitude(), loc.getLongitude(), d);
+      meters = d[0];
+    }
+    mTrack.onFix(now, loc.getLatitude(), loc.getLongitude(), loc.hasAltitude() ? (float) loc.getAltitude() : Float.NaN,
+                 meters);
+  }
+
+  // The full track of a finished trip, or null for trips recorded before 2.7.
+  @Nullable
+  public MotoTripTrack readTrack(long start)
+  {
+    File file = trackFile(start);
+    if (!file.exists())
+      return null;
+    try (FileInputStream in = new FileInputStream(file))
+    {
+      byte[] data = new byte[(int) file.length()];
+      int read = 0;
+      while (read < data.length)
+      {
+        int n = in.read(data, read, data.length - read);
+        if (n < 0)
+          break;
+        read += n;
+      }
+      return MotoTripTrack.decode(data);
+    }
+    catch (IOException e)
+    {
+      Log.w(TAG, "Unable to read trip track", e);
+      return null;
+    }
+  }
+
+  @NonNull
+  private File trackFile(long start)
+  {
+    return new File(mSamplesDir, start + ".trk");
+  }
+
+  private void writeTrack()
+  {
+    MotoTripTrack.Recorder track = mTrack;
+    if (track == null || track.size() == 0)
+      return;
+    if (!mSamplesDir.isDirectory() && !mSamplesDir.mkdirs())
+      return;
+    try (FileOutputStream out = new FileOutputStream(trackFile(track.start())))
+    {
+      out.write(MotoTripTrack.encode(track.track()));
+    }
+    catch (IOException e)
+    {
+      Log.w(TAG, "Unable to save trip track", e);
+    }
   }
 
   // Turning rate about the vertical in rad/s (positive left), for the lean chart.
@@ -247,12 +318,16 @@ public final class MotoTrips
     if (mTracker.meters < MIN_TRIP_METERS)
     {
       samplesFile(mTracker.start).delete();
+      trackFile(mTracker.start).delete();
       mSamples = null;
+      mTrack = null;
       clearPath();
       return;
     }
     writeSamples();
+    writeTrack();
     mSamples = null;
+    mTrack = null;
     List<Trip> trips = load();
     trips.add(0, snapshot());
     save(trips);
@@ -342,6 +417,7 @@ public final class MotoTrips
     trips.removeIf(t -> t.start == trip.start);
     save(trips);
     samplesFile(trip.start).delete();
+    trackFile(trip.start).delete();
   }
 
   private void save(@NonNull List<Trip> trips)
@@ -352,7 +428,10 @@ public final class MotoTrips
       for (int i = 0; i < Math.min(trips.size(), MAX_TRIPS); i++)
         arr.put(trips.get(i).toJson());
       for (int i = MAX_TRIPS; i < trips.size(); i++)
-        samplesFile(trips.get(i).start).delete();
+        {
+          samplesFile(trips.get(i).start).delete();
+          trackFile(trips.get(i).start).delete();
+        }
     }
     catch (JSONException ignored)
     {
@@ -364,6 +443,7 @@ public final class MotoTrips
   {
     mLastSave = System.currentTimeMillis();
     writeSamples();
+    writeTrack();
     try
     {
       mPrefs.edit()
@@ -380,6 +460,9 @@ public final class MotoTrips
     MotoTripSamples.Raw raw = readSamples(start);
     if (raw != null)
       mSamples = new MotoTripSamples.Recorder(start, raw);
+    MotoTripTrack track = readTrack(start);
+    if (track != null)
+      mTrack = new MotoTripTrack.Recorder(start, track);
   }
 
   private void restoreActive()

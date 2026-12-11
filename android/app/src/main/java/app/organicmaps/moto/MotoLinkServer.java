@@ -1,6 +1,7 @@
 package app.organicmaps.moto;
 
 import android.Manifest;
+import app.organicmaps.MwmApplication;
 import android.annotation.SuppressLint;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
@@ -38,6 +39,7 @@ import id.moto.link.protocol.Framer;
 import id.moto.link.protocol.Message;
 import id.moto.link.protocol.Messages;
 import id.moto.link.protocol.Protocol;
+import id.moto.link.protocol.Rides;
 import id.moto.link.protocol.ProtocolException;
 import id.moto.link.protocol.Reassembler;
 import java.security.SecureRandom;
@@ -94,6 +96,7 @@ public final class MotoLinkServer
   private static final String PREFS = "moto_link";
   // The phone in use: the only one that may connect outside pairing.
   private static final String KEY_ADDRESS = "phone_address";
+  private static final long BIKE_POS_MS = 60_000;
   // Every paired phone, as {address: {name, alias, app, seen}}.
   private static final String KEY_PHONES = "phones";
   // One-phone keys from before M7, moved into KEY_PHONES once.
@@ -231,6 +234,18 @@ public final class MotoLinkServer
 
   private int mBatteryLevel = -1;
   private boolean mBatteryCharging;
+  private final java.util.concurrent.ExecutorService mRidesExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
+  private volatile long mCancelledRide;
+  // Ignition went off: stop sending positions until the head unit is powered again.
+  private boolean mBikeParked;
+  private final Runnable mBikePosTick = new Runnable() {
+    @Override
+    public void run()
+    {
+      sendBikePos(false);
+      mHandler.postDelayed(this, BIKE_POS_MS);
+    }
+  };
   private int mSentBatteryLevel = -1;
   private boolean mSentBatteryCharging;
   private final AdvertiseCallback mAdvertiseCallback = new AdvertiseCallback() {
@@ -298,7 +313,10 @@ public final class MotoLinkServer
       if (level < 0 || scale <= 0)
         return;
       mBatteryLevel = level * 100 / scale;
+      boolean wasCharging = mBatteryCharging;
       mBatteryCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL;
+      if (mBatteryCharging && !wasCharging)
+        mBikeParked = false;
       sendBatteryIfChanged();
     }
   };
@@ -679,6 +697,7 @@ public final class MotoLinkServer
     }
     mStarted = true;
     mHidLink.start();
+    mHandler.postDelayed(mBikePosTick, BIKE_POS_MS);
     ContextCompat.registerReceiver(mContext, mAdapterReceiver,
                                    new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
                                    ContextCompat.RECEIVER_NOT_EXPORTED);
@@ -702,6 +721,7 @@ public final class MotoLinkServer
     mContext.unregisterReceiver(mBatteryReceiver);
     mContext.unregisterReceiver(mBondReceiver);
     mHidLink.stop();
+    mHandler.removeCallbacks(mBikePosTick);
     close();
   }
 
@@ -1352,6 +1372,16 @@ public final class MotoLinkServer
           mPendingPlan = saved;
         }
         break;
+      case Protocol.TRIPS_REQ:
+        sendRides(peer, Rides.parseTripsReq(m));
+        break;
+      case Protocol.TRIP_REQ:
+        mCancelledRide = 0;
+        sendRide(peer, Rides.parseTripReq(m));
+        break;
+      case Protocol.TRIP_CANCEL:
+        mCancelledRide = Rides.parseTripCancel(m);
+        break;
       case Protocol.ICON:
         Messages.Icon icon = Messages.parseIcon(m);
         if (mIcons.put(icon.hash, icon.png) && mPhoneListener != null)
@@ -1485,6 +1515,57 @@ public final class MotoLinkServer
   }
 
   // ---- Notify queue: one notification in flight, gated on onNotificationSent ----
+
+  /// Ride history is read and encoded off the main thread: a ride has thousands of points.
+  private void sendRides(@NonNull Peer peer, int limit)
+  {
+    mRidesExecutor.execute(() -> {
+      Message list = MotoRides.list(mContext, limit);
+      mHandler.post(() -> {
+        if (peer == mPhone)
+          send(peer, list);
+      });
+    });
+  }
+
+  private void sendRide(@NonNull Peer peer, long id)
+  {
+    mRidesExecutor.execute(() -> {
+      List<Message> parts = MotoRides.ride(mContext, id);
+      mHandler.post(() -> {
+        if (peer != mPhone || mCancelledRide == id)
+          return;
+        if (parts == null)
+        {
+          send(peer, Rides.tripErr(new Rides.TripErr(id, Rides.ERR_GONE)));
+          return;
+        }
+        for (Message part : parts)
+          send(peer, part);
+      });
+    });
+  }
+
+  /// Where the bike is, to the paired phone: every minute while the head unit is powered and has a fresh fix.
+  private void sendBikePos(boolean parked)
+  {
+    Peer phone = mPhone;
+    if (phone == null || mVersionMismatch || mBikeParked && !parked)
+      return;
+    android.location.Location loc = MwmApplication.from(mContext).getLocationHelper().getSavedLocation();
+    if (loc == null || !parked && (!mBatteryCharging || System.currentTimeMillis() - loc.getTime() > 120_000))
+      return;
+    send(phone, Rides.bikePos(new Rides.BikePos(loc.getLatitude(), loc.getLongitude(),
+                                                loc.hasAccuracy() ? Math.round(loc.getAccuracy()) : -1, loc.getTime(),
+                                                parked)));
+  }
+
+  /// Ignition off: the last position before the link goes away.
+  public void sendBikeParked()
+  {
+    sendBikePos(true);
+    mBikeParked = true;
+  }
 
   private void send(@NonNull Peer peer, @NonNull Message m)
   {

@@ -8,8 +8,8 @@ public final class Protocol
   /// Major protocol version. Peers with a different version don't exchange anything but hello.
   public static final int VERSION = 1;
   /// Minor version, sent in hello: what this side understands beyond {@link #VERSION}. Old peers send none (0).
-  /// 1: trips ({@link #TRIP}).
-  public static final int MINOR = 1;
+  /// 1: trips ({@link #TRIP}). 2: bike position and ride history ({@link #BIKE_POS}, {@link #TRIPS_REQ}).
+  public static final int MINOR = 2;
 
   // The last six bytes spell "\0MotoL" in ASCII.
   public static final UUID SERVICE = UUID.fromString("8d3f0001-6b2a-4e1c-9b7e-004d6f746f4c");
@@ -49,6 +49,16 @@ public final class Protocol
   public static final int PLACE_ACK = 0x61;
   public static final int TRIP = 0x62;
   public static final int TRIP_ACK = 0x63;
+  /// Head unit → phone: where the bike is, every minute while riding and once when the ignition goes off.
+  public static final int BIKE_POS = 0x70;
+  /// Phone → head unit: send the list of recorded rides.
+  public static final int TRIPS_REQ = 0x71;
+  public static final int TRIPS_LIST = 0x72;
+  /// Phone → head unit: send the track of one ride.
+  public static final int TRIP_REQ = 0x73;
+  public static final int TRIP_PART = 0x74;
+  public static final int TRIP_ERR = 0x75;
+  public static final int TRIP_CANCEL = 0x76;
 
   /// App icons are square PNGs of this size, identified by an {@link #ICON_HASH_BYTES}-byte hash.
   public static final int ICON_SIZE = 64;
@@ -69,6 +79,12 @@ public final class Protocol
   public static boolean supportsTrips(int minor)
   {
     return minor >= 1;
+  }
+
+  /// Bike position and ride history need a head unit that sends them.
+  public static boolean supportsRides(int minor)
+  {
+    return minor >= 2;
   }
 
   public static boolean isCompatible(int version)
@@ -99,6 +115,13 @@ public final class Protocol
     case PLACE_ACK: return "place_ack";
     case TRIP: return "trip";
     case TRIP_ACK: return "trip_ack";
+    case BIKE_POS: return "bike_pos";
+    case TRIPS_REQ: return "trips_req";
+    case TRIPS_LIST: return "trips_list";
+    case TRIP_REQ: return "trip_req";
+    case TRIP_PART: return "trip_part";
+    case TRIP_ERR: return "trip_err";
+    case TRIP_CANCEL: return "trip_cancel";
     default: return String.format("0x%02x", type);
     }
   }
