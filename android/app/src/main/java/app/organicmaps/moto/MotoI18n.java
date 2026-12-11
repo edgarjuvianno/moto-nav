@@ -738,6 +738,8 @@ public final class MotoI18n
            "Aplikasi yang dipasang di luar Play Store perlu satu langkah tambahan sebelum akses notifikasi bisa dinyalakan.");
     ID.put("Turn on Location in Android settings to pair. Without it Android hides the pairing prompt.",
            "Nyalakan Lokasi di pengaturan Android untuk pairing. Tanpa itu Android menyembunyikan permintaan pairing.");
+    ID.put("Allow the last prompt here", "Izinkan permintaan terakhir di sini");
+    ID.put("Android asks once more on this screen", "Android bertanya sekali lagi di layar ini");
     ID.put("Open app info",
            "Buka info aplikasi");
     ID.put("Not now", "Nanti saja");

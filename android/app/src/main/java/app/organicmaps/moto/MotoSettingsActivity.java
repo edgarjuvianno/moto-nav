@@ -1476,7 +1476,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private void pairSteps(@NonNull LinearLayout card)
   {
     String[][] items = {{MotoI18n.t("Open RYDNEX LINK, tap Pair"), MotoI18n.t("Pick RYDNEX, then type the PIN")},
-                        {MotoI18n.t("Tap Pair on both screens"), MotoI18n.t("Android shows the same 6 digits")}};
+                        {MotoI18n.t("Tap Pair on both screens"), MotoI18n.t("Android shows the same 6 digits")},
+                        {MotoI18n.t("Allow the last prompt here"), MotoI18n.t("Android asks once more on this screen")}};
     for (int i = 0; i < items.length; ++i)
     {
       LinearLayout row = new LinearLayout(this);

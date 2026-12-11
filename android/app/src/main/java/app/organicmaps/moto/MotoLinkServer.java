@@ -145,6 +145,7 @@ public final class MotoLinkServer
   }
 
   private final Context mContext;
+  private final MotoHidLink mHidLink;
   private final SharedPreferences mPrefs;
   private long mSeenSaved;
   private final Handler mHandler = new Handler(Looper.getMainLooper());
@@ -387,6 +388,7 @@ public final class MotoLinkServer
   private MotoLinkServer(@NonNull Context context)
   {
     mContext = context.getApplicationContext();
+    mHidLink = new MotoHidLink(mContext, this::pairedAddress);
     mPrefs = mContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     mIcons = new MotoLinkIcons(mContext);
     migratePhone();
@@ -676,6 +678,7 @@ public final class MotoLinkServer
       return;
     }
     mStarted = true;
+    mHidLink.start();
     ContextCompat.registerReceiver(mContext, mAdapterReceiver,
                                    new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
                                    ContextCompat.RECEIVER_NOT_EXPORTED);
@@ -698,6 +701,7 @@ public final class MotoLinkServer
     mContext.unregisterReceiver(mAdapterReceiver);
     mContext.unregisterReceiver(mBatteryReceiver);
     mContext.unregisterReceiver(mBondReceiver);
+    mHidLink.stop();
     close();
   }
 

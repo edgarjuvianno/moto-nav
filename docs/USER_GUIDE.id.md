@@ -122,6 +122,8 @@ Cara setup:
 5. Di RYDNEX LINK, izinkan **Nearby devices** di bagian **Needed** kalau masih ada. Lalu nyalakan **Features** yang kamu mau: **Forward notifications & calls**, **Weather on RYDNEX**, **Link status**, dan **Find phone**. Tiap fitur menjelaskan apa yang akan diminta Android sebelum muncul prompt, dan yang dimatikan tidak butuh izin apa pun. Kalau Android tidak mau memberi akses notifikasi, app menunjukkan cara mengizinkan restricted settings (**App info → ⋮ → Allow restricted settings**).
 6. Di RYDNEX LINK, buka **Notifications** dan nyalakan app yang ingin tampil di motor. Semua app mati di awal. Telepon biasa selalu masuk.
 
+Lalu Android bertanya sekali lagi di layar head unit: izinkan. Ini membuat head unit tampil di HP sebagai perangkat Bluetooth yang terhubung (remote tombol media yang tidak mengirim apa pun), sehingga Samsung One UI bisa menyalakan Driving mode atau Routines yang terkait.
+
 Setelah itu HP tersambung sendiri beberapa detik setelah head unit menyala. RYDNEX mengingat semua HP yang pernah di-pairing, tapi hanya HP yang dipakai yang tersambung. Di **Settings → Phone link**, tekan **Use** di sebelah HP lain untuk pindah, **Rename** untuk ganti nama, atau **Forget** untuk menghapusnya. HP yang dihapus menampilkan **Forgotten** di RYDNEX LINK sampai di-pairing lagi.
 
 ### Install saat diblokir Play Protect

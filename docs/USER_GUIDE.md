@@ -120,6 +120,8 @@ Setup:
 5. In RYDNEX LINK, allow **Nearby devices** under **Needed** if it's still there. Then switch on the **Features** you want: **Forward notifications & calls**, **Weather on RYDNEX**, **Link status** and **Find phone**. Each one explains what Android will ask before the prompt, and everything off works without it. If Android won't give notification access, the app shows how to allow restricted settings (**App info → ⋮ → Allow restricted settings**).
 6. In RYDNEX LINK, open **Notifications** and switch on the apps you want on the bike. Every app starts off. Phone calls always come through.
 
+Android then asks once more on the head unit screen: allow it. This makes the head unit appear to the phone as a connected Bluetooth device (a media-key remote that sends nothing), so Samsung One UI can start Driving mode or Routines tied to it.
+
 From then on the phone connects by itself within seconds of the head unit turning on. RYDNEX remembers every paired phone, but only the one in use connects. In **Settings → Phone link**, tap **Use** next to another phone to switch, **Rename** to change its name, or **Forget** to remove it. A forgotten phone shows **Forgotten** in RYDNEX LINK until you pair it again.
 
 ### Installing when Play Protect blocks it
