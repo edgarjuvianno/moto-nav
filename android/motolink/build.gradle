@@ -19,8 +19,8 @@ android {
         // CompanionDeviceManager presence, CallStyle and the Nearby devices permission start at Android 12.
         minSdk 31
         targetSdk = propTargetSdkVersion.toInteger()
-        versionCode 12
-        versionName "1.9.0"
+        versionCode 13
+        versionName "1.10.0"
         buildConfigField "String", "MAPTILER_API_KEY", "\"${maptilerKey}\""
     }
 
