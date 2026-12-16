@@ -1,5 +1,6 @@
 package app.organicmaps.moto;
 
+import app.organicmaps.BuildConfig;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
@@ -1199,12 +1200,22 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       styleAction(action, MotoI18n.t("Update now"), true);
       Runnable install = () ->
       {
+        if (!BuildConfig.MOTO_ROOTED)
+        {
+          // No in-app installer in this build: the browser fetches the APK, the system installer installs it.
+          status.setTextColor(mColors.text);
+          status.setText(MotoI18n.t("Opening in your browser — tap the downloaded file to install it."));
+          styleAction(action, MotoI18n.t("Update now"), true);
+          action.setEnabled(true);
+          startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(release.apkUrl)));
+          return;
+        }
         action.setEnabled(false);
         styleAction(action, MotoI18n.t("Downloading…"), false);
         MotoUpdater.downloadAndInstall(this, release, progress);
       };
       action.setOnClickListener(v -> install.run());
-      if (installNow)
+      if (installNow && BuildConfig.MOTO_ROOTED)
         install.run();
     });
   }

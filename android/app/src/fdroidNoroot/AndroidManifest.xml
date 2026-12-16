@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- fdroidNoroot only: drop permissions the no-root build never exercises, to minimise
+     Play Protect exposure while keeping every runtime feature the build still has.
+     REQUEST_INSTALL_PACKAGES: the updater links out to the browser instead of installing.
+     READ_EXTERNAL_STORAGE: legacy (maxSdk 22), no code path in this build.
+     MODIFY_AUDIO_SETTINGS: no mutating AudioManager calls in app/sdk Java. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission
+        android:name="android.permission.REQUEST_INSTALL_PACKAGES"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.MODIFY_AUDIO_SETTINGS"
+        tools:node="remove" />
+</manifest>

@@ -1,5 +1,6 @@
 package app.organicmaps.moto;
 
+import app.organicmaps.BuildConfig;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -30,6 +31,8 @@ public final class MotoRoot
   @NonNull
   public static String runSync(@NonNull String command)
   {
+    if (!BuildConfig.MOTO_ROOTED)
+      return "no root access";
     try
     {
       Process p = Runtime.getRuntime().exec(new String[] {"su", "-c", command + " 2>&1"});
@@ -54,6 +57,11 @@ public final class MotoRoot
   public static void check(@NonNull Callback callback)
   {
     Handler main = new Handler(Looper.getMainLooper());
+    if (!BuildConfig.MOTO_ROOTED)
+    {
+      main.post(() -> callback.onResult(false));
+      return;
+    }
     Boolean cached = sGranted;
     if (cached != null)
     {
@@ -86,6 +94,8 @@ public final class MotoRoot
 
   public static void run(@NonNull String... commands)
   {
+    if (!BuildConfig.MOTO_ROOTED)
+      return;
     EXECUTOR.execute(() -> {
       try
       {

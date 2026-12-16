@@ -82,13 +82,22 @@ ext.registerCheckApkPermissionsTasks = { Project project, List<String> allowedPe
     ).getDeclaredField('INSTANCE').get(null)
     def apkArtifact = variant.artifacts.get(singleArtifactApk)
 
+    // The no-root variant drops these by design (see src/fdroidNoroot/AndroidManifest.xml).
+    def variantAllowed = allowedPermissions
+    if (variantName.toLowerCase().contains('fdroidnoroot')) {
+      variantAllowed = allowedPermissions.findAll { p ->
+        def s = p.toString()
+        !s.contains('MODIFY_AUDIO_SETTINGS') && !s.contains('REQUEST_INSTALL_PACKAGES') && !s.contains('READ_EXTERNAL_STORAGE')
+      }
+    }
+
     project.tasks.register(taskName, CheckApkPermissions) { task ->
       group = "verification"
       description = "Checks that the ${variantName} APK only contains allowed permissions"
 
       task.apkDirectory.set(apkArtifact)
       task.allowedPermissions = project.objects.listProperty(Pattern).value(
-          allowedPermissions.collect { it instanceof Pattern ? it : Pattern.compile(it) }
+          variantAllowed.collect { it instanceof Pattern ? it : Pattern.compile(it) }
       )
       task.aapt2Executable = project.androidComponents.sdkComponents.aapt2.get().executable.getAsFile()
     }

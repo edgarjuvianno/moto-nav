@@ -281,7 +281,7 @@ public final class MotoUpdater
   public static void downloadAndInstall(@NonNull Context context, @NonNull Release release,
                                         @NonNull InstallCallback callback)
   {
-    if (sBusy)
+    if (!BuildConfig.MOTO_ROOTED || sBusy)
       return;
     sBusy = true;
     Context app = context.getApplicationContext();

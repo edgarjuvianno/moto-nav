@@ -1567,6 +1567,21 @@ public final class MotoLinkServer
     mBikeParked = true;
   }
 
+  /// Manual parked toggle from the map (no-root build): the user tap is the parked signal,
+  /// so no inference from stillness, charging or timers is involved.
+  public void setBikeParkedManually(boolean parked)
+  {
+    if (parked)
+      sendBikeParked();
+    else
+      mBikeParked = false;
+  }
+
+  public boolean isBikeParked()
+  {
+    return mBikeParked;
+  }
+
   private void send(@NonNull Peer peer, @NonNull Message m)
   {
     if (!peer.subscribed)

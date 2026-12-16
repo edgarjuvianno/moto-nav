@@ -1,5 +1,6 @@
 package app.organicmaps.moto;
 
+import app.organicmaps.BuildConfig;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
@@ -191,7 +192,13 @@ public final class MotoBar extends LinearLayout
       if (Intent.ACTION_SCREEN_OFF.equals(action))
       {
         if (!mActivity.getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED))
-          MotoRoot.run("am start -n " + mActivity.getPackageName() + "/app.organicmaps.MwmActivity");
+        {
+          if (BuildConfig.MOTO_ROOTED)
+            MotoRoot.run("am start -n " + mActivity.getPackageName() + "/app.organicmaps.MwmActivity");
+          else
+            mActivity.startActivity(new Intent(mActivity, app.organicmaps.MwmActivity.class)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
+        }
       }
       else if (Intent.ACTION_SCREEN_ON.equals(action))
       {
@@ -294,6 +301,8 @@ public final class MotoBar extends LinearLayout
   private List<String> mDockItems = new ArrayList<>();
   private final ImageView mApps;
   private final ImageView mMic;
+  private TextView mPark;
+  private boolean mParked;
   private final LinearLayout mSearchBox;
   private final ImageView mSearchIcon;
   private final TextView mSearchHint;
@@ -1222,6 +1231,20 @@ public final class MotoBar extends LinearLayout
     addView(new View(activity), new LayoutParams(1, 0, 1f));
     addView(mMic, new LayoutParams(dp(46), dp(46)));
 
+    // No-root build only: the user taps Park; rooted builds park from the ignition signal instead.
+    mPark = text(22, true);
+    mPark.setText("P");
+    mPark.setGravity(Gravity.CENTER);
+    mPark.setTextColor(Color.WHITE);
+    mPark.setBackground(parkBackground(false));
+    mPark.setContentDescription(MotoI18n.t("Park"));
+    mPark.setOnClickListener(v -> togglePark());
+    if (BuildConfig.MOTO_ROOTED)
+      mPark.setVisibility(GONE);
+    LayoutParams parkLp = new LayoutParams(dp(46), dp(46));
+    parkLp.topMargin = dp(12);
+    addView(mPark, parkLp);
+
     mApps = roundButton(R.drawable.ic_moto_apps, 46);
     mApps.setContentDescription(MotoI18n.t("Apps"));
     mApps.setOnClickListener(v -> {
@@ -1676,6 +1699,23 @@ public final class MotoBar extends LinearLayout
     return v;
   }
 
+  /// Blue parking-sign plate; accent red while parked.
+  private android.graphics.drawable.GradientDrawable parkBackground(boolean parked)
+  {
+    android.graphics.drawable.GradientDrawable bg =
+        MotoColors.rounded(parked ? mColors.accent : 0xFF1565C0, dp(10));
+    bg.setStroke(dp(2), Color.WHITE);
+    return bg;
+  }
+
+  private void togglePark()
+  {
+    mParked = !mParked;
+    MotoLinkServer.get(mActivity).setBikeParkedManually(mParked);
+    mPark.setBackground(parkBackground(mParked));
+    mPark.setContentDescription(MotoI18n.t(mParked ? "Parked" : "Park"));
+  }
+
   private void applyColors()
   {
     MotoColors c = mColors;
@@ -1710,6 +1750,8 @@ public final class MotoBar extends LinearLayout
     mApps.setColorFilter(c.accent);
     mMic.setBackground(MotoColors.oval(c.accent));
     mMic.setColorFilter(c.onAccent);
+    if (mPark != null)
+      mPark.setBackground(parkBackground(mParked));
     mStatusMic.setBackground(MotoColors.oval(c.accent));
     mStatusMic.setColorFilter(c.onAccent);
     mSaveDest.setBackground(MotoColors.rounded(c.card, dp(23)));

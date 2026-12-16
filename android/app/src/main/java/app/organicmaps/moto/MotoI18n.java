@@ -32,6 +32,9 @@ public final class MotoI18n
     ID.put(" of ", " dari ");
     ID.put(" downloaded", " terunduh");
     ID.put("update ready", "pembaruan siap");
+    ID.put("Opening in your browser — tap the downloaded file to install it.", "Dibuka di browser — ketuk file yang terunduh untuk memasangnya.");
+    ID.put("Park", "Parkir");
+    ID.put("Parked", "Diparkir");
     ID.put("✓ Up to date · ", "✓ Terbaru · ");
     ID.put(" done", " selesai");
     ID.put("off", "mati");
