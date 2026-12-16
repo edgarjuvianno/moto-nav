@@ -49,17 +49,17 @@ public final class MotoUpdater
       this.sha256 = sha256;
     }
 
-    /// The head unit's own APK: MotoNav-vX.Y.Z-arm64.apk, or RYDNEX-vX.Y.Z-arm64.apk after the rename. Releases also
-    /// carry RYDNEX-LINK-vX.Y.Z.apk for the phone, which must never match.
+    /// This build's own APK in a consolidated release: rooted builds take rooted-RYDNEX-v*.apk, the
+    /// no-root build takes the plain RYDNEX-v*.apk. RYDNEX-LINK-v*.apk (phone) and the other flavor's
+    /// APK must never match. Fresh-start naming: legacy MotoNav-*/-arm64.apk names are gone for good.
     static boolean isHeadUnitApk(@NonNull String name)
     {
       String lower = name.toLowerCase(Locale.ROOT);
       if (!lower.endsWith(".apk"))
         return false;
-      if (lower.startsWith("motonav-"))
-        return true;
-      else
-        return lower.startsWith("rydnex-v");
+      if (BuildConfig.MOTO_ROOTED)
+        return lower.startsWith("rooted-rydnex-v");
+      return lower.startsWith("rydnex-v") && !lower.endsWith("-arm64.apk");
     }
 
     public boolean isNewer()
