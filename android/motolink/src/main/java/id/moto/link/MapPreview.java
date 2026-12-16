@@ -9,6 +9,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.util.Log;
+import android.util.LruCache;
 import android.util.TypedValue;
 import android.view.View;
 import id.moto.link.protocol.Gpx;
@@ -17,8 +18,10 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 
-/// A small map from OpenStreetMap tiles: around a point with a pin on it, or fitted to a trip with its line and
-/// stops. Shows a plain backdrop under the pin or line until the tiles arrive or when there is no internet.
+/// A small map from MapTiler Streets tiles (OpenStreetMap data): around a point with a pin on it, or fitted
+/// to a trip with its line and stops. Shows a plain backdrop under the pin or line until the tiles arrive or
+/// when there is no internet. Rendered bitmaps are cached across instances: screens rebuild this view often
+/// (language change, tab switch, state updates) and must not refetch tiles or flash the backdrop each time.
 final class MapPreview extends View
 {
   private static final String TAG = "MotoLink";
@@ -27,6 +30,17 @@ final class MapPreview extends View
   private static final int TILE = 256;
   private static final int TIMEOUT_MS = 8_000;
   private static final int VIA = 0xFF2F6BEB;
+  private static final int CACHE_KB = 24 * 1024;
+  // Keyed by zoom/centre/size/density in onSizeChanged; the bitmap is tiles only (pin/line are drawn live),
+  // so identical keys always stitch identical tiles.
+  private static final LruCache<String, Bitmap> CACHE = new LruCache<String, Bitmap>(CACHE_KB)
+  {
+    @Override
+    protected int sizeOf(String key, Bitmap value)
+    {
+      return Math.max(1, value.getByteCount() / 1024);
+    }
+  };
 
   private final double mLat;
   private final double mLon;
@@ -138,10 +152,20 @@ final class MapPreview extends View
     fit(w, h);
     if (w > 0 && h > 0 && mMap == null && !mLoading)
     {
+      String key = mZoom + ":" + Math.round(mCx) + ":" + Math.round(mCy) + ":" + w + "x" + h + ":"
+          + Math.round(density() * 100);
+      Bitmap cached = CACHE.get(key);
+      if (cached != null)
+      {
+        mMap = cached;
+        return;
+      }
       mLoading = true;
       new Thread(() -> {
         Bitmap b = render(w, h);
         post(() -> {
+          if (b != null)
+            CACHE.put(key, b);
           mMap = b;
           invalidate();
         });
@@ -167,7 +191,7 @@ final class MapPreview extends View
     {
       mPaint.setTextSize(dp(10));
       mPaint.setColor(0x99000000);
-      String credit = "© OpenStreetMap";
+      String credit = "© MapTiler © OpenStreetMap";
       float tw = mPaint.measureText(credit);
       float pad = dp(4);
       canvas.drawRect(getWidth() - tw - 2 * pad - dp(6), getHeight() - dp(16) - dp(6), getWidth() - dp(6),
@@ -270,11 +294,12 @@ final class MapPreview extends View
 
   private static Bitmap fetch(int zoom, int x, int y) throws IOException
   {
-    URL url = new URL("https://tile.openstreetmap.org/" + zoom + "/" + x + "/" + y + ".png");
+    URL url = new URL("https://api.maptiler.com/maps/streets-v2/" + zoom + "/" + x + "/" + y
+        + ".png?key=" + BuildConfig.MAPTILER_API_KEY);
     HttpURLConnection c = (HttpURLConnection) url.openConnection();
     c.setConnectTimeout(TIMEOUT_MS);
     c.setReadTimeout(TIMEOUT_MS);
-    // The OSM tile policy asks for an identifying user agent.
+    // MapTiler asks apps to identify themselves.
     c.setRequestProperty("User-Agent", "RYDNEX-LINK/" + BuildConfig.VERSION_NAME + " (Android)");
     try (InputStream in = c.getInputStream())
     {
