@@ -82,7 +82,13 @@ final class I18n
     ID.put("Riding",
            "Sedang jalan");
     ID.put("Parked ",
-           "Parkir ");
+           "Diparkir ");
+    ID.put("Parked just now",
+           "Baru saja diparkir");
+    ID.put("May be outdated",
+           "Mungkin sudah lama");
+    ID.put("RYDNEX hasn't sent a newer position since then.",
+           "RYDNEX belum mengirim posisi yang lebih baru sejak itu.");
     ID.put("Walk to bike",
            "Jalan ke motor");
     ID.put("Note",
@@ -161,6 +167,20 @@ final class I18n
            " tetap");
     ID.put(" min ago",
            " mnt lalu");
+    ID.put("%d min ago",
+           "%d menit lalu");
+    ID.put("1 hour ago",
+           "1 jam lalu");
+    ID.put("%d hours ago",
+           "%d jam lalu");
+    ID.put("1 day ago",
+           "kemarin");
+    ID.put("%d days ago",
+           "%d hari lalu");
+    ID.put("a week ago",
+           "seminggu lalu");
+    ID.put("%d weeks ago",
+           "%d minggu lalu");
     ID.put(" named stop",
            " pemberhentian bernama");
     ID.put(" named stops",
@@ -317,6 +337,8 @@ final class I18n
            "Menjaga satu notifikasi senyap selama RYDNEX terhubung, agar status tautan terlihat sekilas.");
     ID.put("Last seen ",
            "Terakhir terlihat ");
+    ID.put("Last seen riding ",
+           "Terakhir terlihat berkendara ");
     ID.put("Lets RYDNEX ring this phone at full volume, even on silent, until you find it.",
            "Memungkinkan RYDNEX membunyikan ponsel ini dengan volume penuh, bahkan saat senyap, sampai ketemu.");
     ID.put("Link status",

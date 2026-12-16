@@ -61,6 +61,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 
 /// Status and setup: permissions, pairing with Moto Nav (CompanionDeviceManager + bonding) and the battery
 /// exemption.
@@ -662,7 +663,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
       sb.setSpan(new ForegroundColorSpan(mDim), dimFrom, sb.length(), 0);
       mNotifsDetail.setText(sb);
     }
-    renderBike(hm);
+    renderBike();
     renderTrips(hm);
     renderWeather(hm);
     renderPlaces(hm);
@@ -770,7 +771,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
   }
 
   /// Where the bike is: the last parking spot RYDNEX reported, with a way to walk back to it and a note.
-  private void renderBike(SimpleDateFormat hm)
+  private void renderBike()
   {
     mBike.removeAllViews();
     BikeStore store = BikeStore.get(this);
@@ -779,20 +780,39 @@ public final class MainActivity extends Activity implements LinkState.Listener
     mBike.setVisibility(show ? View.VISIBLE : View.GONE);
     if (!show)
       return;
+    // Age is explained, never visualised as decay: weeks-long parking is often deliberate (left behind
+    // while travelling), so only the words change — title/map stay full-contrast at any age.
+    long ageMs = Math.max(0, System.currentTimeMillis() - pos.fixTime);
+    boolean stale = ageMs > 48L * 3_600_000L;
+    LinearLayout head = new LinearLayout(this);
+    head.setGravity(Gravity.CENTER_VERTICAL);
     TextView label = text(I18n.t("Bike"), 12, true, mAccent);
     label.setAllCaps(true);
     label.setLetterSpacing(0.08f);
-    mBike.addView(label);
+    head.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    if (pos.parked && calendarDayDiff(pos.fixTime, System.currentTimeMillis()) >= 7)
+    {
+      TextView tag = text(I18n.t("May be outdated"), 11, true, mWarn);
+      tag.setGravity(Gravity.CENTER);
+      tag.setPadding(dp(8), dp(2), dp(8), dp(2));
+      tag.setBackground(rounded((mWarn & 0x00FFFFFF) | 0x33000000, dp(10)));
+      head.addView(tag);
+    }
+    mBike.addView(head);
+    String when = new SimpleDateFormat("EEE d MMM · HH:mm", I18n.locale()).format(new Date(pos.fixTime));
     if (!pos.parked)
     {
-      mBike.addView(text(I18n.t("Riding"), 16, true, mText));
+      // A live ride reports about every minute; older than 2 min it is a last sighting, not a live ride.
+      mBike.addView(text(ageMs <= 120_000 ? I18n.t("Riding") : I18n.t("Last seen riding ") + ageSuffix(pos.fixTime),
+                         16, true, mText));
+      mBike.addView(text(when, 13, false, mDim));
+      if (stale)
+        addStaleLine();
       return;
     }
-    mBike.addView(text(I18n.t("Parked ") + hm.format(new Date(pos.fixTime)), 16, true, mText));
-    MapPreview map = new MapPreview(this, pos.lat, pos.lon, mDark ? 0xFF1C2A3A : 0xFFC9D3DD, mAccent);
-    LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150));
-    mlp.topMargin = dp(8);
-    mBike.addView(map, mlp);
+    mBike.addView(text(ageMs < 60_000 ? I18n.t("Parked just now") : I18n.t("Parked ") + ageSuffix(pos.fixTime),
+                       16, true, mText));
+    mBike.addView(text(when, 13, false, mDim));
     if (pos.approximate())
     {
       TextView hint = text(I18n.t("GPS was lost ") + (pos.accuracyM > 0 ? pos.accuracyM + " m " : "")
@@ -801,6 +821,12 @@ public final class MainActivity extends Activity implements LinkState.Listener
       hint.setPadding(0, dp(6), 0, 0);
       mBike.addView(hint);
     }
+    if (stale)
+      addStaleLine();
+    MapPreview map = new MapPreview(this, pos.lat, pos.lon, mDark ? 0xFF1C2A3A : 0xFFC9D3DD, mAccent);
+    LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(150));
+    mlp.topMargin = dp(8);
+    mBike.addView(map, mlp);
     if (store.hasNote())
     {
       LinearLayout row = new LinearLayout(this);
@@ -833,6 +859,14 @@ public final class MainActivity extends Activity implements LinkState.Listener
       buttons.addView(note, nlp);
     }
     mBike.addView(buttons);
+  }
+
+  /// Says out loud that this position is the last one RYDNEX sent, so it is not mistaken for live tracking.
+  private void addStaleLine()
+  {
+    TextView line = text(I18n.t("RYDNEX hasn't sent a newer position since then."), 13, false, mDim);
+    line.setPadding(0, dp(6), 0, 0);
+    mBike.addView(line);
   }
 
   private void walkTo(BikeStore.Pos pos)
@@ -1004,6 +1038,37 @@ public final class MainActivity extends Activity implements LinkState.Listener
     sb.setSpan(new ForegroundColorSpan(mDim), dimFrom, sb.length(), 0);
     sb.append("  ›");
     mUnitsRow.setText(sb);
+  }
+
+  /// Whole calendar days from {@code from} to {@code to} in the default timezone (11th -> 16th is 5).
+  private static long calendarDayDiff(long from, long to)
+  {
+    TimeZone tz = TimeZone.getDefault();
+    return (to + tz.getOffset(to)) / 86_400_000L - (from + tz.getOffset(from)) / 86_400_000L;
+  }
+
+  /// Relative-age suffix of a fix: "just now", "12 min ago", "3 hours ago", "1 day ago", "5 days ago",
+  /// "a week ago", "2 weeks ago". Minutes/hours are elapsed; days are calendar days (Fri 11th seen on
+  /// Wed 16th is "5 days ago", not 4). The absolute moment is always shown next to it, so nothing is lost.
+  private static String ageSuffix(long fixTime)
+  {
+    long now = System.currentTimeMillis();
+    long minutes = Math.max(0, now - fixTime) / 60_000L;
+    if (minutes < 1)
+      return I18n.t("just now");
+    if (minutes < 60)
+      return String.format(I18n.locale(), I18n.t("%d min ago"), minutes);
+    long hours = minutes / 60;
+    if (hours < 24)
+      return hours == 1 ? I18n.t("1 hour ago") : String.format(I18n.locale(), I18n.t("%d hours ago"), hours);
+    long days = calendarDayDiff(fixTime, now);
+    if (days < 1)
+      days = hours / 24;
+    if (days < 7)
+      return days == 1 ? I18n.t("1 day ago") : String.format(I18n.locale(), I18n.t("%d days ago"), days);
+    if (days < 14)
+      return I18n.t("a week ago");
+    return String.format(I18n.locale(), I18n.t("%d weeks ago"), days / 7);
   }
 
   private String lastSeen(SimpleDateFormat hm)
@@ -1696,6 +1761,7 @@ public final class MainActivity extends Activity implements LinkState.Listener
   }
 
   /// Segmented control: translate icon, then EN | ID; the active language sits in a raised light pill.
+  /// The whole bar is the button: tapping anywhere (either chip, the icon) toggles to the other language.
   private View languageToggle()
   {
     LinearLayout bar = new LinearLayout(this);
@@ -1707,17 +1773,21 @@ public final class MainActivity extends Activity implements LinkState.Listener
     bg.setColor(mDark ? 0xFF1E252E : 0xFFF1F2F4);
     bar.setBackground(bg);
     bar.setContentDescription(I18n.t("Language"));
+    bar.setOnClickListener(v -> {
+      I18n.setIndonesian(this, !I18n.isIndonesian());
+      recreate();
+    });
     ImageView icon = new ImageView(this);
     icon.setImageResource(R.drawable.ic_translate);
     icon.setColorFilter(mText);
     bar.addView(icon, new LinearLayout.LayoutParams(dp(16), dp(16)));
     boolean id = I18n.isIndonesian();
-    bar.addView(languageChip("EN", !id, false));
-    bar.addView(languageChip("ID", id, true));
+    bar.addView(languageChip("EN", !id));
+    bar.addView(languageChip("ID", id));
     return bar;
   }
 
-  private TextView languageChip(String label, boolean active, boolean indonesian)
+  private TextView languageChip(String label, boolean active)
   {
     TextView t = text(label, 12, true, active ? 0xFF14181F : mDim);
     t.setGravity(Gravity.CENTER);
@@ -1733,13 +1803,6 @@ public final class MainActivity extends Activity implements LinkState.Listener
       fill.setColor(0xFFFFFFFF);
       t.setBackground(fill);
       t.setElevation(dp(2));
-    }
-    else
-    {
-      t.setOnClickListener(v -> {
-        I18n.setIndonesian(this, indonesian);
-        recreate();
-      });
     }
     return t;
   }

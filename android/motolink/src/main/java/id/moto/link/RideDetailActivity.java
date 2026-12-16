@@ -34,6 +34,13 @@ public final class RideDetailActivity extends LinkScreen implements RidesRepo.Li
   private long mId;
   private boolean mAltitude;
   private Uri mSaved;
+  // Live chart-section views, updated in place on tab switch so the map above is not rebuilt/refetched.
+  private ChartView mChart;
+  private TextView mChartUnit;
+  private TextView mSpeedTab;
+  private TextView mAltitudeTab;
+  private int[] mSpeedValues;
+  private int[] mAltitudeValues;
 
   @Override
   protected void onCreate(Bundle savedInstanceState)
@@ -69,6 +76,12 @@ public final class RideDetailActivity extends LinkScreen implements RidesRepo.Li
   private void render()
   {
     mBody.removeAllViews();
+    mChart = null;
+    mChartUnit = null;
+    mSpeedTab = null;
+    mAltitudeTab = null;
+    mSpeedValues = null;
+    mAltitudeValues = null;
     RidesRepo.State st = mRepo.state(mId);
     Rides.Summary s = mRepo.summary(mId);
     Rides.Track t = st.phase == RidesRepo.Phase.READY ? mRepo.track(mId) : null;
@@ -142,31 +155,27 @@ public final class RideDetailActivity extends LinkScreen implements RidesRepo.Li
       r2.addView(tile(I18n.t("Max lean"), s.maxLeanDeg < 0 ? "–" : s.maxLeanDeg + "°"));
       mBody.addView(r2);
     }
-    int[] chart = mAltitude ? t.altChart : t.speedChart;
     if (t.speedChart.length > 1 || t.altChart.length > 1)
     {
+      mSpeedValues = t.speedChart;
+      mAltitudeValues = t.altChart;
       LinearLayout c = card();
       LinearLayout tabs = new LinearLayout(this);
-      TextView sp = pill(I18n.t("Speed"), !mAltitude);
-      sp.setOnClickListener(v -> {
-        mAltitude = false;
-        render();
-      });
-      TextView al = pill(I18n.t("Altitude"), mAltitude);
-      al.setOnClickListener(v -> {
-        mAltitude = true;
-        render();
-      });
+      mSpeedTab = pill(I18n.t("Speed"), !mAltitude);
+      mSpeedTab.setOnClickListener(v -> showChart(false));
+      mAltitudeTab = pill(I18n.t("Altitude"), mAltitude);
+      mAltitudeTab.setOnClickListener(v -> showChart(true));
       LinearLayout.LayoutParams tl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                                                                    ViewGroup.LayoutParams.WRAP_CONTENT);
       tl.rightMargin = dp(8);
-      tabs.addView(sp, tl);
-      tabs.addView(al);
+      tabs.addView(mSpeedTab, tl);
+      tabs.addView(mAltitudeTab);
       c.addView(tabs);
-      TextView unit = text(mAltitude ? "m" : "km/h", 12, false, mDim);
-      unit.setPadding(dp(4), dp(8), 0, 0);
-      c.addView(unit);
-      c.addView(new ChartView(chart), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120)));
+      mChartUnit = text(mAltitude ? "m" : "km/h", 12, false, mDim);
+      mChartUnit.setPadding(dp(4), dp(8), 0, 0);
+      c.addView(mChartUnit);
+      mChart = new ChartView(mAltitude ? mAltitudeValues : mSpeedValues);
+      c.addView(mChart, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120)));
       mBody.addView(c);
     }
     // Old rides keep one point per 100 m or more; full tracks are far denser.
@@ -203,6 +212,24 @@ public final class RideDetailActivity extends LinkScreen implements RidesRepo.Li
                                                                   ViewGroup.LayoutParams.WRAP_CONTENT);
     rlp.topMargin = dp(8);
     mBody.addView(row, rlp);
+  }
+
+  /// Swap only the chart (values, unit, tab pills); the map and tiles above stay untouched.
+  private void showChart(boolean altitude)
+  {
+    if (mAltitude == altitude || mChart == null)
+      return;
+    mAltitude = altitude;
+    mChart.setValues(altitude ? mAltitudeValues : mSpeedValues);
+    mChartUnit.setText(altitude ? "m" : "km/h");
+    styleTab(mSpeedTab, !altitude);
+    styleTab(mAltitudeTab, altitude);
+  }
+
+  private void styleTab(TextView tab, boolean active)
+  {
+    tab.setTextColor(active ? 0xFFFFFFFF : mText);
+    tab.setBackground(rounded(active ? mAccent : mHigh, dp(24)));
   }
 
   private boolean saveGpx(Rides.Track t)
@@ -254,13 +281,19 @@ public final class RideDetailActivity extends LinkScreen implements RidesRepo.Li
 
   private final class ChartView extends View
   {
-    private final int[] mValues;
+    private int[] mValues;
     private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
     ChartView(int[] values)
     {
       super(RideDetailActivity.this);
       mValues = values;
+    }
+
+    void setValues(int[] values)
+    {
+      mValues = values;
+      invalidate();
     }
 
     @Override
