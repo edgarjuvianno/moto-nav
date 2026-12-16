@@ -945,12 +945,12 @@ public final class MainActivity extends Activity implements LinkState.Listener
 
   // ---- App update ----
 
-  /// The last row of Features; it asks to allow installs only when Update is tapped.
+  /// The last row of Features; Update opens the release APK in the browser (the app never installs APKs itself).
   private LinearLayout updateRow()
   {
     mUpdateButton = button(I18n.t("Check"), false, v -> checkUpdate());
     LinearLayout row = setupRow(
-        null, I18n.t("Update"), I18n.t("RYDNEX LINK ") + BuildConfig.VERSION_NAME + I18n.t(" · asks to allow installs only when you tap it"),
+        null, I18n.t("Update"), I18n.t("RYDNEX LINK ") + BuildConfig.VERSION_NAME + I18n.t(" · tap Update to download from GitHub"),
         mDim, mUpdateButton);
     mUpdateStatus = (TextView) ((LinearLayout) row.getChildAt(0)).getChildAt(1);
     return row;
@@ -963,8 +963,6 @@ public final class MainActivity extends Activity implements LinkState.Listener
 
   private void checkUpdate()
   {
-    if (LinkUpdater.isBusy())
-      return;
     updateStatus(I18n.t("Checking…"));
     mUpdateButton.setVisibility(View.GONE);
     LinkUpdater.check((release, error) -> {
@@ -977,33 +975,12 @@ public final class MainActivity extends Activity implements LinkState.Listener
       updateStatus(I18n.t("Version ") + release.version + I18n.t(" is available")
                    + (release.size > 0 ? String.format(Locale.ENGLISH, " · %.1f MB", release.size / 1e6) : ""));
       mUpdateButton.setText(I18n.t("Update"));
-      mUpdateButton.setOnClickListener(v -> install(release));
-    });
-  }
-
-  private void install(LinkUpdater.Release release)
-  {
-    if (!getPackageManager().canRequestPackageInstalls())
-    {
-      updateStatus(I18n.t("Allow installing apps for RYDNEX LINK, then tap Update again."));
-      startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())));
-      return;
-    }
-    mUpdateButton.setVisibility(View.GONE);
-    LinkUpdater.downloadAndInstall(this, release, new LinkUpdater.InstallCallback() {
-      @Override
-      public void onProgress(int percent)
-      {
-        updateStatus(I18n.t("Downloading… ") + percent + "%");
-      }
-
-      @Override
-      public void onStatus(String message, boolean finished)
-      {
-        updateStatus(message);
-        if (finished)
-          mUpdateButton.setVisibility(View.VISIBLE);
-      }
+      // The app never downloads or installs APKs itself (dropper pattern, fails Play Protect scans):
+      // the browser fetches the release asset and the system installer takes it from there.
+      mUpdateButton.setOnClickListener(v -> {
+        updateStatus(I18n.t("Opening in your browser — tap the downloaded file to install it."));
+        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(release.apkUrl)));
+      });
     });
   }
 

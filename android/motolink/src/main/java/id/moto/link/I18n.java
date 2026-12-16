@@ -213,8 +213,8 @@ final class I18n
            " dicabut");
     ID.put(" · RYDNEX ",
            " · RYDNEX ");
-    ID.put(" · asks to allow installs only when you tap it",
-           " · baru minta izin pasang saat Anda menekannya");
+    ID.put(" · tap Update to download from GitHub",
+           " · ketuk Perbarui untuk mengunduh dari GitHub");
     ID.put(" · none paired yet",
            " · belum ada yang dipasangkan");
     ID.put(" · pairing…",
@@ -239,8 +239,6 @@ final class I18n
            "Terima");
     ID.put("Allow",
            "Izinkan");
-    ID.put("Allow installing apps for RYDNEX LINK, then tap Update again.",
-           "Izinkan RYDNEX LINK memasang aplikasi, lalu ketuk Perbarui lagi.");
     ID.put("Allowed",
            "Diizinkan");
     ID.put("Android blocked this for now",
@@ -267,12 +265,8 @@ final class I18n
            "Cek");
     ID.put("Checking…",
            "Memeriksa…");
-    ID.put("Checksum mismatch",
-           "Checksum tidak cocok");
     ID.put("Close",
            "Tutup");
-    ID.put("Confirm the update to finish installing",
-           "Konfirmasi pembaruan untuk menyelesaikan pemasangan");
     ID.put("Connect now",
            "Hubungkan");
     ID.put("Connected",
@@ -293,8 +287,6 @@ final class I18n
            "Perangkat yang dipilih tidak bisa dibaca.");
     ID.put("Done",
            "Selesai");
-    ID.put("Downloading… ",
-           "Mengunduh… ");
     ID.put("End",
            "Akhir");
     ID.put("Features · off until you turn them on",
@@ -331,8 +323,6 @@ final class I18n
            "Head unit");
     ID.put("Hide message text",
            "Sembunyikan isi pesan");
-    ID.put("Installing…",
-           "Memasang…");
     ID.put("Keeps a quiet notification while RYDNEX is connected, so you see the link at a glance.",
            "Menjaga satu notifikasi senyap selama RYDNEX terhubung, agar status tautan terlihat sekilas.");
     ID.put("Last seen ",
@@ -521,12 +511,10 @@ final class I18n
            "Sudah terbaru");
     ID.put("Update",
            "Perbarui");
-    ID.put("Update failed: ",
-           "Pembaruan gagal: ");
+    ID.put("Opening in your browser — tap the downloaded file to install it.",
+           "Dibuka di browser — ketuk file yang terunduh untuk memasangnya.");
     ID.put("Update needed",
            "Perlu pembaruan");
-    ID.put("Update not installed",
-           "Pembaruan tidak terpasang");
     ID.put("Updated ",
            "Diperbarui ");
     ID.put("Updating…",
