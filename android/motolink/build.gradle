@@ -20,7 +20,7 @@ android {
         minSdk 31
         targetSdk = propTargetSdkVersion.toInteger()
         versionCode 14
-        versionName "1.10.1"
+        versionName "1.10.2"
         buildConfigField "String", "MAPTILER_API_KEY", "\"${maptilerKey}\""
     }
 
