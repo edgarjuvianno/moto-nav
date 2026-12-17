@@ -885,6 +885,16 @@ public final class MotoI18n
     ID.put("Rain from %02d:00", "Hujan mulai pukul %02d:00");
     ID.put("Low chance of rain", "Peluang hujan rendah");
     ID.put("Dry next hours", "Tidak hujan beberapa jam ke depan");
+    ID.put("Root access required. Grant permission to enable disabled features.", "Diperlukan akses root. Berikan izin untuk mengaktifkan fitur-fitur yang dinonaktifkan.");
+    ID.put("Persistent Data",
+           "Data Persisten");
+    ID.put("Persistent Data",
+           "Data Persisten");
+    ID.put("All file access",
+           "Akses ke semua file");
+    ID.put("Prevent auto-removal of your downloaded maps, trips, bookmarks, etc.",
+           "Cegah penghapusan otomatis peta yang Anda unduh, perjalanan, bookmark, dll.");
+    ID.put("✓ All file access: Android asks to let RYDNEX access all files", "✓ Akses ke semua file: Android meminta izin agar RYDNEX dapat mengakses semua file");
   }
 
   private MotoI18n() {}

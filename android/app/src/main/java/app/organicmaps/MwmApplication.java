@@ -39,6 +39,7 @@ import app.organicmaps.sdk.util.log.Logger;
 import app.organicmaps.sdk.wear.WearBridge;
 import app.organicmaps.util.ThemeSwitcher;
 import app.organicmaps.util.Utils;
+import app.organicmaps.moto.MotoPersistentData;
 import java.io.IOException;
 import java.lang.ref.WeakReference;
 
@@ -121,8 +122,14 @@ public class MwmApplication extends Application implements Application.ActivityL
   public void onCreate()
   {
     super.onCreate();
+    
     app.organicmaps.moto.MotoI18n.init(this);
     Logger.i(TAG, "Initializing application");
+
+    // Restore persistent data (maps, bookmarks, trips, plans) BEFORE OMcore initializes
+    // so bookmarks & maps are immediately loaded on the very first launch after reinstall.
+    if (MotoPersistentData.isActive(this))
+      MotoPersistentData.restore(this);
 
     sInstance = this;
 

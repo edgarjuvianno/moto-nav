@@ -53,6 +53,7 @@ import java.io.File;
 import java.io.FileReader;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.EnumMap;
 import java.util.List;
@@ -62,11 +63,25 @@ import java.util.Map;
 public final class MotoSettingsActivity extends AppCompatActivity implements MotoVoices.Listener
 {
   // Rail pages, in rail order.
-  private static final String[] PAGES = {MotoI18n.t("Setup"), MotoI18n.t("Phone link"), MotoI18n.t("Voice"), MotoI18n.t("Ride"), MotoI18n.t("Display"), MotoI18n.t("Maps"), MotoI18n.t("About")};
+  private static String[] PAGES = {MotoI18n.t("Setup"), MotoI18n.t("Phone link"), MotoI18n.t("Voice"), MotoI18n.t("Display"), MotoI18n.t("Maps"), MotoI18n.t("About")};
   private static final int PAGE_SETUP = 0;
   private static final int PAGE_PHONE_LINK = 1;
   private static final int PAGE_VOICE = 2;
-  private static final int PAGE_ABOUT = 6;
+  private static final int PAGE_RIDE = BuildConfig.MOTO_ROOTED ? 3 : -1;
+  private static final int PAGE_DISPLAY = BuildConfig.MOTO_ROOTED ? 4 : 3;
+  private static final int PAGE_MAPS = BuildConfig.MOTO_ROOTED ? 5 : 4;
+  private static final int PAGE_ABOUT = BuildConfig.MOTO_ROOTED ? 6 : 5;
+
+  static {
+    // Check if device is rooted and add "Ride" page to the list of pages if it is.
+    if (BuildConfig.MOTO_ROOTED)
+    {
+      List<String> pages = new ArrayList<>(Arrays.asList(PAGES));
+      pages.add(PAGE_RIDE, MotoI18n.t("Ride"));
+
+      PAGES = pages.toArray(new String[0]);
+    }
+  }
   private static final String KEY_PAGE = "page";
   private final View[] mPages = new View[PAGES.length];
   private final TextView[] mRailItems = new TextView[PAGES.length];
@@ -78,6 +93,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private MotoSetup.Feature mPendingFeature;
   // Music controls sent the rider to Android's notification access page.
   private boolean mAwaitingMusic;
+  private boolean mAwaitingPersistentData;
   private final ActivityResultLauncher<String[]> mSetupPermissions =
       registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
         MotoSetup.Feature feature = mPendingFeature;
@@ -225,9 +241,10 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     mPages[PAGE_SETUP] = page(mNeededCard, mFeaturesCard);
     mPages[PAGE_PHONE_LINK] = phoneLinkPage();
     mPages[PAGE_VOICE] = voicePage();
-    mPages[3] = page(ignitionCard(), roadCard());
-    mPages[4] = page(themeCard(), splashCard());
-    mPages[5] = mapsPage();
+    if (PAGE_RIDE >= 0)
+      mPages[PAGE_RIDE] = ridePage();
+    mPages[PAGE_DISPLAY] = page(themeCard(), splashCard());
+    mPages[PAGE_MAPS] = mapsPage();
     mPages[PAGE_ABOUT] = page(updateCard(), statusCard());
     for (View page : mPages)
       pages.addView(page);
@@ -358,6 +375,12 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
         restrictedSettingsSheet();
     }
+    if (mAwaitingPersistentData)
+    {
+      mAwaitingPersistentData = false;
+      if (MotoSetup.granted(this, MotoSetup.Feature.PERSISTENT_DATA))
+        onFeatureAllowed(MotoSetup.Feature.PERSISTENT_DATA);
+    }
     renderSetup();
     renderMaps();
     mMapsSlot = MapManager.nativeSubscribe(new MapManager.StorageCallback() {
@@ -432,6 +455,38 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     mAsrList = column();
     page.addView(listCard(MotoI18n.t("Voice commands"), mAsrSwitch, mAsrList), cardParams());
     return page;
+  }
+
+  /// Ride page: ignition card left, road card right.
+  @NonNull
+  private View ridePage()
+  {
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setPadding(0, dp(4), 0, dp(10));
+    LinearLayout l = column();
+    l.addView(ignitionCard());
+
+    /// info if actions is disabled because root is not granted
+    TextView notGrantedInfo = text(MotoI18n.t("Root access required. Grant permission to enable disabled features."),
+                         14, false, mColors.warn);
+    notGrantedInfo.setPadding(dp(4), dp(4), dp(4), 0);
+    notGrantedInfo.setVisibility(View.GONE);
+    l.addView(notGrantedInfo);
+
+    MotoRoot.check(granted -> {
+      if (!isFinishing())
+        notGrantedInfo.setVisibility(granted ? View.GONE : View.VISIBLE);
+    });
+
+    row.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    LinearLayout r = column();
+    r.addView(roadCard());
+    row.addView(r, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    ScrollView scroll = new ScrollView(this);
+    scroll.setVerticalScrollBarEnabled(false);
+    scroll.addView(row);
+    return scroll;
   }
 
   /// A full-height half of the page.
@@ -740,22 +795,34 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private View ignitionCard()
   {
     LinearLayout card = bareCard();
-    card.setVisibility(View.GONE);
-    MotoRoot.check(granted -> {
-      if (!isFinishing())
-        card.setVisibility(granted ? View.VISIBLE : View.GONE);
-    });
+    
     card.addView(caption(MotoI18n.t("Ignition")));
-    addSwitchRow(card, MotoI18n.t("Follow the ignition"), MotoI18n.t("Wakes and sleeps with the charger"), MotoIgnitionService.isEnabled(this),
+    View ignitionRow = addSwitchRow(card, MotoI18n.t("Follow the ignition"), MotoI18n.t("Wakes and sleeps with the charger"), MotoIgnitionService.isEnabled(this),
                  on -> MotoIgnitionService.setEnabled(this, on));
-    addSwitchRow(card, MotoI18n.t("Power off when parked"), MotoI18n.t("After unplugged for"), MotoIgnitionService.isAutoOffEnabled(this),
+    View autoOffRow = addSwitchRow(card, MotoI18n.t("Power off when parked"), MotoI18n.t("After unplugged for"), MotoIgnitionService.isAutoOffEnabled(this),
                  on -> MotoIgnitionService.setAutoOffEnabled(this, on));
+
+    setRowEnabled(ignitionRow, false, null);
+    setRowEnabled(autoOffRow, false, null);
+
     int step = MotoIgnitionService.AUTO_OFF_STEP_HOURS;
-    addSetupRow(
+    View autoOffHoursRow = addSetupRow(
         card, MotoI18n.t("Off after"), "", mColors.textDim,
         stepper(()
                     -> MotoIgnitionService.autoOffHours(this) + " h",
                 dir -> MotoIgnitionService.setAutoOffHours(this, MotoIgnitionService.autoOffHours(this) + dir * step)));
+
+    setRowEnabled(autoOffHoursRow, false, null);
+
+    MotoRoot.check(granted -> {
+      if (!isFinishing())
+      {
+        setRowEnabled(ignitionRow, granted, v -> toggleChildSwitch(ignitionRow));
+        setRowEnabled(autoOffRow, granted, v -> toggleChildSwitch(autoOffRow));
+        setRowEnabled(autoOffHoursRow, granted, null);
+      }
+    });
+    
     return card;
   }
 
@@ -763,6 +830,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private View roadCard()
   {
     LinearLayout card = bareCard();
+
     card.addView(caption(MotoI18n.t("On the road")));
     // System pop-ups cover the map; RYDNEX shows the same notifications in its own banner. Needs root.
     SharedPreferences prefs = getSharedPreferences("moto", MODE_PRIVATE);
@@ -771,6 +839,9 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
                                  prefs.edit().putBoolean("hide_popups", on).apply();
                                  MotoRoot.run("settings put global heads_up_notifications_enabled " + (on ? 0 : 1));
                                });
+
+    setRowEnabled(popups, false, null);
+
     double meters = 0;
     long from = MotoTripsActivity.startOfWeek();
     for (MotoTrips.Trip t : MotoTrips.get(this).load())
@@ -778,28 +849,27 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         meters += t.meters;
     addSetupRow(card, MotoI18n.t("Trips this week"), MotoTripsActivity.km(meters) + MotoI18n.t(" · auto recorded"), mColors.textDim,
                 button(MotoI18n.t("Open"), false, v -> startActivity(new Intent(this, MotoTripsActivity.class))));
-    View divider = card.getChildAt(card.indexOfChild(popups) + 1);
-    popups.setVisibility(View.GONE);
-    divider.setVisibility(View.GONE);
+
     MotoRoot.check(granted -> {
-      if (isFinishing())
-        return;
-      popups.setVisibility(granted ? View.VISIBLE : View.GONE);
-      divider.setVisibility(granted ? View.VISIBLE : View.GONE);
+      if (!isFinishing())
+        setRowEnabled(popups, granted, v -> toggleChildSwitch(popups));
     });
+
     return card;
   }
 
   @NonNull
-  private View addSwitchRow(@NonNull LinearLayout card, @NonNull String title, @NonNull String sub, boolean value,
+  private View addSwitchRow(@NonNull LinearLayout card, @NonNull String title, @NonNull String sub, boolean value, 
                             @NonNull BoolSink sink)
   {
     SwitchCompat sw = new SwitchCompat(this);
     sw.setChecked(value);
     sw.setScaleX(1.25f);
     sw.setScaleY(1.25f);
+
     sw.setOnCheckedChangeListener((b, on) -> sink.set(on));
     View row = addSetupRow(card, title, sub, mColors.textDim, sw);
+
     row.setOnClickListener(v -> sw.toggle());
     return row;
   }
@@ -1689,6 +1759,45 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     return t;
   }
 
+  private void setRowEnabled(@NonNull View row, boolean enabled, @Nullable View.OnClickListener onClick)
+  {
+    row.setEnabled(enabled);
+    row.setAlpha(enabled ? 1.0f : 0.5f);
+    row.setOnClickListener(enabled ? onClick : null);
+    setChildrenEnabled(row, enabled);
+  }
+
+  private void setChildrenEnabled(@NonNull View view, boolean enabled)
+  {
+    if (view instanceof ViewGroup)
+    {
+      ViewGroup vg = (ViewGroup) view;
+      for (int i = 0; i < vg.getChildCount(); i++)
+      {
+        View child = vg.getChildAt(i);
+        child.setEnabled(enabled);
+        setChildrenEnabled(child, enabled);
+      }
+    }
+  }
+
+  private void toggleChildSwitch(@NonNull View row)
+  {
+    if (row instanceof ViewGroup)
+    {
+      ViewGroup vg = (ViewGroup) row;
+      for (int i = 0; i < vg.getChildCount(); i++)
+      {
+        View child = vg.getChildAt(i);
+        if (child instanceof SwitchCompat)
+        {
+          ((SwitchCompat) child).toggle();
+          return;
+        }
+      }
+    }
+  }
+
   /// A 64 dp row: title and one line under it, the action on the right; rows after the first get a divider.
   @NonNull
   private View addSetupRow(@NonNull LinearLayout card, @NonNull String title, @NonNull String sub, int subColor,
@@ -1727,6 +1836,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     lp.rightMargin = action instanceof SwitchCompat ? dp(8) : plainText ? dp(18) : 0;
     row.addView(action, lp);
     card.addView(row);
+
     return row;
   }
 
@@ -1775,6 +1885,17 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
           return;
         }
         break;
+      case PERSISTENT_DATA:
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !android.os.Environment.isExternalStorageManager())
+        {
+          mPendingFeature = null;
+          mAwaitingPersistentData = true;
+          Intent intent = new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                    android.net.Uri.parse("package:" + getPackageName()));
+          startActivity(intent);
+          return;
+        }
+        break;
       default: break;
       }
       mSetupPermissions.launch(MotoSetup.permissionsFor(f));
@@ -1800,6 +1921,10 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       return;
     case VOICE_COMMANDS:
       MotoSetup.setWanted(this, f, true);
+      return;
+    case PERSISTENT_DATA:
+      MotoSetup.setWanted(this, f, true);
+      MotoPersistentData.backup(this);
       return;
     default: MotoSetup.setWanted(this, f, true);
     }

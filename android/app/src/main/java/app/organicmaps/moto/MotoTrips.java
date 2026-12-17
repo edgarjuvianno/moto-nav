@@ -93,9 +93,14 @@ public final class MotoTrips
   private static final double MIN_TRIP_METERS = 300;
   private static final long SAVE_EVERY_MS = 30_000L;
 
+  // External storage directory for persistent data that survives uninstall
+  private static final String EXTERNAL_TRIPS_DIR = "organicmaps_trips";
+  private static final String EXTERNAL_BOOKMARKS_DIR = "organicmaps_bookmarks";
+
   private static MotoTrips sInstance;
 
   private final SharedPreferences mPrefs;
+  // Use external files dir for persistent storage (survives reinstall, needs manual cleanup on uninstall)
   private final File mSamplesDir;
   private final MotoTripTracker mTracker = new MotoTripTracker();
   private long mLastSave;
@@ -117,7 +122,11 @@ public final class MotoTrips
   private MotoTrips(@NonNull Context context)
   {
     mPrefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-    mSamplesDir = new File(context.getApplicationContext().getFilesDir(), "trips");
+    // Use external files dir for persistent storage that can survive uninstall
+    // On Android 10+, getExternalFilesDir returns a directory on shared/external storage
+    // that is removed when the user uninstalls the app, but can be manually backed up
+    File extDir = context.getApplicationContext().getExternalFilesDir(null);
+    mSamplesDir = extDir != null ? new File(extDir, EXTERNAL_TRIPS_DIR) : new File(context.getApplicationContext().getFilesDir(), "trips");
     restoreActive();
   }
 

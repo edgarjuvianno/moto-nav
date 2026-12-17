@@ -74,6 +74,7 @@ import app.organicmaps.routing.RoutingErrorDialogFragment;
 import app.organicmaps.routing.RoutingPlanController;
 import app.organicmaps.routing.RoutingPlanFragment;
 import app.organicmaps.routing.RoutingPlanViewModel;
+import app.organicmaps.moto.MotoPersistentData;
 import app.organicmaps.sdk.ChoosePositionMode;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Map;
@@ -1183,6 +1184,11 @@ public class MwmActivity extends BaseMwmFragmentActivity
     MwmApplication.from(this).getSensorHelper().removeListener(this);
     dismissLocationErrorDialog();
     dismissAlertDialog();
+
+    // Back up persistent data to the public directory so it survives uninstall.
+    if (MotoPersistentData.isActive(this))
+      MotoPersistentData.backup(this);
+
     super.onPause();
   }
 

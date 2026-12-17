@@ -8,6 +8,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.os.Build;
+import android.os.Environment;
 import androidx.annotation.NonNull;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
@@ -57,7 +58,11 @@ public final class MotoSetup
              MotoI18n.t("Press redial on your intercom to start a voice command instead of calling."),
              new String[] {MotoI18n.t("✓ Android asks to let RYDNEX handle outgoing calls"),
                            MotoI18n.t("✓ Call history: removes the fake redial call it catches"),
-                           MotoI18n.t("✕ Never uploads or shares your calls. Turn off any time.")});
+                           MotoI18n.t("✕ Never uploads or shares your calls. Turn off any time.")}),
+    PERSISTENT_DATA(MotoI18n.t("Persistent Data"), MotoI18n.t("All file access"), "all file access", "persistent_data",
+             MotoI18n.t("Prevent auto-removal of your downloaded maps, trips, bookmarks, etc."),
+             new String[] {MotoI18n.t("✓ All file access: Android asks to let RYDNEX access all files"),
+                           MotoI18n.t("✕ Nothing leaves this head unit. Turn off any time.")});
 
     public final String title;
     /// What it needs, shown under the title while off.
@@ -117,6 +122,8 @@ public final class MotoSetup
     case MUSIC: return NotificationManagerCompat.getEnabledListenerPackages(c).contains(c.getPackageName());
     case PHONE_LINK: return granted(c, nearbyPermissions());
     case INTERCOM: return granted(c, callLogPermissions()) && holdsRole(c, RoleManager.ROLE_CALL_REDIRECTION);
+    case PERSISTENT_DATA: return Build.VERSION.SDK_INT < Build.VERSION_CODES.R
+      || Environment.isExternalStorageManager();
     }
     return false;
   }
