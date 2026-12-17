@@ -10,9 +10,14 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.FilenameFilter;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Persistent data that survives app uninstall.
@@ -205,6 +210,34 @@ public final class MotoPersistentData
       CompletableFuture<Void> future = sPendingRestore;
       sPendingRestore = null;
       return future;
+    }
+  }
+
+  /**
+   * Blocks until a pending async restore finishes. Only for the rare cold-start path
+   * that must touch native code before the normal Splash init sequence (see
+   * MotoSettingsActivity); the copies involved are small and local.
+   */
+  public static void awaitPendingRestore()
+  {
+    CompletableFuture<Void> future = takePendingRestore();
+    if (future == null)
+      return;
+    try
+    {
+      future.get(60, TimeUnit.SECONDS);
+    }
+    catch (InterruptedException e)
+    {
+      Thread.currentThread().interrupt();
+    }
+    catch (ExecutionException e)
+    {
+      Logger.e(TAG, "Persistent data restore failed", e.getCause());
+    }
+    catch (TimeoutException e)
+    {
+      Logger.e(TAG, "Persistent data restore timed out");
     }
   }
 
@@ -423,6 +456,26 @@ public final class MotoPersistentData
   public static boolean hasBackup(@NonNull Context context)
   {
     return existingBackupDir(context) != null;
+  }
+
+  /**
+   * Existing persistent roots (current name first, then the legacy one), for
+   * listing/measuring/clearing the backup from settings. Never creates anything.
+   */
+  @NonNull
+  public static List<File> backupRoots(@NonNull Context context)
+  {
+    List<File> roots = new ArrayList<>();
+    File root = publicRoot(context);
+    if (root == null)
+      return roots;
+    for (String name : new String[] {ROOT_DIR_NAME, LEGACY_ROOT_DIR_NAME})
+    {
+      File dir = new File(root, name);
+      if (dir.isDirectory())
+        roots.add(dir);
+    }
+    return roots;
   }
 
   // First of the current/legacy persistent dirs that actually holds files, else null.

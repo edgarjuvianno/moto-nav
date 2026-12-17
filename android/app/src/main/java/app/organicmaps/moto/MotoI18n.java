@@ -903,6 +903,23 @@ public final class MotoI18n
            "Ya, pulihkan sekarang");
     ID.put("Data restored. Restarting app…",
            "Data dipulihkan. Memulai ulang aplikasi…");
+    ID.put("Cache", "Cache");
+    ID.put("Backup", "Cadangan");
+    ID.put("Total", "Total");
+    ID.put("Clear cache", "Hapus cache");
+    ID.put("Cache cleared", "Cache dihapus");
+    ID.put("Clear backup", "Hapus backup");
+    ID.put("Backup cleared", "Backup dihapus");
+    ID.put("No backup data", "Belum ada data backup");
+    ID.put("Places", "Tempat");
+    ID.put("Trip plans", "Rencana perjalanan");
+    ID.put("Trips data", "Data perjalanan");
+    ID.put("Trips files", "Berkas perjalanan");
+    ID.put("Voices", "Suara");
+    ID.put("Preview tiles and temporary files will be downloaded again if needed.",
+           "Tile pratinjau dan file sementara akan diunduh lagi bila diperlukan.");
+    ID.put("The restore point in Documents/RydnexPersistent will be deleted. New backups are made on the next save.",
+           "Titik restore di Documents/RydnexPersistent akan dihapus. Backup baru dibuat pada penyimpanan berikutnya.");
   }
 
   private MotoI18n() {}

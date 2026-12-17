@@ -1,6 +1,7 @@
 package app.organicmaps.moto;
 
 import app.organicmaps.BuildConfig;
+import app.organicmaps.MwmApplication;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
@@ -48,8 +49,10 @@ import app.organicmaps.sdk.downloader.CountryItem;
 import app.organicmaps.sdk.downloader.MapManager;
 import app.organicmaps.sdk.sound.TtsPlayer;
 import app.organicmaps.sdk.util.Config;
+import app.organicmaps.sdk.util.log.Logger;
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.IOException;
 import java.io.FileReader;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -63,15 +66,17 @@ import java.util.Map;
 public final class MotoSettingsActivity extends AppCompatActivity implements MotoVoices.Listener
 {
   // Rail pages, in rail order.
-  private static String[] PAGES = {MotoI18n.t("Setup"), MotoI18n.t("Phone link"), MotoI18n.t("Voice"), MotoI18n.t("Display"), MotoI18n.t("Maps"), MotoI18n.t("About")};
+  private static String[] PAGES = {MotoI18n.t("Setup"), MotoI18n.t("Phone link"), MotoI18n.t("Voice"), MotoI18n.t("Display"), MotoI18n.t("Maps"), MotoI18n.t("Storage"), MotoI18n.t("About")};
   private static final int PAGE_SETUP = 0;
   private static final int PAGE_PHONE_LINK = 1;
   private static final int PAGE_VOICE = 2;
   private static final int PAGE_RIDE = BuildConfig.MOTO_ROOTED ? 3 : -1;
   private static final int PAGE_DISPLAY = BuildConfig.MOTO_ROOTED ? 4 : 3;
   private static final int PAGE_MAPS = BuildConfig.MOTO_ROOTED ? 5 : 4;
-  private static final int PAGE_ABOUT = BuildConfig.MOTO_ROOTED ? 6 : 5;
+  private static final int PAGE_STORAGE = BuildConfig.MOTO_ROOTED ? 6 : 5;
+  private static final int PAGE_ABOUT = BuildConfig.MOTO_ROOTED ? 7 : 6;
   private static final String KEY_RESTORE_PROMPT_SHOWN = "restore_prompt_shown";
+  private static final String TAG = "MotoSettingsActivity";
 
   static {
     // Check if device is rooted and add "Ride" page to the list of pages if it is.
@@ -86,6 +91,9 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private static final String KEY_PAGE = "page";
   private final View[] mPages = new View[PAGES.length];
   private final TextView[] mRailItems = new TextView[PAGES.length];
+  private ScrollView mRailScroll;
+  private View mRailTopFade;
+  private View mRailBottomFade;
   private int mPage = -1;
   private View mSetupDot;
   private LinearLayout mNeededCard;
@@ -168,6 +176,14 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private TextView mMapsCaption;
   private TextView mUpdateAll;
   private TextView mStorage;
+  private TextView mStorageMaps;
+  private TextView mStorageTrips;
+  private TextView mStorageVoices;
+  private TextView mStorageCache;
+  private TextView mStorageTotal;
+  private LinearLayout mBackupCard;
+  private LinearLayout mBackupRows;
+  private TextView mClearBackup;
   @Nullable
   private MotoIslands mIsland;
   private int mMapsSlot;
@@ -210,6 +226,24 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   protected void onCreate(Bundle savedInstanceState)
   {
     super.onCreate(savedInstanceState);
+
+    // The pages below call native Framework APIs while building (e.g. nativeGet3dMode
+    // on the Maps page), which crashes if the core was never initialized -- e.g. when
+    // Android restores this activity after process death without going through Splash.
+    MwmApplication app = MwmApplication.from(this);
+    if (!app.getOrganicMaps().arePlatformAndCoreInitialized())
+    {
+      MotoPersistentData.awaitPendingRestore();
+      try
+      {
+        app.initOrganicMaps(null);
+      }
+      catch (IOException e)
+      {
+        Logger.e(TAG, "Failed to initialize the app", e);
+      }
+    }
+
     WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
     mColors = MotoColors.of(this);
 
@@ -248,6 +282,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       mPages[PAGE_RIDE] = ridePage();
     mPages[PAGE_DISPLAY] = page(themeCard(), splashCard());
     mPages[PAGE_MAPS] = mapsPage();
+    mPages[PAGE_STORAGE] = storagePage();
     mPages[PAGE_ABOUT] = page(updateCard(), statusCard());
     for (View page : mPages)
       pages.addView(page);
@@ -292,7 +327,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     bg.setColor(mColors.dark ? 0xFF121418 : 0xFFF5F6F8);
     float r = dp(20);
     bg.setCornerRadii(new float[] {0, 0, r, r, 0, 0, 0, 0});
-    rail.setBackground(bg);
     for (int i = 0; i < PAGES.length; i++)
     {
       int index = i;
@@ -300,7 +334,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       item.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
       item.setLineSpacing(0, 0.95f);
       item.setGravity(Gravity.CENTER_VERTICAL);
-      item.setMinHeight(dp(43));
+      item.setMinHeight(dp(40));
       item.setPadding(dp(12), dp(3), dp(4), dp(3));
       item.setOnClickListener(v -> showPage(index));
       mRailItems[i] = item;
@@ -320,7 +354,58 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       lp.bottomMargin = dp(1);
       rail.addView(slot, lp);
     }
-    return rail;
+    // Eight items do not fit shorter screens: the rail itself scrolls, with the
+    // rounded background fixed to the viewport instead of scrolling with content.
+    // Edge fades over the half-visible next item are the cue that more entries wait.
+    int railBg = mColors.dark ? 0xFF121418 : 0xFFF5F6F8;
+    mRailScroll = new ScrollView(this)
+    {
+      @Override
+      protected void onScrollChanged(int l, int t, int oldl, int oldt)
+      {
+        super.onScrollChanged(l, t, oldl, oldt);
+        updateRailFades();
+      }
+    };
+    mRailScroll.setVerticalScrollBarEnabled(false);
+    mRailScroll.addView(rail);
+
+    android.widget.FrameLayout container = new android.widget.FrameLayout(this);
+    container.setBackground(bg);
+    container.addView(mRailScroll, new android.widget.FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    mRailBottomFade = railFade(railBg, true);
+    android.widget.FrameLayout.LayoutParams bottomLp = new android.widget.FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, dp(22));
+    bottomLp.gravity = Gravity.BOTTOM;
+    container.addView(mRailBottomFade, bottomLp);
+    mRailTopFade = railFade(railBg, false);
+    android.widget.FrameLayout.LayoutParams topLp = new android.widget.FrameLayout.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT, dp(22));
+    topLp.gravity = Gravity.TOP;
+    container.addView(mRailTopFade, topLp);
+    mRailScroll.post(this::updateRailFades);
+    return container;
+  }
+
+  @NonNull
+  private View railFade(int bgColor, boolean bottom)
+  {
+    GradientDrawable fade = new GradientDrawable(
+        bottom ? GradientDrawable.Orientation.TOP_BOTTOM : GradientDrawable.Orientation.BOTTOM_TOP,
+        new int[] {0x00000000, bgColor});
+    View v = new View(this);
+    v.setBackground(fade);
+    v.setClickable(false);
+    return v;
+  }
+
+  private void updateRailFades()
+  {
+    if (mRailScroll == null || mRailTopFade == null || mRailBottomFade == null)
+      return;
+    mRailTopFade.setVisibility(mRailScroll.canScrollVertically(-1) ? View.VISIBLE : View.GONE);
+    mRailBottomFade.setVisibility(mRailScroll.canScrollVertically(1) ? View.VISIBLE : View.GONE);
   }
 
   /// One rail page: a card per column, the page scrolls until its cards are redesigned to fit.
@@ -356,6 +441,24 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       item.setBackground(on ? MotoColors.rounded(mColors.dark ? 0xFF3A1216 : 0xFFFBE3E4, dp(14)) : null);
       item.setTextColor(on ? mColors.accent : mColors.textDim);
       item.setTypeface(on ? Typeface.DEFAULT_BOLD : Typeface.create("sans-serif-medium", Typeface.NORMAL));
+    }
+
+    // Keep the selected rail item on screen (e.g. About restored as the first page).
+    if (mRailScroll != null)
+    {
+      TextView selected = mRailItems[index];
+      mRailScroll.post(() -> {
+        if (selected.getHeight() == 0)
+          return;
+        int[] itemLoc = new int[2];
+        int[] scrollLoc = new int[2];
+        selected.getLocationOnScreen(itemLoc);
+        mRailScroll.getLocationOnScreen(scrollLoc);
+        int top = itemLoc[1] - scrollLoc[1] + mRailScroll.getScrollY();
+        if (top < mRailScroll.getScrollY()
+            || top + selected.getHeight() > mRailScroll.getScrollY() + mRailScroll.getHeight())
+          mRailScroll.smoothScrollTo(0, Math.max(0, top - dp(6)));
+      });
     }
 
     if (index == PAGE_SETUP)
@@ -1030,6 +1133,131 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     return page;
   }
 
+  @NonNull
+  private View storagePage()
+  {
+    View page = page(storageCard(), backupCard());
+    refreshStorage();
+    return page;
+  }
+
+  @NonNull
+  private LinearLayout storageCard()
+  {
+    LinearLayout card = bareCard();
+    card.addView(caption(MotoI18n.t("Storage")));
+    mStorageMaps = storageRow(card, MotoI18n.t("Maps"), false);
+    mStorageTrips = storageRow(card, MotoI18n.t("Trips"), false);
+    mStorageVoices = storageRow(card, MotoI18n.t("Voices"), false);
+    mStorageCache = storageRow(card, MotoI18n.t("Cache"), false);
+    mStorageTotal = storageRow(card, MotoI18n.t("Total"), true);
+    TextView clear = button(MotoI18n.t("Clear cache"), false, v -> confirmClearCache());
+    LinearLayout.LayoutParams lp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+    lp.topMargin = dp(8);
+    card.addView(clear, lp);
+    return card;
+  }
+
+  @NonNull
+  private LinearLayout backupCard()
+  {
+    mBackupCard = bareCard();
+    mBackupCard.addView(caption(MotoI18n.t("Backup")));
+    mBackupRows = column();
+    mBackupCard.addView(mBackupRows);
+    mClearBackup = button(MotoI18n.t("Clear backup"), false, v -> confirmClearBackup());
+    LinearLayout.LayoutParams lp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+    lp.topMargin = dp(8);
+    mBackupCard.addView(mClearBackup, lp);
+    mBackupCard.setVisibility(View.GONE);
+    return mBackupCard;
+  }
+
+  @NonNull
+  private TextView storageRow(@NonNull LinearLayout card, @NonNull String title, boolean bold)
+  {
+    TextView v = text("…", 16, bold, bold ? mColors.text : mColors.textDim);
+    addSetupRow(card, title, "", mColors.textDim, v);
+    return v;
+  }
+
+  private void refreshStorage()
+  {
+    MotoStorage.request(this, this::applyStorageSnapshot);
+  }
+
+  private void applyStorageSnapshot(@NonNull MotoStorage.Snapshot s)
+  {
+    if (isFinishing() || isDestroyed() || mStorageMaps == null)
+      return;
+    mStorageMaps.setText(MotoStorage.format(s.maps));
+    mStorageTrips.setText(MotoStorage.format(s.trips));
+    mStorageVoices.setText(MotoStorage.format(s.voices));
+    mStorageCache.setText(MotoStorage.format(s.cache));
+    mStorageTotal.setText(MotoStorage.format(s.total));
+
+    mBackupCard.setVisibility(s.backupVisible ? View.VISIBLE : View.GONE);
+    if (!s.backupVisible)
+      return;
+    mBackupRows.removeAllViews();
+    if (s.backupEntries.isEmpty())
+    {
+      mBackupRows.addView(text(MotoI18n.t("No backup data"), 16, false, mColors.text));
+      mClearBackup.setVisibility(View.GONE);
+      return;
+    }
+    for (Map.Entry<String, Long> e : s.backupEntries.entrySet())
+    {
+      TextView v = text(MotoStorage.format(e.getValue()), 16, false, mColors.textDim);
+      addSetupRow(mBackupRows, backupLabel(e.getKey()), "", mColors.textDim, v);
+    }
+    TextView total = text(MotoStorage.format(s.backupTotal), 16, true, mColors.text);
+    addSetupRow(mBackupRows, MotoI18n.t("Total"), "", mColors.textDim, total);
+    mClearBackup.setVisibility(View.VISIBLE);
+  }
+
+  @NonNull
+  private static String backupLabel(@NonNull String entry)
+  {
+    switch (entry)
+    {
+    case "bookmarks": return MotoI18n.t("Bookmarks");
+    case "places": return MotoI18n.t("Places");
+    case "plans": return MotoI18n.t("Trip plans");
+    case "trips": return MotoI18n.t("Trips data");
+    case "trips_files": return MotoI18n.t("Trips files");
+    case "voices": return MotoI18n.t("Voices");
+    case "maps": return MotoI18n.t("Maps");
+    default: return entry;
+    }
+  }
+
+  private void confirmClearCache()
+  {
+    sheet(MotoI18n.t("Clear cache"),
+          MotoI18n.t("Preview tiles and temporary files will be downloaded again if needed."),
+          new String[0],
+          MotoI18n.t("Clear cache"),
+          () -> MotoStorage.clearCache(this, () -> {
+            Toast.makeText(this, MotoI18n.t("Cache cleared"), Toast.LENGTH_SHORT).show();
+            refreshStorage();
+          }));
+  }
+
+  private void confirmClearBackup()
+  {
+    sheet(MotoI18n.t("Clear backup"),
+          MotoI18n.t("The restore point in Documents/RydnexPersistent will be deleted. New backups are made on the next save."),
+          new String[0],
+          MotoI18n.t("Clear backup"),
+          () -> MotoStorage.clearBackup(this, () -> {
+            Toast.makeText(this, MotoI18n.t("Backup cleared"), Toast.LENGTH_SHORT).show();
+            refreshStorage();
+          }));
+  }
+
   static final String KEY_MAPS_AUTO_UPDATE = "maps_auto_update";
 
   static boolean isMapsAutoUpdate(@NonNull Context c)
@@ -1149,6 +1377,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         }
     StatFs fs = new StatFs(Environment.getDataDirectory().getPath());
     mStorage.setText(String.format(Locale.ENGLISH, "%.1f GB", fs.getAvailableBytes() / 1e9) + MotoI18n.t(" free"));
+    refreshStorage();
   }
 
   @NonNull
