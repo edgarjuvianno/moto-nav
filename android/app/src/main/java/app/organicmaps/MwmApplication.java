@@ -10,6 +10,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.annotation.UiThread;
@@ -40,7 +42,9 @@ import app.organicmaps.sdk.wear.WearBridge;
 import app.organicmaps.util.ThemeSwitcher;
 import app.organicmaps.util.Utils;
 import app.organicmaps.moto.MotoPersistentData;
+import app.organicmaps.sdk.bookmarks.data.BookmarkManager;
 import java.io.IOException;
+import java.util.concurrent.CompletableFuture;
 import java.lang.ref.WeakReference;
 
 public class MwmApplication extends Application implements Application.ActivityLifecycleCallbacks
@@ -126,16 +130,18 @@ public class MwmApplication extends Application implements Application.ActivityL
     app.organicmaps.moto.MotoI18n.init(this);
     Logger.i(TAG, "Initializing application");
 
-    // Restore persistent data (maps, bookmarks, trips, plans) BEFORE OMcore initializes
-    // so bookmarks & maps are immediately loaded on the very first launch after reinstall.
-    if (MotoPersistentData.isActive(this))
-      MotoPersistentData.restore(this);
-
     sInstance = this;
 
     PreferenceManager.setDefaultValues(this, R.xml.prefs_main, false);
     mOrganicMaps = new OrganicMaps(getApplicationContext(), BuildConfig.FLAVOR, BuildConfig.APPLICATION_ID,
                                    BuildConfig.VERSION_CODE, BuildConfig.VERSION_NAME);
+
+    // Restore persistent data (bookmarks, places, trips, plans) in the background;
+    // initOrganicMaps() waits for it before the core loads bookmarks.
+    MotoPersistentData.restoreAsync(this);
+
+    // Back up native bookmarks whenever they change; places/trips/plans back up on save.
+    BookmarkManager.INSTANCE.addCategoriesUpdatesListener(() -> MotoPersistentData.backup(this));
 
     DownloaderNotifier.createNotificationChannel(this);
     initNavigationService();
@@ -159,6 +165,34 @@ public class MwmApplication extends Application implements Application.ActivityL
   public boolean initOrganicMaps(@Nullable Runnable onComplete) throws IOException
   {
     ThemeSwitcher.INSTANCE.initialize(this);
+
+    // The core reads bookmarks from disk during init, so a pending background
+    // restore must land first. Chain init onto it instead of blocking this thread.
+    CompletableFuture<Void> pendingRestore = MotoPersistentData.takePendingRestore();
+    if (pendingRestore != null)
+    {
+      pendingRestore.whenComplete((ignored, error) -> new Handler(Looper.getMainLooper()).post(() -> {
+        if (error != null)
+          Logger.e(TAG, "Persistent data restore failed", error);
+        try
+        {
+          initOrganicMapsNow(onComplete);
+        }
+        catch (IOException e)
+        {
+          // Callers cannot be notified asynchronously (SplashActivity shows its fatal-error
+          // dialog only for a synchronous throw), so this can only be logged.
+          Logger.e(TAG, "Failed to initialize the app", e);
+        }
+      }));
+      return true;
+    }
+
+    return initOrganicMapsNow(onComplete);
+  }
+
+  private boolean initOrganicMapsNow(@Nullable Runnable onComplete) throws IOException
+  {
     return mOrganicMaps.init(() -> {
       ThemeSwitcher.INSTANCE.synchronizeApplicationTheme();
       ProcessLifecycleOwner.get().getLifecycle().addObserver(mProcessLifecycleObserver);

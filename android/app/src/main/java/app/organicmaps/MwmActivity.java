@@ -1185,10 +1185,6 @@ public class MwmActivity extends BaseMwmFragmentActivity
     dismissLocationErrorDialog();
     dismissAlertDialog();
 
-    // Back up persistent data to the public directory so it survives uninstall.
-    if (MotoPersistentData.isActive(this))
-      MotoPersistentData.backup(this);
-
     super.onPause();
   }
 

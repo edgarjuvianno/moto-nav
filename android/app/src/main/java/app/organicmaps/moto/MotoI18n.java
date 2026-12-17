@@ -892,9 +892,17 @@ public final class MotoI18n
            "Data Persisten");
     ID.put("All file access",
            "Akses ke semua file");
-    ID.put("Prevent auto-removal of your downloaded maps, trips, bookmarks, etc.",
-           "Cegah penghapusan otomatis peta yang Anda unduh, perjalanan, bookmark, dll.");
+    ID.put("Prevent auto-removal of your trips, plans, and bookmarks.",
+           "Cegah penghapusan otomatis perjalanan, rencana, dan penanda Anda.");
     ID.put("✓ All file access: Android asks to let RYDNEX access all files", "✓ Akses ke semua file: Android meminta izin agar RYDNEX dapat mengakses semua file");
+    ID.put("Backup detected",
+           "Cadangan terdeteksi");
+    ID.put("Backup data detected in RydnexPersistent. Want to restore now?",
+           "Data backup terdeteksi di RydnexPersistent. Mau restore sekarang?");
+    ID.put("Yes, restore now",
+           "Ya, pulihkan sekarang");
+    ID.put("Data restored. Restarting app…",
+           "Data dipulihkan. Memulai ulang aplikasi…");
   }
 
   private MotoI18n() {}

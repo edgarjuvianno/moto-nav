@@ -88,7 +88,9 @@ public final class MotoPlaces
     catch (JSONException ignored)
     {
     }
-    prefs(c).edit().putString(KEY, arr.toString()).apply();
+    // commit(), not apply(): backup() copies the prefs file and must see the new content.
+    prefs(c).edit().putString(KEY, arr.toString()).commit();
+    MotoPersistentData.backup(c);
   }
 
   public static void add(@NonNull Context c, @NonNull Place place)

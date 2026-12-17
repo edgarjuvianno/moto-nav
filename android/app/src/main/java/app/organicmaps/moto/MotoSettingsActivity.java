@@ -71,6 +71,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private static final int PAGE_DISPLAY = BuildConfig.MOTO_ROOTED ? 4 : 3;
   private static final int PAGE_MAPS = BuildConfig.MOTO_ROOTED ? 5 : 4;
   private static final int PAGE_ABOUT = BuildConfig.MOTO_ROOTED ? 6 : 5;
+  private static final String KEY_RESTORE_PROMPT_SHOWN = "restore_prompt_shown";
 
   static {
     // Check if device is rooted and add "Ride" page to the list of pages if it is.
@@ -94,6 +95,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   // Music controls sent the rider to Android's notification access page.
   private boolean mAwaitingMusic;
   private boolean mAwaitingPersistentData;
+  private boolean mAwaitingRestore;
+  private Boolean mRootGranted;
   private final ActivityResultLauncher<String[]> mSetupPermissions =
       registerForActivityResult(new ActivityResultContracts.RequestMultiplePermissions(), result -> {
         MotoSetup.Feature feature = mPendingFeature;
@@ -354,6 +357,45 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       item.setTextColor(on ? mColors.accent : mColors.textDim);
       item.setTypeface(on ? Typeface.DEFAULT_BOLD : Typeface.create("sans-serif-medium", Typeface.NORMAL));
     }
+
+    if (index == PAGE_SETUP)
+      maybePromptRestore();
+  }
+
+  private void maybePromptRestore()
+  {
+    SharedPreferences prefs = getSharedPreferences("moto", MODE_PRIVATE);
+    if (prefs.getBoolean(KEY_RESTORE_PROMPT_SHOWN, false) || mAwaitingPersistentData)
+      return;
+    if (MotoSetup.isOn(this, MotoSetup.Feature.PERSISTENT_DATA))
+      return;
+    if (!MotoPersistentData.hasBackup(this))
+      return;
+
+    prefs.edit().putBoolean(KEY_RESTORE_PROMPT_SHOWN, true).apply();
+
+    sheet(MotoI18n.t("Backup detected"),
+          MotoI18n.t("Backup data detected in RydnexPersistent. Want to restore now?"),
+          new String[0],
+          MotoI18n.t("Yes, restore now"),
+          () -> {
+            mAwaitingRestore = true;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager())
+            {
+              mAwaitingPersistentData = true;
+              Intent intent = new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                                         android.net.Uri.parse("package:" + getPackageName()));
+              startActivity(intent);
+            }
+            else
+            {
+              MotoSetup.setWanted(this, MotoSetup.Feature.PERSISTENT_DATA, true);
+              mAwaitingRestore = false;
+              MotoPersistentData.restoreForced(this);
+              Toast.makeText(this, MotoI18n.t("Data restored. Restarting app…"), Toast.LENGTH_SHORT).show();
+              restartApp();
+            }
+          });
   }
 
   @Override
@@ -379,9 +421,51 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     {
       mAwaitingPersistentData = false;
       if (MotoSetup.granted(this, MotoSetup.Feature.PERSISTENT_DATA))
-        onFeatureAllowed(MotoSetup.Feature.PERSISTENT_DATA);
+      {
+        MotoSetup.setWanted(this, MotoSetup.Feature.PERSISTENT_DATA, true);
+        if (mAwaitingRestore)
+        {
+          mAwaitingRestore = false;
+          MotoPersistentData.restoreForced(this);
+          Toast.makeText(this, MotoI18n.t("Data restored. Restarting app…"), Toast.LENGTH_SHORT).show();
+          restartApp();
+          return;
+        }
+      }
+      else
+      {
+        mAwaitingRestore = false;
+        // User tapped "restore now" but denied the permission: ask again next visit.
+        getSharedPreferences("moto", MODE_PRIVATE).edit()
+            .putBoolean(KEY_RESTORE_PROMPT_SHOWN, false).apply();
+      }
     }
     renderSetup();
+    if (BuildConfig.MOTO_ROOTED)
+    {
+      Boolean previousGranted = mRootGranted;
+      MotoRoot.recheck(granted -> {
+        if (isFinishing() || isDestroyed())
+          return;
+        boolean changed = previousGranted == null || previousGranted != granted;
+        mRootGranted = granted;
+        renderSetup();
+        // Rebuilding the page loses scroll/interaction state, so only do it when
+        // the root verdict actually changed since the previous resume.
+        if (!changed || PAGE_RIDE < 0 || mPages[PAGE_RIDE] == null)
+          return;
+        android.view.ViewGroup parent = (android.view.ViewGroup) mPages[PAGE_RIDE].getParent();
+        if (parent == null)
+          return;
+        int idx = parent.indexOfChild(mPages[PAGE_RIDE]);
+        if (idx < 0)
+          return;
+        parent.removeViewAt(idx);
+        mPages[PAGE_RIDE] = ridePage();
+        mPages[PAGE_RIDE].setVisibility(mPage == PAGE_RIDE ? View.VISIBLE : View.GONE);
+        parent.addView(mPages[PAGE_RIDE], idx);
+      });
+    }
     renderMaps();
     mMapsSlot = MapManager.nativeSubscribe(new MapManager.StorageCallback() {
       @Override
@@ -475,7 +559,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     l.addView(notGrantedInfo);
 
     MotoRoot.check(granted -> {
-      if (!isFinishing())
+      if (!isFinishing() && !isDestroyed())
         notGrantedInfo.setVisibility(granted ? View.GONE : View.VISIBLE);
     });
 
@@ -1648,6 +1732,14 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     return t;
   }
 
+  private boolean hasAnyInstalledVoice()
+  {
+    for (MotoVoices.Voice v : MotoVoices.CATALOG)
+      if (MotoVoices.isInstalled(this, v))
+        return true;
+    return false;
+  }
+
   private void renderSetup()
   {
     if (mNeededCard == null)
@@ -1682,7 +1774,9 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         action = text("✓", 16, true, mColors.ok);
       else
       {
-        String label = item == MotoSetup.Item.VOICE ? MotoI18n.t("Download") : item == MotoSetup.Item.HOME ? MotoI18n.t("Set") : MotoI18n.t("Allow");
+        String label = item == MotoSetup.Item.VOICE
+                         ? (hasAnyInstalledVoice() ? MotoI18n.t("Use") : MotoI18n.t("Download"))
+                         : item == MotoSetup.Item.HOME ? MotoI18n.t("Set") : MotoI18n.t("Allow");
         action = button(label, item.required, v -> fixSetup(item));
       }
       addSetupRow(mNeededCard, item.title, item.description, mColors.textDim, action);
@@ -1924,7 +2018,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       return;
     case PERSISTENT_DATA:
       MotoSetup.setWanted(this, f, true);
-      MotoPersistentData.backup(this);
       return;
     default: MotoSetup.setWanted(this, f, true);
     }

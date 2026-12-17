@@ -3,13 +3,14 @@ package app.organicmaps.moto;
 import android.content.Context;
 import android.os.Environment;
 import androidx.annotation.NonNull;
-import app.organicmaps.sdk.settings.StoragePathManager;
+import androidx.annotation.Nullable;
 import app.organicmaps.sdk.util.log.Logger;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.io.FilenameFilter;
 import java.io.IOException;
-import java.nio.channels.FileChannel;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -17,27 +18,33 @@ import java.util.concurrent.Executors;
  * Persistent data that survives app uninstall.
  *
  * When {@link MotoSetup.Feature#PERSISTENT_DATA} is on and granted (MANAGE_EXTERNAL_STORAGE),
- * user data (downloaded maps, bookmarks, recorded trips, trip planner plans) is copied to a
- * public directory on external storage that Android does NOT delete on uninstall.
+ * user data (bookmarks, saved places, recorded trips, trip planner plans) is copied
+ * to a public directory on external storage that Android does NOT delete on uninstall.
  *
  * On first launch after a re-install, data is restored from the public directory back to the
  * app-private storage so the app keeps working as before.
  */
 public final class MotoPersistentData
 {
-  private static final String TAG = "MotoPersistentData";
+  private static final String TAG = "RydnexPersistentData";
 
   // Public directory on external storage. Not app-specific, so it survives uninstall.
-  private static final String ROOT_DIR_NAME = "OrganicMapsPersistent";
+  private static final String ROOT_DIR_NAME = "RydnexPersistent";
+  // Name used by older builds; restore/hasBackup fall back to it so old backups stay readable.
+  private static final String LEGACY_ROOT_DIR_NAME = "OrganicMapsPersistent";
 
   // App-private data locations that must survive uninstall.
   private static final String PREFS_TRIPS = "moto_trips";
   private static final String PREFS_PLANS = "moto_plans";
+  private static final String PREFS_PLACES = "moto_places";
   private static final String TRIPS_SUBDIR = "organicmaps_trips";
 
-  private MotoPersistentData() {}
-
   private static final ExecutorService BACKUP_EXECUTOR = Executors.newSingleThreadExecutor();
+  private static volatile boolean sRestoring;
+  private static final Object RESTORE_LOCK = new Object();
+  private static CompletableFuture<Void> sPendingRestore;
+
+  private MotoPersistentData() {}
 
   /**
    * Root public directory where persistent data is kept.
@@ -85,11 +92,14 @@ public final class MotoPersistentData
    */
   public static void backup(@NonNull Context context)
   {
-    if (!isActive(context) || !isAvailable(context))
+    if (sRestoring || !isActive(context) || !isAvailable(context))
       return;
 
     Context appCtx = context.getApplicationContext();
-    BACKUP_EXECUTOR.execute(() -> backupNow(appCtx));
+    BACKUP_EXECUTOR.execute(() -> {
+      if (!sRestoring)
+        backupNow(appCtx);
+    });
   }
 
   private static void backupNow(@NonNull Context context)
@@ -100,66 +110,117 @@ public final class MotoPersistentData
 
     Logger.i(TAG, "Backing up persistent data to " + dest.getAbsolutePath());
 
-    backupMaps(context, dest);
     backupBookmarks(context, dest);
     backupTrips(context, dest);
     backupPlans(context, dest);
+    backupPlaces(context, dest);
   }
 
   /**
    * Restore user data from the public persistent directory to app-private storage.
    * Called on first launch after re-install, when internal data is missing or empty.
+   * Non-destructive: only fills in data that is not there yet, so running this on
+   * every launch can never roll back newer local data.
    */
   public static void restore(@NonNull Context context)
+  {
+    restore(context, false);
+  }
+
+  /**
+   * Restore unconditionally, overwriting current data with the backup.
+   * Only for the explicit "restore now" action in settings, never on launch.
+   */
+  public static void restoreForced(@NonNull Context context)
+  {
+    restore(context, true);
+  }
+
+  private static void restore(@NonNull Context context, boolean force)
   {
     if (!isActive(context) || !isAvailable(context))
       return;
 
-    File src = rootDir(context);
-    if (src == null || !src.isDirectory())
+    sRestoring = true;
+    try
+    {
+      restoreNow(context, force);
+    }
+    finally
+    {
+      sRestoring = false;
+    }
+  }
+
+  /**
+   * Non-destructive restore on the backup executor, for app startup: the file
+   * copies must finish before the core loads bookmarks, but they must not block
+   * the main thread while the splash screen is up. The returned future is handed
+   * out once via {@link #takePendingRestore()}; the core init chains onto it.
+   */
+  public static void restoreAsync(@NonNull Context context)
+  {
+    if (!isActive(context))
+      return;
+
+    Context appCtx = context.getApplicationContext();
+    CompletableFuture<Void> future = new CompletableFuture<>();
+    synchronized (RESTORE_LOCK)
+    {
+      if (sPendingRestore != null)
+        return;
+      sPendingRestore = future;
+      // Block backup() from now on, before the task even starts running.
+      sRestoring = true;
+    }
+
+    BACKUP_EXECUTOR.execute(() -> {
+      try
+      {
+        if (isAvailable(appCtx))
+          restoreNow(appCtx, false);
+        future.complete(null);
+      }
+      catch (RuntimeException e)
+      {
+        future.completeExceptionally(e);
+      }
+      finally
+      {
+        sRestoring = false;
+        synchronized (RESTORE_LOCK)
+        {
+          if (sPendingRestore == future)
+            sPendingRestore = null;
+        }
+      }
+    });
+  }
+
+  @Nullable
+  public static CompletableFuture<Void> takePendingRestore()
+  {
+    synchronized (RESTORE_LOCK)
+    {
+      CompletableFuture<Void> future = sPendingRestore;
+      sPendingRestore = null;
+      return future;
+    }
+  }
+
+  // Caller must hold the sRestoring guard (see restore() / restoreAsync()).
+  private static void restoreNow(@NonNull Context context, boolean force)
+  {
+    File src = existingBackupDir(context);
+    if (src == null)
       return;
 
     Logger.i(TAG, "Restoring persistent data from " + src.getAbsolutePath());
 
-    restoreMaps(context, src);
-    restoreBookmarks(context, src);
-    restoreTrips(context, src);
-    restorePlans(context, src);
-  }
-
-  // ------------------------------------------------------------------ maps
-
-  private static void backupMaps(@NonNull Context context, File dest)
-  {
-    String storagePath = StoragePathManager.findMapsStorage(context);
-    if (storagePath == null || storagePath.isEmpty())
-      return;
-
-    File srcDir = new File(storagePath);
-    if (!srcDir.exists() || !srcDir.isDirectory())
-      return;
-
-    File mapsDest = new File(dest, "maps");
-    copyDirectory(srcDir, mapsDest, StoragePathManager.MOVABLE_FILES_FILTER, true);
-  }
-
-  private static void restoreMaps(@NonNull Context context, File src)
-  {
-    File mapsSrc = new File(src, "maps");
-    if (!mapsSrc.exists() || !mapsSrc.isDirectory())
-      return;
-
-    String storagePath = StoragePathManager.findMapsStorage(context);
-    if (storagePath == null || storagePath.isEmpty())
-      return;
-
-    File dstDir = new File(storagePath);
-    // Only restore if the app-private maps dir is empty (fresh install).
-    File[] existing = dstDir.listFiles();
-    if (dstDir.exists() && existing != null && existing.length > 0)
-      return;
-
-    copyDirectory(mapsSrc, dstDir, StoragePathManager.MOVABLE_FILES_FILTER, false);
+    restoreBookmarks(context, src, force);
+    restoreTrips(context, src, force);
+    restorePlans(context, src, force);
+    restorePlaces(context, src, force);
   }
 
   // ------------------------------------------------------------- bookmarks
@@ -178,7 +239,7 @@ public final class MotoPersistentData
     copyDirectory(bookmarksSrc, bookmarksDest, null, true);
   }
 
-  private static void restoreBookmarks(@NonNull Context context, File src)
+  private static void restoreBookmarks(@NonNull Context context, File src, boolean force)
   {
     File bookmarksSrc = new File(src, "bookmarks");
     if (!bookmarksSrc.exists() || !bookmarksSrc.isDirectory())
@@ -189,12 +250,10 @@ public final class MotoPersistentData
       return;
 
     File bookmarksDst = new File(filesDir, "bookmarks");
-    // Only restore if bookmarks dir is empty (fresh install).
-    File[] existing = bookmarksDst.listFiles();
-    if (bookmarksDst.exists() && existing != null && existing.length > 0)
+    if (!force && dirHasFiles(bookmarksDst))
       return;
 
-    copyDirectory(bookmarksSrc, bookmarksDst, null, false);
+    copyDirectory(bookmarksSrc, bookmarksDst, null, true);
   }
 
   // ------------------------------------------------------------------ trips
@@ -214,14 +273,14 @@ public final class MotoPersistentData
     }
   }
 
-  private static void restoreTrips(@NonNull Context context, File src)
+  private static void restoreTrips(@NonNull Context context, File src, boolean force)
   {
     File tripsPrefsSrc = new File(src, "trips");
     if (tripsPrefsSrc.exists() && tripsPrefsSrc.isFile())
     {
       File tripsPrefsDst = prefsFile(context, PREFS_TRIPS);
-      if (!tripsPrefsDst.exists())
-        copyFile(tripsPrefsSrc, tripsPrefsDst, false);
+      if (force || !tripsPrefsDst.exists())
+        copyFile(tripsPrefsSrc, tripsPrefsDst, true);
     }
 
     File tripsFilesSrc = new File(src, "trips_files");
@@ -231,7 +290,8 @@ public final class MotoPersistentData
       if (extDir != null)
       {
         File tripsDir = new File(extDir, TRIPS_SUBDIR);
-        copyDirectory(tripsFilesSrc, tripsDir, null, false);
+        if (force || !dirHasFiles(tripsDir))
+          copyDirectory(tripsFilesSrc, tripsDir, null, true);
       }
     }
   }
@@ -243,15 +303,42 @@ public final class MotoPersistentData
     copyPrefsFile(context, PREFS_PLANS, new File(dest, "plans"), true);
   }
 
-  private static void restorePlans(@NonNull Context context, File src)
+  private static void restorePlans(@NonNull Context context, File src, boolean force)
   {
     File plansPrefsSrc = new File(src, "plans");
     if (plansPrefsSrc.exists() && plansPrefsSrc.isFile())
     {
       File plansPrefsDst = prefsFile(context, PREFS_PLANS);
-      if (!plansPrefsDst.exists())
-        copyFile(plansPrefsSrc, plansPrefsDst, false);
+      if (force || !plansPrefsDst.exists())
+        copyFile(plansPrefsSrc, plansPrefsDst, true);
     }
+  }
+
+  // ------------------------------------------------------------ saved places
+  // The "Bookmarks" screen in MotoPanels lists MotoPlaces, not native KML bookmarks.
+
+  private static void backupPlaces(@NonNull Context context, File dest)
+  {
+    copyPrefsFile(context, PREFS_PLACES, new File(dest, "places"), true);
+  }
+
+  private static void restorePlaces(@NonNull Context context, File src, boolean force)
+  {
+    File placesPrefsSrc = new File(src, "places");
+    if (placesPrefsSrc.exists() && placesPrefsSrc.isFile())
+    {
+      File placesPrefsDst = prefsFile(context, PREFS_PLACES);
+      if (force || !placesPrefsDst.exists())
+        copyFile(placesPrefsSrc, placesPrefsDst, true);
+    }
+  }
+
+  private static boolean dirHasFiles(@NonNull File dir)
+  {
+    if (!dir.isDirectory())
+      return false;
+    File[] files = dir.listFiles();
+    return files != null && files.length > 0;
   }
 
   // -------------------------------------------------------------- helpers
@@ -273,11 +360,11 @@ public final class MotoPersistentData
 
   /**
    * Copy all files (optionally filtered) from srcDir to dstDir.
-   * @param overwrite if true, overwrite existing files in dstDir (used for backup);
-   *                  if false, never overwrite (used for restore).
+   * @param overwrite if true, overwrite existing files in dstDir;
+   *                  if false, never overwrite.
    */
   private static void copyDirectory(@NonNull File srcDir, @NonNull File dstDir,
-                                    java.io.FilenameFilter filter, boolean overwrite)
+                                    FilenameFilter filter, boolean overwrite)
   {
     if (!srcDir.isDirectory())
       return;
@@ -303,23 +390,56 @@ public final class MotoPersistentData
   {
     if (!src.exists() || !src.isFile())
       return;
+
     if (dst.exists() && !overwrite)
-      return; // never overwrite an existing restored file
+      return;
 
     File parent = dst.getParentFile();
     if (parent != null && !parent.exists() && !parent.mkdirs())
       return;
 
     try (FileInputStream fis = new FileInputStream(src);
-         FileOutputStream fos = new FileOutputStream(dst);
-         FileChannel in = fis.getChannel();
-         FileChannel out = fos.getChannel())
+        FileOutputStream fos = new FileOutputStream(dst))
     {
-      in.transferTo(0, in.size(), out);
+      byte[] buffer = new byte[8192];
+      int length;
+
+      while ((length = fis.read(buffer)) != -1)
+        fos.write(buffer, 0, length);
+
+      fos.flush();
+
+      Logger.i(TAG, "Copied: " + src.getName()
+                    + " | size=" + dst.length());
     }
     catch (IOException e)
     {
-      Logger.w(TAG, "Failed to copy " + src.getAbsolutePath() + " to " + dst.getAbsolutePath(), e);
+      Logger.e(TAG, "Failed to copy "
+                    + src.getAbsolutePath(), e);
     }
+
+  }
+
+  public static boolean hasBackup(@NonNull Context context)
+  {
+    return existingBackupDir(context) != null;
+  }
+
+  // First of the current/legacy persistent dirs that actually holds files, else null.
+  private static File existingBackupDir(@NonNull Context context)
+  {
+    File root = publicRoot(context);
+    if (root == null)
+      return null;
+    for (String name : new String[] {ROOT_DIR_NAME, LEGACY_ROOT_DIR_NAME})
+    {
+      File dir = new File(root, name);
+      if (!dir.isDirectory())
+        continue;
+      File[] files = dir.listFiles();
+      if (files != null && files.length > 0)
+        return dir;
+    }
+    return null;
   }
 }

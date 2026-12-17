@@ -210,7 +210,7 @@ public final class MotoVoices
     int code = c.getResponseCode();
     if (code / 100 == 3)
     {
-      String next = c.getHeaderField(MotoI18n.t("Location"));
+      String next = c.getHeaderField("Location");
       c.disconnect();
       if (next == null)
         throw new IOException("Redirect without location");

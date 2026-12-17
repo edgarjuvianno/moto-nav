@@ -237,7 +237,8 @@ public final class MotoTripPlans
     }
     catch (JSONException ignored)
     {}
-    prefs(c).edit().putString(KEY, arr.toString()).apply();
+    prefs(c).edit().putString(KEY, arr.toString()).commit();
+    MotoPersistentData.backup(c);
   }
 
   // A plan with the same name is replaced, so re-saving an edited ride updates it.

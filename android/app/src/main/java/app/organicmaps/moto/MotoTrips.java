@@ -99,6 +99,7 @@ public final class MotoTrips
 
   private static MotoTrips sInstance;
 
+  private final Context mContext;
   private final SharedPreferences mPrefs;
   // Use external files dir for persistent storage (survives reinstall, needs manual cleanup on uninstall)
   private final File mSamplesDir;
@@ -121,6 +122,7 @@ public final class MotoTrips
 
   private MotoTrips(@NonNull Context context)
   {
+    mContext = context.getApplicationContext();
     mPrefs = context.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     // Use external files dir for persistent storage that can survive uninstall
     // On Android 10+, getExternalFilesDir returns a directory on shared/external storage
@@ -445,7 +447,9 @@ public final class MotoTrips
     catch (JSONException ignored)
     {
     }
-    mPrefs.edit().putString(KEY_TRIPS, arr.toString()).apply();
+    // commit(), not apply(): backup() below copies the prefs file and must see the new content.
+    mPrefs.edit().putString(KEY_TRIPS, arr.toString()).commit();
+    MotoPersistentData.backup(mContext);
   }
 
   private void saveActive()
