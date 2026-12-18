@@ -47,6 +47,8 @@ RYDNEX turns a spare Android phone into a dashboard for your motorcycle. It runs
 - Splash animation on start and every time the screen turns on, with your own artwork if you like (see [Custom splash](#custom-splash))
 - Heat warning when the battery or CPU gets too hot
 - Trip history
+- Optional persistent data keeps downloaded maps, trips, bookmarks and saved places across reinstalls (Settings → Setup → Persistent Data; asks for all-files access)
+- Settings → Storage shows disk usage for maps, trips, voices, cache and backup folders, with one-tap clearing for cache and backups
 
 **Phone link (RYDNEX LINK)**
 - A companion app for your main phone links to the head unit over encrypted Bluetooth
@@ -60,8 +62,8 @@ RYDNEX turns a spare Android phone into a dashboard for your motorcycle. It runs
 - Every feature is opt-in: the app asks only for what you switch on
 
 **Ignition automation (root)**
-- Charger plugged in: the screen wakes, location turns on and airplane mode turns off
-- Charger unplugged: the screen turns off, then location turns off and airplane mode turns on after 15 seconds
+- Charger plugged in: the screen wakes, location turns on and airplane mode turns off, and your position comes back on the map by itself
+- Charger unplugged: the screen turns off, then location turns off and airplane mode turns on after 15 seconds; Bluetooth turns off at the same time if nothing is connected, or 2 minutes later if a device stays connected
 - Optionally powers off after 48 hours unplugged, for phones that boot by themselves on charger
 - When the screen turns off, RYDNEX comes back to the front, so the map is always the first thing you see
 
@@ -85,7 +87,7 @@ Only official builds receive in-app updates. If you see RYDNEX being sold, pleas
 
 - An Android phone with a 64-bit ARM (arm64-v8a) processor
 - Android 9 or newer is recommended. It was developed and tested on a Zenfone Max Pro M1 running LineageOS (Android 17).
-- Root (Magisk) is optional. It's needed for ignition automation, returning to the map on screen off and silent updates. Without root those settings are hidden and everything else works.
+- Root (Magisk) is optional. It's needed for ignition automation, returning to the map on screen off and silent updates. Without root those settings are hidden, actions that require root stay disabled, and everything else works.
 
 ## Install
 
