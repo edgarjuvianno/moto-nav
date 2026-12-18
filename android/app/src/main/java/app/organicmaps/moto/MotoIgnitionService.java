@@ -28,7 +28,12 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
+import app.organicmaps.MwmApplication;
 import app.organicmaps.R;
+import app.organicmaps.sdk.Map;
+import app.organicmaps.sdk.location.LocationHelper;
+import app.organicmaps.sdk.location.LocationState;
+import app.organicmaps.sdk.location.LocationUtils;
 
 public final class MotoIgnitionService extends Service
 {
@@ -37,7 +42,7 @@ public final class MotoIgnitionService extends Service
   private static final int NOTIFICATION_ID = 7301;
   private static final long OFF_DELAY_MS = 15_000L;
   // Bluetooth goes off this long after the ignition is off, or after the last device left while it is on.
-  private static final long BLUETOOTH_OFF_DELAY_MS = 10L * 60 * 1000;
+  private static final long BLUETOOTH_OFF_DELAY_MS = 2L * 60 * 1000;
   private static final String PREFS = "moto";
   private static final String KEY_ENABLED = "ignition";
   private static final String KEY_AUTO_OFF = "ignition_auto_off";
@@ -49,7 +54,14 @@ public final class MotoIgnitionService extends Service
   @Nullable
   private PowerManager.WakeLock mWakeLock;
 
+  private static final long LOCATION_RESTART_DELAY_MS = 2_000L;
+  private static final int LOCATION_RESTART_MAX_TRIES = 15;
+
   private final Runnable mParkRunnable = this::park;
+  private final Runnable mRestartLocationRunnable = this::restartLocationAfterIgnitionOn;
+  // Set by park(), which switches the system location off; consumed on the next ignition on.
+  private boolean mParkedLocationOff;
+  private int mLocationRestartTries;
 
   private final BroadcastReceiver mPowerReceiver = new BroadcastReceiver() {
     @Override
@@ -225,6 +237,7 @@ public final class MotoIgnitionService extends Service
   public void onDestroy()
   {
     mHandler.removeCallbacks(mParkRunnable);
+    mHandler.removeCallbacks(mRestartLocationRunnable);
     try
     {
       unregisterReceiver(mPowerReceiver);
@@ -265,6 +278,43 @@ public final class MotoIgnitionService extends Service
     String airplane = hasSim(this) ? "cmd connectivity airplane-mode disable" : "true";
     MotoRoot.run("cmd location set-location-enabled true", airplane, "cmd bluetooth_manager enable", "sleep 1",
                  "input keyevent 224", "am start -a android.intent.action.MAIN -c android.intent.category.HOME");
+    // The root commands above run async, so restart tracking with a delay (and retries while
+    // the system location is still coming up).
+    mHandler.removeCallbacks(mRestartLocationRunnable);
+    mLocationRestartTries = 0;
+    mHandler.postDelayed(mRestartLocationRunnable, LOCATION_RESTART_DELAY_MS);
+  }
+
+  private void restartLocationAfterIgnitionOn()
+  {
+    if (!isPlugged(this))
+      return;
+    // Root commands run async and the wake batch ends with HOME, which can tear the engine
+    // down again; retry until both the system location and the engine are back (~30 s cap,
+    // after which the next foreground resume in LocationHelper takes over).
+    if (!LocationUtils.areLocationServicesTurnedOn(this) || !Map.isEngineCreated())
+    {
+      if (++mLocationRestartTries < LOCATION_RESTART_MAX_TRIES)
+        mHandler.postDelayed(mRestartLocationRunnable, LOCATION_RESTART_DELAY_MS);
+      return;
+    }
+    LocationHelper helper = MwmApplication.from(this).getLocationHelper();
+    if (helper.isActive())
+      return;
+    if (mParkedLocationOff && LocationState.getMode() == LocationState.NOT_FOLLOW_NO_POSITION
+        && LocationUtils.checkLocationPermission(this))
+    {
+      // Parking switched the system location off, which stopped tracking and dropped the map
+      // to NOT_FOLLOW_NO_POSITION, a mode resumeLocationInForeground() refuses to restart
+      // from. Switch the mode back on; the mode listener in MwmActivity restarts the helper.
+      Log.i(TAG, "Restarting location tracking after ignition on");
+      LocationState.nativeSwitchToNextMode();
+    }
+    else
+    {
+      helper.resumeLocationInForeground();
+    }
+    mParkedLocationOff = false;
   }
 
   private static boolean hasSim(@NonNull Context context)
@@ -287,6 +337,7 @@ public final class MotoIgnitionService extends Service
     Log.i(TAG, "Ignition off: screen off now, parking in " + OFF_DELAY_MS / 1000 + " s");
     MotoLinkServer.get(this).sendBikeParked();
     mHandler.removeCallbacks(mParkRunnable);
+    mHandler.removeCallbacks(mRestartLocationRunnable);
     acquireWakeLock();
     MotoRoot.run("input keyevent 223");
     mHandler.postDelayed(mParkRunnable, OFF_DELAY_MS);
@@ -302,13 +353,18 @@ public final class MotoIgnitionService extends Service
       releaseWakeLock();
       return;
     }
-    Log.i(TAG, "Parked: location off, airplane on, Bluetooth off in " + BLUETOOTH_OFF_DELAY_MS / 60000 + " min");
+    mParkedLocationOff = true;
     MotoTrips.get(this).finish();
-    // Airplane mode may take Bluetooth down with it; keep it on until its own timer so a connected device stays.
+    // Airplane mode may take Bluetooth down with it. With nothing connected there is nothing
+    // to keep: turn Bluetooth off right away. A connected device gets the grace timer instead.
     BluetoothAdapter adapter = adapter(this);
-    boolean bluetoothOn = adapter != null && adapter.isEnabled();
+    boolean keepBluetooth = adapter != null && adapter.isEnabled() && hasConnectedDevice(this);
+    Log.i(TAG, "Parked: location off, airplane on, Bluetooth "
+               + (keepBluetooth ? "off in " + BLUETOOTH_OFF_DELAY_MS / 60000 + " min" : "off now"));
     MotoRoot.run("cmd location set-location-enabled false", "cmd connectivity airplane-mode enable",
-                 bluetoothOn ? "sleep 2; cmd bluetooth_manager enable" : "true");
+                 keepBluetooth ? "sleep 2; cmd bluetooth_manager enable" : "cmd bluetooth_manager disable");
+    if (!keepBluetooth)
+      cancelBluetoothOff(this);
     // Releasing now could let the CPU sleep before su runs the commands above.
     if (mWakeLock != null)
       mWakeLock.acquire(10_000L);

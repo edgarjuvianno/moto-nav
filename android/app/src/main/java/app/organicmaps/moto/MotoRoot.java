@@ -179,6 +179,26 @@ public final class MotoRoot
       try
       {
         Process p = Runtime.getRuntime().exec("su");
+        // Drain stdout on a side thread (see runSync): never reading it can deadlock a chatty
+        // command, and discarding it hides per-command failures behind the shell's exit code.
+        StringBuilder sb = new StringBuilder();
+        Thread reader = new Thread(() -> {
+          try (BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream())))
+          {
+            String line;
+            while ((line = r.readLine()) != null)
+            {
+              synchronized (sb)
+              {
+                sb.append(line).append('\n');
+              }
+            }
+          }
+          catch (Exception ignored)
+          {
+          }
+        });
+        reader.start();
         try (DataOutputStream out = new DataOutputStream(p.getOutputStream()))
         {
           for (String c : commands)
@@ -190,8 +210,14 @@ public final class MotoRoot
         boolean finished = p.waitFor(30, TimeUnit.SECONDS);
         if (!finished)
           p.destroy();
+        reader.join(5000);
+        String output;
+        synchronized (sb)
+        {
+          output = sb.toString().trim();
+        }
         Log.i(TAG, "su " + (finished ? "exit " + p.exitValue() : "timeout")
-                   + " for " + String.join("; ", commands));
+                   + " for " + String.join("; ", commands) + (output.isEmpty() ? "" : " output: " + output));
       }
       catch (Exception e)
       {

@@ -63,6 +63,9 @@ public class LocationHelper implements BaseLocationProvider.Listener
   private long mInterval;
   private boolean mInFirstRun;
   private boolean mActive;
+  // Set when tracking was stopped because the system location went away (not by the user
+  // toggling My Position off); lets resumeLocationInForeground() restore the mode later.
+  private boolean mStoppedBySystemDisable;
   private final Handler mHandler;
   private final Runnable mLocationTimeoutRunnable = this::notifyLocationUpdateTimeout;
 
@@ -241,6 +244,7 @@ public class LocationHelper implements BaseLocationProvider.Listener
     }
 
     // Stop provider until location resolution is granted.
+    mStoppedBySystemDisable = true;
     stop();
     LocationState.nativeOnLocationError(LocationState.ERROR_GPS_OFF);
 
@@ -296,6 +300,7 @@ public class LocationHelper implements BaseLocationProvider.Listener
     Logger.d(TAG, "provider = " + mLocationProvider.getClass().getSimpleName()
                       + " settings = " + LocationUtils.areLocationServicesTurnedOn(mContext));
 
+    mStoppedBySystemDisable = true;
     stop();
     LocationState.nativeOnLocationError(LocationState.ERROR_GPS_OFF);
 
@@ -391,6 +396,7 @@ public class LocationHelper implements BaseLocationProvider.Listener
     mInterval = calcLocationUpdatesInterval();
     Logger.i(TAG, "provider = " + mLocationProvider.getClass().getSimpleName() + " mInFirstRun = " + mInFirstRun
                       + " oldInterval = " + oldInterval + " interval = " + mInterval);
+    mStoppedBySystemDisable = false;
     mActive = true;
     mLocationProvider.start(mInterval);
     mHandler.postDelayed(mLocationTimeoutRunnable, LOCATION_UPDATE_TIMEOUT_MS);
@@ -432,7 +438,20 @@ public class LocationHelper implements BaseLocationProvider.Listener
     }
     else if (LocationState.getMode() == LocationState.NOT_FOLLOW_NO_POSITION)
     {
-      Logger.i(TAG, "Location updates are stopped by the user manually.");
+      if (mStoppedBySystemDisable && LocationUtils.areLocationServicesTurnedOn(mContext)
+          && LocationUtils.checkLocationPermission(mContext))
+      {
+        // The system location was off (e.g. the moto ignition parked) and tracking died with
+        // it; now that the app is back in the foreground with location available again,
+        // switch the mode back on instead of staying off until the user taps the button.
+        Logger.i(TAG, "Restoring location mode after system location disable.");
+        mStoppedBySystemDisable = false;
+        LocationState.nativeSwitchToNextMode(); // Calls onMyPositionModeChanged, which restarts this helper.
+      }
+      else
+      {
+        Logger.i(TAG, "Location updates are stopped by the user manually.");
+      }
       return;
     }
     else if (!LocationUtils.checkLocationPermission(mContext))
