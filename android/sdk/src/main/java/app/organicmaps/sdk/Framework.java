@@ -98,6 +98,10 @@ public class Framework
   @Size(2)
   public static native double[] nativeGetScreenRectCenter();
 
+  /// Current visible rect as [minLat, minLon, maxLat, maxLon], or null when unavailable.
+  @Nullable
+  public static native double[] nativeGetViewportRect();
+
   public static native DistanceAndAzimut nativeGetDistanceAndAzimuth(double dstMerX, double dstMerY, double srcLat,
                                                                      double srcLon, double north);
 
@@ -354,6 +358,14 @@ public class Framework
   public static native void nativeShowDetour(@NonNull double[] latLons, @NonNull double[] fit);
 
   public static native void nativeHideDetour();
+
+  // Traffic flow recolours for the active route from TomTom (level: 0=free, 1=slow, 2=jam, 3=closed).
+  // {@code segments} is a flat [level, lat0, lon0, lat1, lon1, ..., level, ...] array where each
+  // segment starts with its level followed by its polyline points; a segment ends at the next
+  // level marker that is integral and in range, or at the array end.
+  public static native void nativeApplyTrafficSegments(@NonNull double[] segments);
+
+  public static native void nativeClearTrafficSegments();
 
   @NonNull
   public static native TransitRouteInfo nativeGetTransitRouteInfo();

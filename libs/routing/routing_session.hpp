@@ -138,6 +138,11 @@ public:
 
   void RouteCall(RouteCallback const & callback) const;
 
+  /// Mutable access to the latest delivered result (e.g. to recolour route segments with
+  /// externally fetched traffic). Must be called from the GUI thread, like RouteCall.
+  /// Returns nullptr when no route was delivered yet.
+  RoutesResult * MutableLastResult();
+
   // RoutingObserver overrides:
   void OnTrafficInfoClear() override;
   /// \note. This method may be called from any thread because it touches class data on gui thread.

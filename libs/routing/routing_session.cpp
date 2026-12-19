@@ -847,6 +847,12 @@ Route const * RoutingSession::GetRoute() const
   return m_route.get();
 }
 
+RoutesResult * RoutingSession::MutableLastResult()
+{
+  CHECK_THREAD_CHECKER(m_threadChecker, ());
+  return m_lastResult.get();
+}
+
 bool RoutingSession::HasRouteAltitude() const
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
