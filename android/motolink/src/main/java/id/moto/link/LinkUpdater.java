@@ -1,5 +1,6 @@
 package id.moto.link;
 
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -8,6 +9,10 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
@@ -15,21 +20,23 @@ import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/// Checks GitHub releases for a newer RYDNEX-LINK-vX.Y.Z.apk. The app never downloads or installs
-/// APKs itself (that dropper pattern fails Play Protect scans); the UI opens the release asset in
-/// the browser and the system installer takes it from there. Its version comes from the file name,
-/// since release tags follow RYDNEX.
+/// Checks GitHub releases for a newer RYDNEX-LINK APK matching the device ABI
+/// (arm64-v8a / armeabi-v7a), with fallback to universal/legacy RYDNEX-LINK-vX.Y.Z.apk.
+/// The app never downloads or installs APKs itself; the UI opens the release asset in
+/// the browser and the system installer takes it from there.
 final class LinkUpdater
 {
   static final class Release
   {
     final String version;
+    final String abi; // e.g. "arm64-v8a", "armeabi-v7a", or "universal"
     final String apkUrl;
     final long size;
 
-    Release(String version, String apkUrl, long size)
+    Release(String version, String abi, String apkUrl, long size)
     {
       this.version = version;
+      this.abi = abi;
       this.apkUrl = apkUrl;
       this.size = size;
     }
@@ -48,7 +55,17 @@ final class LinkUpdater
 
   private static final String TAG = "MotoLink";
   private static final String API = "https://api.github.com/repos/edgarjuvianno/moto-nav/releases?per_page=10";
-  private static final Pattern ASSET = Pattern.compile("(?i)^rydnex-link-v?(\\d+(?:\\.\\d+)*)\\.apk$");
+
+  // Matches:
+  //   RYDNEX-LINK-v1.11.0-arm64-v8a.apk
+  //   RYDNEX-LINK-v1.11.0-armeabi-v7a.apk
+  //   RYDNEX-LINK-v1.11.0.apk (legacy / universal fallback)
+  private static final Pattern ASSET = Pattern.compile(
+      "(?i)^rydnex-link-v?(\\d+(?:\\.\\d+)*)(?:-(arm64-v8a|armeabi-v7a))?\\.apk$");
+
+  private static final Set<String> SUPPORTED_ABIS =
+      new HashSet<>(Arrays.asList("arm64-v8a", "armeabi-v7a"));
+
   private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
   private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
@@ -75,7 +92,7 @@ final class LinkUpdater
     HttpURLConnection c = (HttpURLConnection) new URL(API).openConnection();
     c.setConnectTimeout(10_000);
     c.setReadTimeout(15_000);
-    c.setRequestProperty(I18n.t("Accept"), "application/vnd.github+json");
+    c.setRequestProperty("Accept", "application/vnd.github+json");
     c.setRequestProperty("User-Agent", "RYDNEX-LINK/" + BuildConfig.VERSION_NAME);
     String body;
     try (InputStream in = c.getInputStream())
@@ -86,6 +103,9 @@ final class LinkUpdater
     {
       c.disconnect();
     }
+
+    String[] deviceAbis = Build.SUPPORTED_ABIS != null ? Build.SUPPORTED_ABIS : new String[0];
+
     // Newest first; drafts and pre-releases are skipped.
     JSONArray releases = new JSONArray(body);
     for (int r = 0; r < releases.length(); r++)
@@ -93,17 +113,60 @@ final class LinkUpdater
       JSONObject json = releases.getJSONObject(r);
       if (json.optBoolean("draft") || json.optBoolean("prerelease"))
         continue;
+
       JSONArray assets = json.optJSONArray("assets");
-      for (int i = 0; assets != null && i < assets.length(); i++)
+      if (assets == null)
+        continue;
+
+      Release fallbackUniversal = null;
+      Release fallbackAnySupportedAbi = null;
+
+      for (int i = 0; i < assets.length(); i++)
       {
         JSONObject a = assets.getJSONObject(i);
         Matcher m = ASSET.matcher(a.optString("name", ""));
         if (!m.matches())
           continue;
-        return new Release(m.group(1), a.getString("browser_download_url"), a.optLong("size", 0));
+
+        String version = m.group(1);
+        String rawAbi = m.group(2);
+        String abi = rawAbi == null ? "universal" : rawAbi.toLowerCase(Locale.ROOT);
+        String url = a.getString("browser_download_url");
+        long size = a.optLong("size", 0);
+
+        if ("universal".equals(abi))
+        {
+          if (fallbackUniversal == null)
+            fallbackUniversal = new Release(version, abi, url, size);
+          continue;
+        }
+
+        if (!SUPPORTED_ABIS.contains(abi))
+          continue;
+
+        if (isPreferredAbi(abi, deviceAbis))
+          return new Release(version, abi, url, size);
+
+        if (fallbackAnySupportedAbi == null)
+          fallbackAnySupportedAbi = new Release(version, abi, url, size);
       }
+
+      if (fallbackUniversal != null)
+        return fallbackUniversal;
+      if (fallbackAnySupportedAbi != null)
+        return fallbackAnySupportedAbi;
     }
     return null;
+  }
+
+  private static boolean isPreferredAbi(String candidateAbi, String[] deviceAbis)
+  {
+    for (String abi : deviceAbis)
+    {
+      if (candidateAbi.equalsIgnoreCase(abi))
+        return true;
+    }
+    return false;
   }
 
   private static byte[] readAll(InputStream in) throws Exception

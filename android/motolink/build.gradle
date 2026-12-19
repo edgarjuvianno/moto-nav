@@ -35,6 +35,17 @@ android {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+
+    splits {
+        abi {
+            enable true
+            reset()
+            // Hampir semua HP Android modern pakai arm64-v8a.
+            // Tambahkan 'armeabi-v7a' jika masih ada target HP 32-bit lama.
+            include 'arm64-v8a', 'armeabi-v7a'
+            universalApk false // Jangan buat APK gabungan yang bengkak
+        }
+    }
 }
 
 dependencies {
