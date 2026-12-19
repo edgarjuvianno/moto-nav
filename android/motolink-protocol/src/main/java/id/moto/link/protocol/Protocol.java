@@ -9,7 +9,9 @@ public final class Protocol
   public static final int VERSION = 1;
   /// Minor version, sent in hello: what this side understands beyond {@link #VERSION}. Old peers send none (0).
   /// 1: trips ({@link #TRIP}). 2: bike position and ride history ({@link #BIKE_POS}, {@link #TRIPS_REQ}).
-  public static final int MINOR = 2;
+  /// 3: online place search and traffic relay ({@link #SEARCH_REQ}, {@link #TRAFFIC_REQ}).
+  /// 4: traffic incidents relay ({@link #INCIDENTS_REQ}, {@link #INCIDENTS_RES}).
+  public static final int MINOR = 4;
 
   // The last six bytes spell "\0MotoL" in ASCII.
   public static final UUID SERVICE = UUID.fromString("8d3f0001-6b2a-4e1c-9b7e-004d6f746f4c");
@@ -24,7 +26,8 @@ public final class Protocol
   /// ATT caps an attribute value at 512 bytes.
   public static final int MAX_PACKET = 512;
   /// Bigger messages are a bug on the sending side; the receiver drops them.
-  public static final int MAX_MESSAGE = 64 * 1024;
+  /// Increased to 256 KB to accommodate TomTom MVT traffic tile responses (~75 KB).
+  public static final int MAX_MESSAGE = 256 * 1024;
 
   // Message types, see the design page. Peers ignore types they don't know, so new ones keep VERSION.
   public static final int HELLO = 0x01;
@@ -59,6 +62,18 @@ public final class Protocol
   public static final int TRIP_PART = 0x74;
   public static final int TRIP_ERR = 0x75;
   public static final int TRIP_CANCEL = 0x76;
+  /// Head unit → phone: online place search request (relayed to TomTom via LINK).
+  public static final int SEARCH_REQ = 0x80;
+  /// Phone → head unit: online place search response (raw JSON or status error).
+  public static final int SEARCH_RES = 0x81;
+  /// Head unit → phone: traffic flow request for a coordinate/zoom.
+  public static final int TRAFFIC_REQ = 0x82;
+  /// Phone → head unit: traffic flow response (raw JSON or status error).
+  public static final int TRAFFIC_RES = 0x83;
+  /// Head unit → phone: traffic incidents request for a bounding box (relayed to TomTom via LINK).
+  public static final int INCIDENTS_REQ = 0x84;
+  /// Phone → head unit: traffic incidents response (raw JSON or status error).
+  public static final int INCIDENTS_RES = 0x85;
 
   /// App icons are square PNGs of this size, identified by an {@link #ICON_HASH_BYTES}-byte hash.
   public static final int ICON_SIZE = 64;
@@ -85,6 +100,18 @@ public final class Protocol
   public static boolean supportsRides(int minor)
   {
     return minor >= 2;
+  }
+
+  /// Online place search and traffic relay need a head unit that speaks minor 3+.
+  public static boolean supportsOnlineData(int minor)
+  {
+    return minor >= 3;
+  }
+
+  /// Traffic incidents relay needs a head unit that speaks minor 4+.
+  public static boolean supportsIncidents(int minor)
+  {
+    return minor >= 4;
   }
 
   public static boolean isCompatible(int version)
@@ -122,6 +149,12 @@ public final class Protocol
     case TRIP_PART: return "trip_part";
     case TRIP_ERR: return "trip_err";
     case TRIP_CANCEL: return "trip_cancel";
+    case SEARCH_REQ: return "search_req";
+    case SEARCH_RES: return "search_res";
+    case TRAFFIC_REQ: return "traffic_req";
+    case TRAFFIC_RES: return "traffic_res";
+    case INCIDENTS_REQ: return "incidents_req";
+    case INCIDENTS_RES: return "incidents_res";
     default: return String.format("0x%02x", type);
     }
   }
