@@ -378,6 +378,24 @@ public final class MotoI18n
            "Mulai dari mana");
     ID.put("Add a stop on the way",
            "Tambah pemberhentian di jalan");
+    ID.put("Road closed ahead",
+           "Jalan ditutup di depan");
+    ID.put("Road closed",
+           "Jalan ditutup");
+    ID.put("Traffic data",
+           "Data traffic");
+    ID.put("Accident ahead",
+           "Kecelakaan di depan");
+    ID.put("Lane closed ahead",
+           "Lajur ditutup di depan");
+    ID.put("Road works ahead",
+           "Ada pekerjaan jalan di depan");
+    ID.put("Heavy traffic ahead",
+           "Macet parah di depan");
+    ID.put("Traffic ahead",
+           "Ada gangguan lalu lintas di depan");
+    ID.put("TomTom reports this road is closed ahead — slow down and watch for barriers",
+           "TomTom melaporkan jalan ditutup di depan — pelankan laju dan awasi pembatas jalan");
     ID.put("Searching…",
            "Mencari…");
     ID.put("Search unavailable",

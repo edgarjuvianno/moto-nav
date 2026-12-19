@@ -17,10 +17,10 @@ colors
   Selection-opacity: 0.64;
   Route-color: #1A73E8;
   RouteOutline-color: #0B4DA8;
-  RouteTrafficG0-color: #9B2300;
-  RouteTrafficG1-color: #E82705;
-  RouteTrafficG2-color: #E82705;
-  RouteTrafficG3-color: #FFE500;
+  RouteTrafficG0-color: #D93025;
+  RouteTrafficG1-color: #F29900;
+  RouteTrafficG2-color: #1E8E3E;
+  RouteTrafficG3-color: #137333;
   RouteTrafficG3-opacity: 0.0;
   RoutePedestrian-color: #1D339E;
   RoutePedestrian-opacity: 0.8;
@@ -63,7 +63,7 @@ colors
   TrafficG3-opacity: 0.0;
   TrafficG4-color: #39962E;
   TrafficG5-color: #39962E;
-  TrafficTempBlock-color: #525252;
+  TrafficTempBlock-color: #7A1C1C;
   TrafficUnknown-color: #000000;
   TrafficArrowLight-color: #FFFFFF;
   TrafficArrowDark-color: #473635;

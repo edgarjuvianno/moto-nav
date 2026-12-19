@@ -1213,8 +1213,8 @@ JNIEXPORT jdoubleArray Java_app_organicmaps_sdk_Framework_nativeGetViewportRect(
   if (!rect.IsValid())
     return nullptr;
 
-  double const latlon[] = {mercator::YToLat(rect.maxY()), mercator::XToLon(rect.minX()),
-                           mercator::YToLat(rect.minY()), mercator::XToLon(rect.maxX())};
+  double const latlon[] = {mercator::YToLat(rect.maxY()), mercator::XToLon(rect.minX()), mercator::YToLat(rect.minY()),
+                           mercator::XToLon(rect.maxX())};
   jdoubleArray jRect = env->NewDoubleArray(4);
   env->SetDoubleArrayRegion(jRect, 0, 4, latlon);
   return jRect;
@@ -1681,12 +1681,13 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeHideDetour(JNIEnv *, jcl
   frm()->GetRoutingManager().HideDetour();
 }
 
-JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeApplyTrafficSegments(JNIEnv * env, jclass, jdoubleArray segments)
+JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeApplyTrafficSegments(JNIEnv * env, jclass,
+                                                                             jdoubleArray segments)
 {
   if (!segments)
     return;
   jsize const n = env->GetArrayLength(segments);
-  if (n < 5)
+  if (n < 7)
     return;
   std::vector<double> flat(static_cast<size_t>(n));
   env->GetDoubleArrayRegion(segments, 0, n, flat.data());
@@ -1695,41 +1696,57 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeApplyTrafficSegments(JNI
   {
     switch (static_cast<int>(level))
     {
-    case 0: return traffic::SpeedGroup::G0;
-    case 1: return traffic::SpeedGroup::G1;
-    case 2: return traffic::SpeedGroup::G2;
-    case 3: return traffic::SpeedGroup::TempBlock;
+    case 0: return traffic::SpeedGroup::G2;         // LEVEL_FREE  -> hijau
+    case 1: return traffic::SpeedGroup::G1;         // LEVEL_SLOW  -> kuning/amber
+    case 2: return traffic::SpeedGroup::G0;         // LEVEL_JAM   -> merah
+    case 3: return traffic::SpeedGroup::TempBlock;  // LEVEL_CLOSED -> blok
     default: return traffic::SpeedGroup::Unknown;
     }
   };
 
+  double const rawCount = flat[0];
+  if (rawCount <= 0.0)
+    return;
+  size_t const segCount = static_cast<size_t>(rawCount);
+  size_t i = 1;
   std::vector<std::pair<std::vector<m2::PointD>, traffic::SpeedGroup>> items;
-  size_t i = 0;
-  while (i < flat.size())
+  items.reserve(segCount);
+
+  for (size_t s = 0; s < segCount && i + 2 <= flat.size(); ++s)
   {
-    traffic::SpeedGroup const group = toGroup(flat[i]);
-    ++i;
+    traffic::SpeedGroup const group = toGroup(flat[i++]);
+    double const rawPairs = flat[i++];
+    if (rawPairs < 2.0)
+      break;
+    size_t const pairs = static_cast<size_t>(rawPairs);
+    size_t const needed = pairs * 2;
+    if (i + needed > flat.size())
+      break;
+
     std::vector<m2::PointD> points;
-    while (i + 1 < flat.size())
+    points.reserve(pairs);
+    bool valid = true;
+    for (size_t p = 0; p < pairs; ++p)
     {
-      double const next = flat[i];
-      // A new segment starts with an integral level in [0..3]; lat/lon values never match that
-      // together with the following longitude range check below.
-      if (next == static_cast<int>(next) && next >= 0 && next <= 3 && points.size() >= 2)
+      double const lat = flat[i + p * 2];
+      double const lon = flat[i + p * 2 + 1];
+      if (lat < -90.0 || lat > 90.0 || lon < -180.0 || lon > 180.0)
       {
-        // Peek: a level marker is followed by a plausible lat/lon pair; coordinates of the
-        // current segment are consumed pairwise, so this only triggers at pair boundaries.
-        if (i + 2 < flat.size() && flat[i + 1] >= -90 && flat[i + 1] <= 90)
-          break;
+        valid = false;
+        break;
       }
-      points.push_back(mercator::FromLatLon(flat[i], flat[i + 1]));
-      i += 2;
+      points.push_back(mercator::FromLatLon(lat, lon));
     }
-    if (points.size() >= 2 && group != traffic::SpeedGroup::Unknown)
+    i += needed;
+
+    if (valid && group != traffic::SpeedGroup::Unknown && points.size() >= 2)
       items.emplace_back(std::move(points), group);
   }
+
   if (!items.empty())
     frm()->GetRoutingManager().ShowTrafficOverlay(items);
+  else
+    frm()->GetRoutingManager().ClearTrafficOverlay();
 }
 
 JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeClearTrafficSegments(JNIEnv *, jclass)

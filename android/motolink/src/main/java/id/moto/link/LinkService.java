@@ -26,31 +26,34 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
-import androidx.annotation.Nullable;
-import androidx.annotation.NonNull;
 import android.telephony.SignalStrength;
 import android.telephony.TelephonyCallback;
 import android.telephony.TelephonyDisplayInfo;
 import android.telephony.TelephonyManager;
+import android.util.Base64;
 import android.util.Log;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import id.moto.link.protocol.Message;
 import id.moto.link.protocol.Messages;
 import id.moto.link.protocol.Protocol;
-import id.moto.link.protocol.Rides;
 import id.moto.link.protocol.ProtocolException;
+import id.moto.link.protocol.Rides;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.zip.GZIPOutputStream;
 
-/// Foreground service that owns the link to Moto Nav while it is around.
-///
-/// Reconnect policy: after a drop, retry on a wake-up alarm with backoff 2 → 64 s. If Moto Nav stays away for
-/// {@link #GIVE_UP_MS} the service stops and waits for a trigger: CompanionDeviceManager presence, ACL_CONNECTED,
-/// boot, an app update, or a slow {@link #IDLE_PROBE_MS} probe alarm.
 @SuppressLint("MissingPermission")
 public final class LinkService extends Service implements GattClient.Callback
 {
   private static final String TAG = "MotoLink";
+  private static final String GZIP_PREFIX = "gz:";
   static final String ACTION_RECONNECT = "id.moto.link.RECONNECT";
   private static final String EXTRA_REASON = "reason";
   private static final String EXTRA_ADDRESS = "address";
@@ -66,21 +69,27 @@ public final class LinkService extends Service implements GattClient.Callback
   private static final long PING_INTERVAL_MS = 2 * 60_000L;
   private static final long PONG_TIMEOUT_MS = 30_000L;
 
-  /// The service while it is linked (hello exchanged, same protocol), for {@link #forward}.
+  private static final long MIN_SEARCH_INTERVAL_MS = 350L;
+  private static final long MIN_TRAFFIC_INTERVAL_MS = 5_000L;
+  private static final long MIN_INCIDENTS_INTERVAL_MS = 30_000L;
+  private static final long SEARCH_CACHE_TTL_MS = 60_000L;
+
   private static LinkService sLinked;
 
   private final Handler mHandler = new Handler(Looper.getMainLooper());
+  private final ExecutorService mOnlineExecutor = Executors.newSingleThreadExecutor();
   private LinkState mState;
   private GattClient mClient;
   private long mBackoffMs = BACKOFF_MIN_MS;
-  /// elapsedRealtime when the current disconnected spell started, or 0 while connected.
   private long mDownSince;
   private int mAuthFailures;
-  /// A head unit that just showed up, tried before the others.
   private String mWanted;
-  /// Turns through the head units that have not refused us, the most recently seen first.
   private int mTurn;
   private boolean mHelloReceived;
+  private int mPeerMinor;
+
+  private long mLastTrafficMs;
+  private long mLastIncidentsMs;
 
   private int mBatteryLevel = -1;
   private boolean mBatteryCharging;
@@ -92,7 +101,6 @@ public final class LinkService extends Service implements GattClient.Callback
   private String mSentNet = "";
   @Nullable
   private TelephonyManager mTelephony;
-  // Signal bars and network type for the head unit's status line; neither listener needs a permission on API 31+.
   private final PhoneCallback mPhoneCallback = new PhoneCallback();
 
   private final class PhoneCallback extends TelephonyCallback
@@ -198,14 +206,11 @@ public final class LinkService extends Service implements GattClient.Callback
     }
   };
 
-  /// Starts (or pokes) the service. Safe to call from the background: the CDM association exempts us from the
-  /// foreground-service start restrictions, but stay defensive.
   static void start(Context context, String reason)
   {
     start(context, reason, null);
   }
 
-  /// @param address a head unit known to be around, tried first even if it refused us before.
   static void start(Context context, String reason, String address)
   {
     if (!LinkState.get(context).isPaired() || !hasPermission(context))
@@ -234,14 +239,12 @@ public final class LinkService extends Service implements GattClient.Callback
     return sLinked != null;
   }
 
-  /// Sends a message to Moto Nav if the link is up; main thread only.
   static boolean forward(Message m)
   {
     LinkService s = sLinked;
     return s != null && s.mClient.send(m);
   }
 
-  /// Queues a shared place and sends it now if RYDNEX is linked; otherwise it goes out on the next link.
   static void sendPlace(Context context, Messages.Place place)
   {
     new PlaceQueue(context).add(place);
@@ -250,8 +253,6 @@ public final class LinkService extends Service implements GattClient.Callback
       start(context, "place");
   }
 
-  /// Queues a trip for one head unit and sends it now if that one is linked and knows trips.
-  /// @return true when it went out now.
   static boolean sendTrip(Context context, Messages.Trip trip, int stops, String address)
   {
     Message m = Messages.trip(trip);
@@ -281,7 +282,6 @@ public final class LinkService extends Service implements GattClient.Callback
     logLastExit();
     NotificationManager nm = getSystemService(NotificationManager.class);
     nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Link to RYDNEX", NotificationManager.IMPORTANCE_LOW));
-    // The foreground service always needs a notification; with Link status off it stays out of the status bar.
     nm.createNotificationChannel(
         new NotificationChannel(CHANNEL_QUIET, "Link to RYDNEX (hidden)", NotificationManager.IMPORTANCE_MIN));
     registerReceiver(mAdapterReceiver, new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
@@ -299,7 +299,6 @@ public final class LinkService extends Service implements GattClient.Callback
       }
       catch (SecurityException e)
       {
-        // Some ROMs still guard these listeners; the head unit then just shows no bars.
         Log.w(TAG, "No signal updates", e);
         mTelephony = null;
       }
@@ -309,7 +308,6 @@ public final class LinkService extends Service implements GattClient.Callback
   @Override
   public int onStartCommand(Intent intent, int flags, int startId)
   {
-    // A connectedDevice service must hold a Bluetooth permission when it goes foreground (Android 14+).
     if (!mState.isPaired() || !hasPermission(this))
     {
       stopSelf();
@@ -325,13 +323,10 @@ public final class LinkService extends Service implements GattClient.Callback
       stopSelf();
       return START_NOT_STICKY;
     }
-    // A null intent means the system restarted us after killing the process.
     String reason = intent == null ? "restart" : intent.getStringExtra(EXTRA_REASON);
     String wanted = intent == null ? null : mState.find(intent.getStringExtra(EXTRA_ADDRESS));
     if (wanted == null && ("presence".equals(reason) || "acl".equals(reason)))
     {
-      // A head unit showed up but we can't tell which (associations made before the list have no id):
-      // with one head unit it's that one, otherwise give every head unit another go.
       List<LinkState.HeadUnit> units = mState.units();
       if (units.size() == 1)
         wanted = units.get(0).address;
@@ -355,7 +350,9 @@ public final class LinkService extends Service implements GattClient.Callback
   public void onDestroy()
   {
     sLinked = null;
+    mPeerMinor = 0;
     mHandler.removeCallbacksAndMessages(null);
+    mOnlineExecutor.shutdownNow();
     mClient.close();
     unregisterReceiver(mAdapterReceiver);
     unregisterReceiver(mBatteryReceiver);
@@ -373,9 +370,6 @@ public final class LinkService extends Service implements GattClient.Callback
     return null;
   }
 
-  // ---- Connecting ----
-
-  /// Connect now unless a connection is already up or in progress.
   private void kick(String reason)
   {
     if (mClient.isActive())
@@ -425,7 +419,6 @@ public final class LinkService extends Service implements GattClient.Callback
     return open.isEmpty() ? null : open.get(mTurn % open.size());
   }
 
-  /// The current head unit refused us: skip it from now on and go on with the others, if any.
   private void refused()
   {
     mAuthFailures = 0;
@@ -449,7 +442,6 @@ public final class LinkService extends Service implements GattClient.Callback
     String address = mState.address();
     if (adapter == null || !adapter.isEnabled() || address == null)
       return null;
-    // The bonded entry carries the right address type, so the stack can resolve the head unit's rotating address.
     for (BluetoothDevice d : adapter.getBondedDevices())
       if (d.getAddress().equalsIgnoreCase(address))
         return d;
@@ -460,6 +452,7 @@ public final class LinkService extends Service implements GattClient.Callback
   public void onReady()
   {
     mHelloReceived = false;
+    mPeerMinor = 0;
     if (mState.isAwaitingPin())
     {
       stop(this);
@@ -482,7 +475,6 @@ public final class LinkService extends Service implements GattClient.Callback
       {
         if (mState.pairingPin().isEmpty())
         {
-          // No PIN sent: RYDNEX doesn't know this phone (forgotten there), not a wrong guess.
           Log.w(TAG, "RYDNEX doesn't know this phone");
           mClient.close();
           mState.setForgotten(mState.address());
@@ -521,7 +513,6 @@ public final class LinkService extends Service implements GattClient.Callback
         else if (Features.isOn(this, Features.FIND))
           FindPhone.start(this);
         else
-          // Off on this phone: tell RYDNEX right away so it doesn't wait for a ring that never comes.
           forward(Messages.findState(false));
         break;
       case Protocol.NOTIF_CLEAR: NotifListener.clear(Messages.parseNotifClear(m)); break;
@@ -549,6 +540,42 @@ public final class LinkService extends Service implements GattClient.Callback
         if (png != null)
           mClient.send(Messages.icon(hash, png));
         break;
+      case Protocol.TRAFFIC_REQ:
+      {
+        if (!Protocol.supportsOnlineData(mPeerMinor))
+        {
+          Log.w(TAG, "Ignoring TRAFFIC_REQ: peer minor " + mPeerMinor + " lacks online data");
+          break;
+        }
+        Messages.TrafficReq req = Messages.parseTrafficReq(m);
+        long now = SystemClock.elapsedRealtime();
+        if (now - mLastTrafficMs < MIN_TRAFFIC_INTERVAL_MS)
+        {
+          forward(Messages.trafficRes(req.id, OnlineData.FetchStatus.BLOCKED.name().toLowerCase(Locale.ROOT), null));
+          break;
+        }
+        mLastTrafficMs = now;
+        fetchTrafficAsync(req);
+        break;
+      }
+      case Protocol.INCIDENTS_REQ:
+      {
+        if (!Protocol.supportsIncidents(mPeerMinor))
+        {
+          Log.w(TAG, "Ignoring INCIDENTS_REQ: peer minor " + mPeerMinor + " lacks incidents");
+          break;
+        }
+        Messages.IncidentsReq req = Messages.parseIncidentsReq(m);
+        long now = SystemClock.elapsedRealtime();
+        if (now - mLastIncidentsMs < MIN_INCIDENTS_INTERVAL_MS)
+        {
+          forward(Messages.incidentsRes(req.id, OnlineData.FetchStatus.BLOCKED.name().toLowerCase(Locale.ROOT), null));
+          break;
+        }
+        mLastIncidentsMs = now;
+        fetchIncidentsAsync(req);
+        break;
+      }
       default: Log.i(TAG, "Ignoring " + m);
       }
     }
@@ -558,9 +585,84 @@ public final class LinkService extends Service implements GattClient.Callback
     }
   }
 
+  private void fetchTrafficAsync(Messages.TrafficReq req)
+  {
+    Context appContext = getApplicationContext();
+    mOnlineExecutor.execute(() -> {
+      if (sLinked != this)
+        return;
+      // One zoom-12 tile around the point covers the whole corridor ahead; the head unit
+      // filters it to the route. (Zoom in the request is ignored: tiles are fixed zoom.)
+      OnlineData.FetchResult res = OnlineData.fetchFlowTiles(appContext, req.lat, req.lon);
+      String payload = compressIfSmaller(res.body);
+      Message reply = Messages.trafficRes(
+          req.id,
+          res.status.name().toLowerCase(Locale.ROOT),
+          payload
+      );
+      mHandler.post(() -> {
+        if (sLinked == this)
+          forward(reply);
+      });
+    });
+  }
+
+  private void fetchIncidentsAsync(Messages.IncidentsReq req)
+  {
+    Context appContext = getApplicationContext();
+    mOnlineExecutor.execute(() -> {
+      if (sLinked != this)
+        return;
+      OnlineData.FetchResult res = OnlineData.fetchIncidents(appContext, req.minLon, req.minLat,
+                                                              req.maxLon, req.maxLat, req.language);
+      String payload = compressIfSmaller(res.body);
+      Message reply = Messages.incidentsRes(
+          req.id,
+          res.status.name().toLowerCase(Locale.ROOT),
+          payload
+      );
+      mHandler.post(() -> {
+        if (sLinked == this)
+          forward(reply);
+      });
+    });
+  }
+
+  @Nullable
+  private static String compressIfSmaller(@Nullable String raw)
+  {
+    if (raw == null || raw.isEmpty() || raw.startsWith(GZIP_PREFIX))
+      return raw;
+    try
+    {
+      String compressed = gzipToBase64(raw);
+      if (compressed.length() < raw.length())
+      {
+        return compressed;
+      }
+    }
+    catch (IOException e)
+    {
+      Log.w(TAG, "Failed to gzip payload", e);
+    }
+    return raw;
+  }
+
+  @NonNull
+  private static String gzipToBase64(@NonNull String json) throws IOException
+  {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    try (GZIPOutputStream gzip = new GZIPOutputStream(out))
+    {
+      gzip.write(json.getBytes(StandardCharsets.UTF_8));
+    }
+    return GZIP_PREFIX + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP);
+  }
+
   private void onHello(Messages.Hello hello)
   {
     mHelloReceived = true;
+    mPeerMinor = hello.minor;
     mAuthFailures = 0;
     mDownSince = 0;
     mBackoffMs = BACKOFF_MIN_MS;
@@ -583,7 +685,6 @@ public final class LinkService extends Service implements GattClient.Callback
     if (Protocol.supportsTrips(hello.minor))
       for (Message t : new TripQueue(this).pending(mState.address()))
         mClient.send(t);
-    // The last forecast goes out right away; a fresher one follows if it is due.
     Message weather = Features.isOn(this, Features.WEATHER) ? WeatherUpdater.stored(this) : null;
     if (weather != null)
       mClient.send(weather);
@@ -603,6 +704,7 @@ public final class LinkService extends Service implements GattClient.Callback
   {
     RidesRepo.get(this).onLinkLost();
     sLinked = null;
+    mPeerMinor = 0;
     mHandler.removeCallbacks(mPing);
     mHandler.removeCallbacks(mPongTimeout);
     boolean wasLinked = mHelloReceived;
@@ -618,7 +720,6 @@ public final class LinkService extends Service implements GattClient.Callback
       refused();
       return;
     }
-    // Never reached this one: the next attempt goes to the next head unit.
     if (!wasLinked && !authError)
       ++mTurn;
     if (now - mDownSince > GIVE_UP_MS)
@@ -635,10 +736,10 @@ public final class LinkService extends Service implements GattClient.Callback
     updateNotification();
   }
 
-  /// Stop the foreground service and leave reconnecting to CompanionDeviceManager and the slow probe.
   private void goIdle()
   {
     sLinked = null;
+    mPeerMinor = 0;
     mClient.close();
     mDownSince = 0;
     mBackoffMs = BACKOFF_MIN_MS;
@@ -669,15 +770,12 @@ public final class LinkService extends Service implements GattClient.Callback
     return name == null || name.isEmpty() ? Build.MODEL : name;
   }
 
-  // ---- Alarm ----
-
   private static PendingIntent alarmIntent(Context context)
   {
     Intent intent = new Intent(context, LinkReceiver.class).setAction(ACTION_RECONNECT);
     return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
   }
 
-  // Inexact but allowed in Doze, so reconnects keep happening with the screen off.
   private static void scheduleAlarm(Context context, long delayMs)
   {
     AlarmManager am = context.getSystemService(AlarmManager.class);
@@ -689,8 +787,6 @@ public final class LinkService extends Service implements GattClient.Callback
   {
     context.getSystemService(AlarmManager.class).cancel(alarmIntent(context));
   }
-
-  // ---- Notification ----
 
   private Notification buildNotification()
   {
@@ -721,7 +817,6 @@ public final class LinkService extends Service implements GattClient.Callback
     getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, buildNotification());
   }
 
-  // The system kills services silently; this is the only record of why.
   private void logLastExit()
   {
     ActivityManager am = getSystemService(ActivityManager.class);

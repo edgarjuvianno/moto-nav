@@ -66,6 +66,13 @@ public final class MotoLinkServer
     void onPhoneLinkChanged();
   }
 
+  public interface OnlineDataListener
+  {
+    void onTrafficResult(@NonNull Messages.TrafficRes result);
+
+    void onIncidentsResult(@NonNull Messages.IncidentsRes result);
+  }
+
   /// What the phone forwards: notifications, calls, and icons as they arrive. Separate from {@link Listener} so the
   /// home screen and the Settings card can both listen.
   public interface PhoneListener extends Listener
@@ -94,12 +101,9 @@ public final class MotoLinkServer
 
   private static final String TAG = "MotoLink";
   private static final String PREFS = "moto_link";
-  // The phone in use: the only one that may connect outside pairing.
   private static final String KEY_ADDRESS = "phone_address";
   private static final long BIKE_POS_MS = 60_000;
-  // Every paired phone, as {address: {name, alias, app, seen}}.
   private static final String KEY_PHONES = "phones";
-  // One-phone keys from before M7, moved into KEY_PHONES once.
   private static final String KEY_NAME = "phone_name";
   private static final String KEY_ALIAS = "phone_alias";
   private static final String KEY_APP = "phone_app";
@@ -108,7 +112,6 @@ public final class MotoLinkServer
 
   private static final int PIN_TRIES = 3;
   private static final long PAIRING_SCAN_MS = 45_000L;
-  /// Bluetooth's pairing protocol gives up after about 30 s without an answer.
   private static final long BOND_PROMPT_MS = 30_000L;
   private static final long PAIRING_WINDOW_MS = 120_000L;
   private static final long NOTIFY_TIMEOUT_MS = 30_000L;
@@ -119,7 +122,6 @@ public final class MotoLinkServer
 
   private static MotoLinkServer sInstance;
 
-  /// One connected central. Only the paired phone (or, while pairing, a newly bonded one) gets past the checks.
   private static final class Peer
   {
     final BluetoothDevice device;
@@ -156,17 +158,17 @@ public final class MotoLinkServer
   private Listener mListener;
   @Nullable
   private PhoneListener mPhoneListener;
+  @Nullable
+  private OnlineDataListener mOnlineDataListener;
+  @Nullable
   private final MotoLinkIcons mIcons;
-  /// A place that arrived while nobody listened; handed over by {@link #setPhoneListener}.
   @Nullable
   private Messages.Place mPendingPlace;
   @Nullable
   private id.moto.link.protocol.Gpx.Trip mPendingTrip;
   @Nullable
   private MotoTripPlans.Plan mPendingPlan;
-  /// Recently received place ids: an ack lost with the link makes the phone send the place again.
   private final ArrayDeque<String> mPlaceIds = new ArrayDeque<>();
-  /// Icon hashes asked for on the current link, so each is requested once.
   private final Set<String> mRequestedIcons = new HashSet<>();
   private boolean mStarted;
 
@@ -184,7 +186,6 @@ public final class MotoLinkServer
   private boolean mAdvertiseName = true;
 
   private final Map<String, Peer> mPeers = new HashMap<>();
-  /// The paired phone after its hello; null while it is not linked.
   @Nullable
   private Peer mPhone;
   private long mLinkedSince;
@@ -194,14 +195,13 @@ public final class MotoLinkServer
   private String mPhoneNet = "";
   private boolean mVersionMismatch;
   private int mPhoneVersion;
+  private int mPhoneMinor;
 
-  /// The phone was asked to ring and hasn't reported back yet.
   private boolean mFinding;
   private long mFindStart;
   private boolean mFindRefused;
 
   private long mPairingUntil;
-  /// Shown on the head unit while pairing is open; a new phone must send it in its hello.
   private String mPairingPin = "";
   private int mWrongPins;
   @Nullable
@@ -209,12 +209,9 @@ public final class MotoLinkServer
   private boolean mClosedByWrongPins;
   @Nullable
   private String mOldLinkPhone;
-  /// A phone Android is bonding with while pairing is open, and since when (elapsedRealtime).
   @Nullable
   private String mBondingPhone;
   private long mBondingSince;
-  /// Android shows its pairing prompt as a dialog in front only if a Bluetooth scan ran in the last minute,
-  /// otherwise as a notification that times out unseen. Keep a scan fresh while pairing is open.
   private final Runnable mPairingScan = new Runnable() {
     @Override
     public void run()
@@ -236,7 +233,6 @@ public final class MotoLinkServer
   private boolean mBatteryCharging;
   private final java.util.concurrent.ExecutorService mRidesExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
   private volatile long mCancelledRide;
-  // Ignition went off: stop sending positions until the head unit is powered again.
   private boolean mBikeParked;
   private final Runnable mBikePosTick = new Runnable() {
     @Override
@@ -261,7 +257,6 @@ public final class MotoLinkServer
       mHandler.post(() -> {
         Log.w(TAG, "Advertising failed: " + errorCode);
         mAdvertising = false;
-        // A long Bluetooth name doesn't fit the scan response; the service UUID alone is enough for the phone.
         if (errorCode == ADVERTISE_FAILED_DATA_TOO_LARGE && mAdvertiseName)
         {
           mAdvertiseName = false;
@@ -412,7 +407,6 @@ public final class MotoLinkServer
     migratePhone();
   }
 
-  /// A phone RYDNEX was paired with.
   public static final class Phone
   {
     @NonNull
@@ -466,7 +460,6 @@ public final class MotoLinkServer
     return o;
   }
 
-  /// Sets one field of a stored phone; an empty string removes it.
   private void putPhone(@NonNull String address, @NonNull String field, @Nullable Object value)
   {
     JSONObject all = phones();
@@ -510,7 +503,6 @@ public final class MotoLinkServer
         .apply();
   }
 
-  /// Paired phones, the one in use first, then the most recently seen.
   @NonNull
   public List<Phone> getPhones()
   {
@@ -547,7 +539,6 @@ public final class MotoLinkServer
     return pairedAddress();
   }
 
-  /// Switches to another paired phone: drops the current link and waits for that phone only.
   public void usePhone(@NonNull String address)
   {
     if (address.equals(pairedAddress()) || getPhone(address) == null)
@@ -572,6 +563,7 @@ public final class MotoLinkServer
     mPhoneBattery = -1;
     mPhoneSignal = -1;
     mPhoneNet = "";
+    mPhoneMinor = 0;
     mSeenSaved = 0;
   }
 
@@ -588,7 +580,6 @@ public final class MotoLinkServer
     mListener = listener;
   }
 
-  /// The last ring stopped right away because Find phone is off in RYDNEX LINK.
   public boolean wasFindRefused()
   {
     return mFindRefused;
@@ -599,7 +590,6 @@ public final class MotoLinkServer
     return mFinding;
   }
 
-  /// Asks the phone to dismiss these forwarded notifications (Clear all).
   public void clearPhoneNotifs(@NonNull java.util.List<String> ids)
   {
     Peer phone = mPhone;
@@ -607,7 +597,6 @@ public final class MotoLinkServer
       send(phone, Messages.notifClear(ids));
   }
 
-  /// Starts or stops ringing the phone; false when it isn't linked.
   public boolean setFindPhone(boolean ring)
   {
     Peer phone = mPhone;
@@ -624,7 +613,6 @@ public final class MotoLinkServer
     return true;
   }
 
-  /// Keeps the newer of this and the stored forecast; the phone and the head unit itself both fetch one.
   public void putWeather(@NonNull Messages.Weather weather)
   {
     Messages.Weather stored = getWeather();
@@ -635,8 +623,6 @@ public final class MotoLinkServer
       mPhoneListener.onPhoneWeather(weather);
   }
 
-  /// The newest forecast, from the phone or the head unit, kept across restarts; null when there is none. Callers
-  /// judge its age.
   @Nullable
   public Messages.Weather getWeather()
   {
@@ -672,8 +658,50 @@ public final class MotoLinkServer
     }
   }
 
-  /// The cached app icon, or null; a missing one is requested from the phone and announced via
-  /// {@link PhoneListener#onPhoneIcon}.
+  public void setOnlineDataListener(@Nullable OnlineDataListener listener)
+  {
+    mOnlineDataListener = listener;
+  }
+
+  public boolean supportsPhoneOnlineData()
+  {
+    return mPhone != null && !mVersionMismatch && Protocol.supportsOnlineData(mPhoneMinor);
+  }
+
+  public boolean supportsPhoneIncidents()
+  {
+    return mPhone != null && !mVersionMismatch && Protocol.supportsIncidents(mPhoneMinor);
+  }
+
+  private static boolean isValidCoord(double lat, double lon)
+  {
+    return !Double.isNaN(lat) && !Double.isNaN(lon)
+        && lat >= -90.0 && lat <= 90.0 && lon >= -180.0 && lon <= 180.0;
+  }
+
+  public boolean requestTraffic(@NonNull String requestId, double lat, double lon, int zoom)
+  {
+    Peer phone = mPhone;
+    if (!supportsPhoneOnlineData() || phone == null)
+      return false;
+    int safeZoom = Math.max(0, Math.min(22, zoom));
+    send(phone, Messages.trafficReq(requestId, lat, lon, safeZoom));
+    return true;
+  }
+
+  public boolean requestIncidents(@NonNull String requestId, double minLon, double minLat,
+                                  double maxLon, double maxLat, @Nullable String language)
+  {
+    Peer phone = mPhone;
+    if (!supportsPhoneIncidents() || phone == null)
+      return false;
+    if (!isValidCoord(minLat, minLon) || !isValidCoord(maxLat, maxLon)
+        || minLon > maxLon || minLat > maxLat)
+      return false;
+    send(phone, Messages.incidentsReq(requestId, minLon, minLat, maxLon, maxLat, language));
+    return true;
+  }
+
   @Nullable
   public Bitmap getIcon(@NonNull String hash)
   {
@@ -711,7 +739,6 @@ public final class MotoLinkServer
     open();
   }
 
-  /// Phone link turned off in Settings.
   public void stop()
   {
     if (!mStarted)
@@ -729,8 +756,6 @@ public final class MotoLinkServer
   {
     return mStarted;
   }
-
-  // ---- State for the Settings card ----
 
   public boolean isPaired()
   {
@@ -756,7 +781,6 @@ public final class MotoLinkServer
     return p == null ? "Phone" : p.name;
   }
 
-  /// A name the rider gives a phone on RYDNEX only; an empty alias goes back to the phone's own name.
   public void setPhoneAlias(@NonNull String address, @NonNull String alias)
   {
     if (getPhone(address) == null)
@@ -782,26 +806,22 @@ public final class MotoLinkServer
     return mPhoneCharging;
   }
 
-  /// Mobile signal bars 0..4, or -1 when unknown (not linked, no SIM or an older LINK app).
   public int getPhoneSignal()
   {
     return mPhone == null ? -1 : mPhoneSignal;
   }
 
-  /// "4G", "5G" and so on; empty when unknown.
   @NonNull
   public String getPhoneNet()
   {
     return mPhone == null ? "" : mPhoneNet;
   }
 
-  /// Wall-clock time the current link came up, or 0.
   public long getLinkedSince()
   {
     return mPhone == null ? 0 : mLinkedSince;
   }
 
-  /// Wall-clock time of the last message from the phone in use, or 0.
   public long getLastSeen()
   {
     Phone p = phoneInUse();
@@ -834,21 +854,18 @@ public final class MotoLinkServer
     return mPairingPin;
   }
 
-  /// Name of the last phone that sent a wrong PIN in this pairing window, or null.
   @Nullable
   public String getWrongPinPhone()
   {
     return mWrongPinPhone;
   }
 
-  /// Name of the phone Android is bonding with right now while pairing is open, or null.
   @Nullable
   public String getBondingPhone()
   {
     return mBondingPhone;
   }
 
-  /// Time left to accept Android's pairing prompt before Bluetooth gives up.
   public long bondingRemainingMs()
   {
     return Math.max(0, mBondingSince + BOND_PROMPT_MS - SystemClock.elapsedRealtime());
@@ -864,10 +881,9 @@ public final class MotoLinkServer
   private boolean canScan()
   {
     return ContextCompat.checkSelfPermission(mContext, Manifest.permission.BLUETOOTH_SCAN)
- == PackageManager.PERMISSION_GRANTED;
+        == PackageManager.PERMISSION_GRANTED;
   }
 
-  /// Name of a phone that tried to pair with a LINK app too old to send a PIN, or null.
   @Nullable
   public String getOldLinkPhone()
   {
@@ -879,13 +895,11 @@ public final class MotoLinkServer
     return PIN_TRIES - mWrongPins;
   }
 
-  /// The last pairing window closed after {@link #PIN_TRIES} wrong PINs.
   public boolean wasClosedByWrongPins()
   {
     return mClosedByWrongPins;
   }
 
-  /// Hides the "pairing closed" notice once the rider has left Settings.
   public void clearPairingNotice()
   {
     mClosedByWrongPins = false;
@@ -896,10 +910,6 @@ public final class MotoLinkServer
     return mAdvertising;
   }
 
-  // ---- Pairing ----
-
-  /// Lets one new phone pair during the next two minutes. The first bonded phone that says hello joins the list
-  /// and becomes the phone in use.
   public void openPairing()
   {
     start();
@@ -936,8 +946,6 @@ public final class MotoLinkServer
     changed();
   }
 
-  /// Drops a stored phone. Its bond stays in Android, which is harmless: the phone is refused until it pairs again.
-  /// Forgetting the phone in use leaves none in use until the rider picks one.
   public void forgetPhone(@NonNull String address)
   {
     JSONObject all = phones();
@@ -945,7 +953,6 @@ public final class MotoLinkServer
     SharedPreferences.Editor e = mPrefs.edit().putString(KEY_PHONES, all.toString());
     if (address.equals(pairedAddress()))
     {
-      // Our own disconnect doesn't drop the link while the phone holds it, so ask the phone to let go.
       Peer peer = mPeers.get(address);
       if (peer != null)
         send(peer, Messages.forgotten());
@@ -957,8 +964,6 @@ public final class MotoLinkServer
     updateAdvertising();
     changed();
   }
-
-  // ---- Server lifecycle ----
 
   private boolean hasPermissions()
   {
@@ -999,7 +1004,6 @@ public final class MotoLinkServer
   private BluetoothGattService buildService()
   {
     BluetoothGattService service = new BluetoothGattService(Protocol.SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY);
-    // MITM-protected encryption: pairing uses numeric comparison, and nothing is readable before bonding.
     mToPhone = new BluetoothGattCharacteristic(Protocol.TO_PHONE, BluetoothGattCharacteristic.PROPERTY_NOTIFY,
                                                BluetoothGattCharacteristic.PERMISSION_READ_ENCRYPTED_MITM);
     mToPhone.addDescriptor(new BluetoothGattDescriptor(Protocol.CCCD,
@@ -1013,7 +1017,6 @@ public final class MotoLinkServer
     return service;
   }
 
-  // Services go in one at a time: addService fails while the previous one is still being added.
   private void addNextService()
   {
     BluetoothGattServer server = mServer;
@@ -1078,11 +1081,10 @@ public final class MotoLinkServer
     mInFlight = null;
     boolean wasLinked = mPhone != null;
     mPhone = null;
+    mPhoneMinor = 0;
     if (wasLinked)
       changed();
   }
-
-  // ---- Advertising: only while a phone may connect ----
 
   private boolean shouldAdvertise()
   {
@@ -1121,7 +1123,6 @@ public final class MotoLinkServer
             .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM)
             .setConnectable(true)
             .build();
-    // The 128-bit UUID goes into the advertisement itself so passive scans (CDM presence) see it.
     AdvertiseData data = new AdvertiseData.Builder().addServiceUuid(new ParcelUuid(Protocol.SERVICE)).build();
     AdvertiseData scan = new AdvertiseData.Builder().setIncludeDeviceName(mAdvertiseName).build();
     try
@@ -1149,8 +1150,6 @@ public final class MotoLinkServer
     mAdvertising = false;
   }
 
-  // ---- Connections ----
-
   @NonNull
   private static String key(@NonNull BluetoothDevice device)
   {
@@ -1168,8 +1167,6 @@ public final class MotoLinkServer
     return key(device).equals(pairedAddress());
   }
 
-  /// Moto Link attributes are open to the paired phone, and to any bonded phone while pairing. Other LE links
-  /// are ignored rather than dropped: they can be the rider's other accessories, such as an intercom button.
   private boolean isAllowed(@NonNull BluetoothDevice device)
   {
     return isPairedPhone(device) || isPairing();
@@ -1194,10 +1191,10 @@ public final class MotoLinkServer
     if (mPhone == peer)
     {
       mPhone = null;
+      mPhoneMinor = 0;
       mPhoneBattery = -1;
       mPhoneSignal = -1;
       mPhoneNet = "";
-      // The phone keeps ringing until it times out; nothing to wait for here.
       if (mFinding)
       {
         mFinding = false;
@@ -1283,8 +1280,6 @@ public final class MotoLinkServer
     Log.i(TAG, "Notifications " + (peer.subscribed ? "on" : "off"));
   }
 
-  // ---- Messages ----
-
   private void onMessage(@NonNull Peer peer, @NonNull Message m)
   {
     try
@@ -1328,7 +1323,6 @@ public final class MotoLinkServer
         if (!Messages.parseRing(m) && mFinding)
         {
           mFinding = false;
-          // LINK 1.4+ answers at once when Find phone is switched off there.
           mFindRefused = android.os.SystemClock.elapsedRealtime() - mFindStart < 3000L;
           if (mPhoneListener != null)
             mPhoneListener.onPhoneFindStopped();
@@ -1354,14 +1348,11 @@ public final class MotoLinkServer
       case Protocol.TRIP:
         Messages.Trip trip = Messages.parseTrip(m);
         send(peer, Messages.tripAck(trip.id));
-        // Shares the place id list: an ack lost with the link makes the phone send the trip again.
         if (mPlaceIds.contains(trip.id))
           break;
         mPlaceIds.addLast(trip.id);
         if (mPlaceIds.size() > 32)
           mPlaceIds.removeFirst();
-        // Saved now: the phone counts it as delivered, and the home screen may be away (menu, settings) or never
-        // come back before the app stops.
         id.moto.link.protocol.Gpx.Trip gpx = MotoGpxImport.fromMessage(trip);
         MotoTripPlans.Plan saved = MotoGpxImport.save(mContext, gpx);
         if (mPhoneListener != null)
@@ -1387,6 +1378,22 @@ public final class MotoLinkServer
         if (mIcons.put(icon.hash, icon.png) && mPhoneListener != null)
           mPhoneListener.onPhoneIcon(icon.hash);
         break;
+      case Protocol.TRAFFIC_RES:
+      {
+        Messages.TrafficRes res = Messages.parseTrafficRes(m);
+        OnlineDataListener listener = mOnlineDataListener;
+        if (listener != null)
+          listener.onTrafficResult(res);
+        break;
+      }
+      case Protocol.INCIDENTS_RES:
+      {
+        Messages.IncidentsRes res = Messages.parseIncidentsRes(m);
+        OnlineDataListener listener = mOnlineDataListener;
+        if (listener != null)
+          listener.onIncidentsResult(res);
+        break;
+      }
       default: Log.i(TAG, "Ignoring " + m);
       }
     }
@@ -1396,7 +1403,6 @@ public final class MotoLinkServer
     }
   }
 
-  /// LINK sends the pairing PIN from 1.6 on.
   static boolean sendsPin(@NonNull String app)
   {
     String[] v = app.split("\\.");
@@ -1416,7 +1422,6 @@ public final class MotoLinkServer
     BluetoothDevice device = peer.device;
     if (!isPairedPhone(device))
     {
-      // Writes need an encrypted (bonded) link and isAllowed() let this one through, so pairing is open.
       if (!isPairing() || device.getBondState() != BluetoothDevice.BOND_BONDED)
       {
         disconnect(peer);
@@ -1424,7 +1429,6 @@ public final class MotoLinkServer
       }
       if (hello.pin.isEmpty())
       {
-        // Not a wrong guess: LINK older than 1.6 can't send a PIN, a newer one is a forgotten phone reconnecting.
         if (!sendsPin(hello.app))
           mOldLinkPhone = hello.name.isEmpty() ? "A phone" : hello.name;
         send(peer, Messages.pairRefused(pinTriesLeft()));
@@ -1447,6 +1451,7 @@ public final class MotoLinkServer
     boolean fresh = mPhone != peer;
     mPhone = peer;
     mPhoneVersion = hello.version;
+    mPhoneMinor = hello.minor;
     mVersionMismatch = !Protocol.isCompatible(hello.version);
     if (fresh)
     {
@@ -1479,7 +1484,6 @@ public final class MotoLinkServer
 
   private void markSeen()
   {
-    // Every message marks the phone seen; a minute's precision is enough for "Last seen".
     long now = System.currentTimeMillis();
     String address = pairedAddress();
     if (address == null || now - mSeenSaved < 60_000L)
@@ -1494,7 +1498,6 @@ public final class MotoLinkServer
     mWrongPinPhone = phone.isEmpty() ? "A phone" : phone;
     Log.w(TAG, "Wrong pairing PIN, " + pinTriesLeft() + " tries left");
     send(peer, Messages.pairRefused(pinTriesLeft()));
-    // Give the refusal time to reach the phone before the link drops.
     mHandler.postDelayed(() -> disconnect(peer), 1000);
     if (pinTriesLeft() <= 0)
     {
@@ -1514,9 +1517,6 @@ public final class MotoLinkServer
       p.onPhoneLinkChanged();
   }
 
-  // ---- Notify queue: one notification in flight, gated on onNotificationSent ----
-
-  /// Ride history is read and encoded off the main thread: a ride has thousands of points.
   private void sendRides(@NonNull Peer peer, int limit)
   {
     mRidesExecutor.execute(() -> {
@@ -1546,7 +1546,6 @@ public final class MotoLinkServer
     });
   }
 
-  /// Where the bike is, to the paired phone: every minute while the head unit is powered and has a fresh fix.
   private void sendBikePos(boolean parked)
   {
     Peer phone = mPhone;
@@ -1560,15 +1559,12 @@ public final class MotoLinkServer
                                                 parked)));
   }
 
-  /// Ignition off: the last position before the link goes away.
   public void sendBikeParked()
   {
     sendBikePos(true);
     mBikeParked = true;
   }
 
-  /// Manual parked toggle from the map (no-root build): the user tap is the parked signal,
-  /// so no inference from stillness, charging or timers is involved.
   public void setBikeParkedManually(boolean parked)
   {
     if (parked)
@@ -1672,7 +1668,6 @@ public final class MotoLinkServer
     pump();
   }
 
-  // onNotificationSent never arrives for a notification that was in flight when the link dropped.
   private void dropPackets(@NonNull Peer peer)
   {
     for (Iterator<Packet> it = mQueue.iterator(); it.hasNext();)

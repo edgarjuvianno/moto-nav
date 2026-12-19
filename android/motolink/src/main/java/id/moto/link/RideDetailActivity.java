@@ -34,7 +34,6 @@ public final class RideDetailActivity extends LinkScreen implements RidesRepo.Li
   private long mId;
   private boolean mAltitude;
   private Uri mSaved;
-  // Live chart-section views, updated in place on tab switch so the map above is not rebuilt/refetched.
   private ChartView mChart;
   private TextView mChartUnit;
   private TextView mSpeedTab;
@@ -135,11 +134,13 @@ public final class RideDetailActivity extends LinkScreen implements RidesRepo.Li
         line[2 * i + 1] = t.lon[i];
       }
       MapPreview map = new MapPreview(this, new Gpx.Trip("", pts, line, s == null ? 0 : s.meters, 1, 0),
-                                      mDark ? 0xFF1C2A3A : 0xFFC9D3DD, mAccent, mOk);
+                                      mDark ? 0xFF1C2A3A : 0xFFC9D3DD, mAccent, mOk, mDark);
       LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(220));
       mlp.topMargin = dp(8);
       mlp.bottomMargin = dp(12);
       mBody.addView(map, mlp);
+      map.setOnClickListener(v -> InteractiveMap.show(this, I18n.t("Ride route"), 0, 0, -1, line, mAccent,
+                                                      mDark));
     }
     if (s != null)
     {
@@ -178,7 +179,6 @@ public final class RideDetailActivity extends LinkScreen implements RidesRepo.Li
       c.addView(mChart, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(120)));
       mBody.addView(c);
     }
-    // Old rides keep one point per 100 m or more; full tracks are far denser.
     if (s != null && t.size() > 1 && s.meters / (t.size() - 1) >= 90)
     {
       TextView rough = text(I18n.t("Recorded before RYDNEX 2.7: the route is rough."), 13, false, mWarn);
@@ -214,7 +214,6 @@ public final class RideDetailActivity extends LinkScreen implements RidesRepo.Li
     mBody.addView(row, rlp);
   }
 
-  /// Swap only the chart (values, unit, tab pills); the map and tiles above stay untouched.
   private void showChart(boolean altitude)
   {
     if (mAltitude == altitude || mChart == null)
@@ -241,7 +240,6 @@ public final class RideDetailActivity extends LinkScreen implements RidesRepo.Li
     v.put(MediaStore.Downloads.MIME_TYPE, "application/gpx+xml");
     v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/RYDNEX");
     String file = "RYDNEX ride " + name + ".gpx";
-    // Saved before: replace that file instead of piling up copies.
     cr.delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
               MediaStore.Downloads.DISPLAY_NAME + "=? AND " + MediaStore.Downloads.RELATIVE_PATH + " LIKE ?",
               new String[] {file, Environment.DIRECTORY_DOWNLOADS + "/RYDNEX%"});

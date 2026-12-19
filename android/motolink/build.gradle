@@ -5,10 +5,6 @@ plugins {
 
 apply from: "${rootProject.rootDir}/groovy/application-signing.gradle"
 
-// MapTiler raster tiles key. Override with -PMAPTILER_API_KEY=...; the default is the app's client key.
-// Client keys are embedded in shipped apps by design, but keep this one scoped/rotatable in MapTiler Cloud.
-def maptilerKey = project.findProperty("MAPTILER_API_KEY") ?: "J8T4xX1js7JjZ9JZkjL6"
-
 android {
     namespace 'id.moto.link'
     compileSdk = propCompileSdkVersion.toInteger()
@@ -21,7 +17,6 @@ android {
         targetSdk = propTargetSdkVersion.toInteger()
         versionCode 14
         versionName "1.10.3"
-        buildConfigField "String", "MAPTILER_API_KEY", "\"${maptilerKey}\""
     }
 
     buildTypes {
@@ -44,6 +39,8 @@ android {
 
 dependencies {
     implementation project(':motolink-protocol')
+    // Vector tiles so the LINK map can share the RYDNEX style (OpenStreetMap data, recoloured).
+    implementation 'org.maplibre.gl:android-sdk:12.0.0'
     compileOnly libs.androidx.annotation
     testImplementation libs.junit
 }

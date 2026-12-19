@@ -2,12 +2,11 @@ package id.moto.link;
 
 import android.app.Activity;
 import android.content.ContentResolver;
-import android.content.Context;
 import android.content.Intent;
 import android.database.Cursor;
 import android.graphics.Insets;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -30,6 +29,7 @@ import java.io.InputStream;
 import java.util.List;
 import java.util.Locale;
 
+
 /// Picks a .gpx file, shows what RYDNEX will get, and sends or queues it for one head unit.
 public final class SendTripActivity extends Activity implements LinkState.Listener
 {
@@ -45,9 +45,7 @@ public final class SendTripActivity extends Activity implements LinkState.Listen
   private Gpx.Trip mTrip;
   private String mError;
   private boolean mLoading;
-  /// The head unit picked when none is linked.
   private String mTarget;
-  /// Set once sent or queued: true when it went out now.
   private Boolean mSentNow;
   private String mSentTo;
 
@@ -144,7 +142,6 @@ public final class SendTripActivity extends Activity implements LinkState.Listen
       }
       catch (RuntimeException ignored)
       {
-        // The file name is only a fallback for the trip name.
       }
       if (size > Gpx.MAX_BYTES)
         error = I18n.t("File too large (max 5 MB)");
@@ -239,7 +236,7 @@ public final class SendTripActivity extends Activity implements LinkState.Listen
     name.setTypeface(Fonts.condensedBold(this));
     card.addView(name);
     card.addView(text(summary(), 15, false, mDim));
-    MapPreview shape = new MapPreview(this, mTrip, mDark ? 0xFF1C2A3A : 0xFFC9D3DD, mAccent, mOk);
+    MapPreview shape = new MapPreview(this, mTrip, mDark ? 0xFF1C2A3A : 0xFFC9D3DD, mAccent, mOk, mDark);
     LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(200));
     slp.topMargin = dp(10);
     card.addView(shape, slp);
@@ -303,7 +300,10 @@ public final class SendTripActivity extends Activity implements LinkState.Listen
       TextView big = text(I18n.t("Sent ✓"), 26, true, mText);
       big.setTypeface(Fonts.condensedBold(this));
       card.addView(big);
-      TextView s = text(mTrip.name + " is on " + mSentTo + I18n.t(". Save or ride it from the head unit."), 15, false, mDim);
+      String msg = String.format(I18n.locale(),
+                                 I18n.t("%s is on %s. Save or ride it from the head unit."),
+                                 mTrip.name, mSentTo);
+      TextView s = text(msg, 15, false, mDim);
       s.setGravity(Gravity.CENTER);
       card.addView(s);
     }
@@ -333,7 +333,6 @@ public final class SendTripActivity extends Activity implements LinkState.Listen
     render();
   }
 
-  /// The linked head unit, else the one picked, else the last one seen.
   private String target()
   {
     if (linked())
@@ -380,8 +379,6 @@ public final class SendTripActivity extends Activity implements LinkState.Listen
     sb.append(km < 10 ? String.format(Locale.ENGLISH, "%.1f km", km) : Math.round(km) + " km");
     return sb.toString();
   }
-
-  // ---- Views ----
 
   private void spacer()
   {

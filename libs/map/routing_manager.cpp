@@ -525,12 +525,10 @@ void RoutingManager::ApplyExternalTraffic(
           double const vd = vertexDist[vi];
           size_t seg = 0;
           for (size_t si = 0; si < segments.size(); ++si)
-          {
             if (segments[si].GetDistFromBeginningMerc() <= vd)
               seg = si;
             else
               break;
-          }
           bestSeg = seg;
         }
       }
@@ -594,7 +592,6 @@ void RoutingManager::ShowTrafficOverlay(
     return;
 
   ClearTrafficOverlay();
-  m_trafficOverlayItems = items; // keep a copy for re-show in ShowDetour / ClearAlternativeRoutes
 
   auto const colorFor = [](traffic::SpeedGroup group) -> std::string
   {
@@ -609,26 +606,89 @@ void RoutingManager::ShowTrafficOverlay(
     }
   };
 
+  // Mercator units: ~0.0045 is roughly ~500m at equator. Split/drop jumps so
+  // disconnected tile segments never draw straight chords across the map.
+  double constexpr kMaxSegmentJumpMerc = 0.0045;
+  double constexpr kMaxOverlaySpanMerc = 0.025;
+  size_t constexpr kMaxOverlaySubroutes = 256;
+
+  std::vector<std::pair<std::vector<m2::PointD>, traffic::SpeedGroup>> sanitized;
+  sanitized.reserve(items.size());
+
   std::vector<dp::DrapeID> newIds;
+  newIds.reserve(std::min(items.size(), kMaxOverlaySubroutes));
+
   for (auto const & [points, group] : items)
   {
     if (points.size() < 2)
       continue;
-    auto subroute = make_unique_dp<df::Subroute>();
-    subroute->m_routeType = df::RouteType::Car;
-    subroute->m_polyline = m2::PolylineD(points);
-    auto constexpr kBias = 1.0;
-    subroute->m_headFakeDistance = -kBias;
-    subroute->m_tailFakeDistance = subroute->m_polyline.GetLength() + kBias;
-    // Lift the overlay depth so traffic stretches sit above the blue navigation line.
-    subroute->m_baseDepthIndex = 20.0;
-    std::string const color = colorFor(group);
-    subroute->AddStyle(df::SubrouteStyle(color, color));
 
-    auto const subrouteId =
-        m_drapeEngine.SafeCallWithResult(&df::DrapeEngine::AddSubroute, df::SubrouteConstPtr(subroute.release()));
-    newIds.push_back(subrouteId);
+    std::vector<m2::PointD> run;
+    run.reserve(points.size());
+    double runLength = 0.0;
+
+    auto const flushRun = [&]()
+    {
+      if (run.size() < 2 || newIds.size() >= kMaxOverlaySubroutes)
+      {
+        run.clear();
+        runLength = 0.0;
+        return;
+      }
+
+      auto subroute = make_unique_dp<df::Subroute>();
+      subroute->m_routeType = df::RouteType::Car;
+      subroute->m_polyline = m2::PolylineD(run);
+      auto constexpr kBias = 1.0;
+      subroute->m_headFakeDistance = -kBias;
+      subroute->m_tailFakeDistance = subroute->m_polyline.GetLength() + kBias;
+      // Lift the overlay depth so traffic stretches sit above the blue navigation line.
+      subroute->m_baseDepthIndex = 20.0;
+      // Clamp lebar overlay di zoom dekat (tetap ikut zoom di zoom menengah/jauh).
+      subroute->m_maxPixelWidth = 11.5f;
+      std::string const color = colorFor(group);
+      subroute->AddStyle(df::SubrouteStyle(color, color));
+
+      auto const subrouteId =
+          m_drapeEngine.SafeCallWithResult(&df::DrapeEngine::AddSubroute, df::SubrouteConstPtr(subroute.release()));
+      newIds.push_back(subrouteId);
+      sanitized.emplace_back(std::move(run), group);
+      run.clear();
+      runLength = 0.0;
+    };
+
+    for (size_t i = 0; i < points.size(); ++i)
+    {
+      m2::PointD const & pt = points[i];
+      if (!mercator::ValidX(pt.x) || !mercator::ValidY(pt.y))
+      {
+        flushRun();
+        continue;
+      }
+
+      if (run.empty())
+      {
+        run.push_back(pt);
+        continue;
+      }
+
+      double const step = run.back().Length(pt);
+      if (step <= mercator::kPointEqualityEps)
+        continue;
+      if (step > kMaxSegmentJumpMerc || runLength + step > kMaxOverlaySpanMerc)
+      {
+        flushRun();
+        run.push_back(pt);
+        continue;
+      }
+
+      run.push_back(pt);
+      runLength += step;
+    }
+    flushRun();
   }
+
+  m_trafficOverlayItems = std::move(sanitized);
 
   std::lock_guard<std::mutex> lock(m_drapeSubroutesMutex);
   m_trafficOverlaySubroutes = std::move(newIds);
@@ -837,9 +897,7 @@ void RoutingManager::RemoveRoute(bool deactivateFollowing)
     m_transitRouteInfo = TransitRouteInfo();
   }
   if (deactivateFollowing)
-  {
     ClearTrafficOverlay();
-  }
 }
 
 void RoutingManager::ClearAlternativeRoutes()

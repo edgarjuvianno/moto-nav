@@ -210,6 +210,72 @@ public final class Messages
     }
   }
 
+  public static final class TrafficReq
+  {
+    public final String id;
+    public final double lat;
+    public final double lon;
+    public final int zoom;
+
+    public TrafficReq(String id, double lat, double lon, int zoom)
+    {
+      this.id = id;
+      this.lat = lat;
+      this.lon = lon;
+      this.zoom = zoom;
+    }
+  }
+
+  public static final class TrafficRes
+  {
+    public final String id;
+    public final String status;
+    public final String data;
+
+    public TrafficRes(String id, String status, String data)
+    {
+      this.id = id;
+      this.status = status;
+      this.data = data;
+    }
+  }
+
+  public static final class IncidentsReq
+  {
+    public final String id;
+    public final double minLon;
+    public final double minLat;
+    public final double maxLon;
+    public final double maxLat;
+    /// BCP-47 language tag for incident descriptions ("" = server default).
+    public final String language;
+
+    public IncidentsReq(String id, double minLon, double minLat, double maxLon, double maxLat,
+                        String language)
+    {
+      this.id = id;
+      this.minLon = minLon;
+      this.minLat = minLat;
+      this.maxLon = maxLon;
+      this.maxLat = maxLat;
+      this.language = language == null ? "" : language;
+    }
+  }
+
+  public static final class IncidentsRes
+  {
+    public final String id;
+    public final String status;
+    public final String data;
+
+    public IncidentsRes(String id, String status, String data)
+    {
+      this.id = id;
+      this.status = status;
+      this.data = data;
+    }
+  }
+
   public static Message hello(String app, String name)
   {
     return hello(app, name, "");
@@ -645,6 +711,95 @@ public final class Messages
     if (id.isEmpty())
       throw new ProtocolException("trip_ack without id");
     return id;
+  }
+
+  public static Message trafficReq(String id, double lat, double lon, int zoom)
+  {
+    Map<String, Object> o = new LinkedHashMap<>();
+    o.put("id", id);
+    o.put("lat", lat);
+    o.put("lon", lon);
+    o.put("zoom", zoom);
+    return Message.json(Protocol.TRAFFIC_REQ, Json.write(o));
+  }
+
+  public static TrafficReq parseTrafficReq(Message m) throws ProtocolException
+  {
+    Map<String, Object> o = object(m, Protocol.TRAFFIC_REQ);
+    String id = Json.getString(o, "id", "");
+    double lat = Json.getDouble(o, "lat", Double.NaN);
+    double lon = Json.getDouble(o, "lon", Double.NaN);
+    int zoom = Math.max(0, Math.min(22, Json.getInt(o, "zoom", 12)));
+    if (id.isEmpty() || !(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180))
+      throw new ProtocolException("bad traffic_req " + m.text());
+    return new TrafficReq(id, lat, lon, zoom);
+  }
+
+  public static Message trafficRes(String id, String status, String data)
+  {
+    Map<String, Object> o = new LinkedHashMap<>();
+    o.put("id", id);
+    o.put("status", status);
+    if (data != null && !data.isEmpty())
+      o.put("data", data);
+    return Message.json(Protocol.TRAFFIC_RES, Json.write(o));
+  }
+
+  public static TrafficRes parseTrafficRes(Message m) throws ProtocolException
+  {
+    Map<String, Object> o = object(m, Protocol.TRAFFIC_RES);
+    String id = Json.getString(o, "id", "");
+    if (id.isEmpty())
+      throw new ProtocolException("traffic_res without id");
+    return new TrafficRes(id, Json.getString(o, "status", "error"), Json.getString(o, "data", ""));
+  }
+
+  public static Message incidentsReq(String id, double minLon, double minLat, double maxLon, double maxLat,
+                                      String language)
+  {
+    Map<String, Object> o = new LinkedHashMap<>();
+    o.put("id", id);
+    o.put("minLon", minLon);
+    o.put("minLat", minLat);
+    o.put("maxLon", maxLon);
+    o.put("maxLat", maxLat);
+    if (language != null && !language.isEmpty())
+      o.put("lang", language);
+    return Message.json(Protocol.INCIDENTS_REQ, Json.write(o));
+  }
+
+  public static IncidentsReq parseIncidentsReq(Message m) throws ProtocolException
+  {
+    Map<String, Object> o = object(m, Protocol.INCIDENTS_REQ);
+    String id = Json.getString(o, "id", "");
+    double minLon = Json.getDouble(o, "minLon", Double.NaN);
+    double minLat = Json.getDouble(o, "minLat", Double.NaN);
+    double maxLon = Json.getDouble(o, "maxLon", Double.NaN);
+    double maxLat = Json.getDouble(o, "maxLat", Double.NaN);
+    if (id.isEmpty() || !(minLon >= -180 && minLon <= 180) || !(maxLon >= -180 && maxLon <= 180)
+        || !(minLat >= -90 && minLat <= 90) || !(maxLat >= -90 && maxLat <= 90)
+        || minLon > maxLon || minLat > maxLat)
+      throw new ProtocolException("bad incidents_req " + m.text());
+    return new IncidentsReq(id, minLon, minLat, maxLon, maxLat, Json.getString(o, "lang", ""));
+  }
+
+  public static Message incidentsRes(String id, String status, String data)
+  {
+    Map<String, Object> o = new LinkedHashMap<>();
+    o.put("id", id);
+    o.put("status", status);
+    if (data != null && !data.isEmpty())
+      o.put("data", data);
+    return Message.json(Protocol.INCIDENTS_RES, Json.write(o));
+  }
+
+  public static IncidentsRes parseIncidentsRes(Message m) throws ProtocolException
+  {
+    Map<String, Object> o = object(m, Protocol.INCIDENTS_RES);
+    String id = Json.getString(o, "id", "");
+    if (id.isEmpty())
+      throw new ProtocolException("incidents_res without id");
+    return new IncidentsRes(id, Json.getString(o, "status", "error"), Json.getString(o, "data", ""));
   }
 
   private static String cut(String s, int max)

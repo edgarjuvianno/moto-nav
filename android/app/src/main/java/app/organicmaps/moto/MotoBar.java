@@ -72,9 +72,11 @@ import id.moto.link.protocol.Messages;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 @SuppressLint("ViewConstructor")
 public final class MotoBar extends LinearLayout
@@ -101,6 +103,8 @@ public final class MotoBar extends LinearLayout
   private final TextView mSignalText;
   private boolean mPhoneLowWarned;
   private String mRainWarnedKey = "";
+  /// Segment ids already warned about as road closures this ride (cleared on nav start).
+  private final Set<String> mClosureWarned = new HashSet<>();
   /// Weather slot while not navigating and there is no forecast.
   private final MotoSpeedCard mSpeedCard;
   private int mSatsUsed;
@@ -1898,6 +1902,8 @@ public final class MotoBar extends LinearLayout
     if (mBarsNavMode == null || mBarsNavMode != navigating)
     {
       mBarsNavMode = navigating;
+      if (navigating)
+        mClosureWarned.clear();
       hideStatusBar();
     }
     app.organicmaps.sdk.routing.RoutingInfo info = navigating ? rc.getCachedRoutingInfo() : null;
@@ -2987,6 +2993,59 @@ public final class MotoBar extends LinearLayout
     mWeather = weather;
     renderWeather();
     checkRainWarning(weather);
+  }
+
+  /// Entry point for MotoTrafficOverlay closure reports (main thread).
+  public static void notifyRoadClosed(String segmentId, double lat, double lon)
+  {
+    if (sBar != null)
+      sBar.onRoadClosed(segmentId, lat, lon);
+  }
+
+  /// Entry point for MotoIncidents reports (main thread). Categories mirror TomTom:
+  /// 1 accident, 6 jam, 7 lane closed, 8 road closed, 9 road works.
+  public static void notifyIncident(String id, int category, String description, double lat, double lon)
+  {
+    if (sBar != null)
+      sBar.onIncident(id, category, description, lat, lon);
+  }
+
+  private void onIncident(String id, int category, String description, double lat, double lon)
+  {
+    if (mBannerCall || id == null)
+      return;
+    String key = "inc:" + id;
+    if (!mClosureWarned.add(key))
+      return;
+    String title = switch (category)
+    {
+      case 1 -> MotoI18n.t("Accident ahead");
+      case 8 -> MotoI18n.t("Road closed ahead");
+      case 7 -> MotoI18n.t("Lane closed ahead");
+      case 9 -> MotoI18n.t("Road works ahead");
+      case 6 -> MotoI18n.t("Heavy traffic ahead");
+      default -> MotoI18n.t("Traffic ahead");
+    };
+    String msg = description == null || description.isEmpty() ? MotoI18n.t("Traffic data")
+                                                              : description;
+    showBanner(MotoI18n.t("Traffic data"), title, msg, false, 8000L);
+    int tile = category == 8 ? 0xFFD32F2F : mColors.accent;
+    bannerGlyph(category == 8 ? R.drawable.ic_moto_road_closed : R.drawable.ic_moto_info, tile);
+  }
+
+  /// Warns once per closed segment while navigating (traffic sampling finds it ahead).
+  /// Called on the main thread from MotoTrafficOverlay; deduped by segment id, and the
+  /// set clears when navigation starts so the same closure warns again on the next ride.
+  private void onRoadClosed(String segmentId, double lat, double lon)
+  {
+    if (mBannerCall || segmentId == null)
+      return;
+    String key = segmentId + "@" + Math.round(lat * 1000) + "," + Math.round(lon * 1000);
+    if (!mClosureWarned.add(key))
+      return;
+    showBanner(MotoI18n.t("Traffic data"), MotoI18n.t("Road closed ahead"),
+               MotoI18n.t("TomTom reports this road is closed ahead — slow down and watch for barriers"), false, 8000L);
+    bannerGlyph(R.drawable.ic_moto_road_closed, 0xFFD32F2F);
   }
 
   /// Warns once per hour when the coming hour looks wet, also while navigating.

@@ -17,6 +17,31 @@ final class I18n
 
   static
   {
+    ID.put("Online data",
+           "Data online");
+    ID.put("With your own TomTom API key, LINK fetches traffic and online place search for RYDNEX over "
+           + "this phone's mobile data. Without a key, online features stay off. The key is stored only "
+           + "on this phone and is never sent to the head unit. If the monthly TomTom limit runs out, "
+           + "online features pause until it resets.",
+           "Dengan API key TomTom milikmu sendiri, LINK mengambil data traffic dan pencarian tempat "
+           + "online untuk RYDNEX lewat mobile data HP ini. Tanpa key, fitur online tetap mati. Key "
+           + "hanya tersimpan di HP ini dan tidak pernah dikirim ke head unit. Kalau limit bulanan "
+           + "TomTom habis, fitur online berhenti sampai limit reset.");
+    ID.put("TomTom API key", "API key TomTom");
+    ID.put("Save key", "Simpan key");
+    ID.put("Test key", "Tes key");
+    ID.put("Remove key", "Hapus key");
+    ID.put("Enter a key first.", "Masukkan key dulu.");
+    ID.put("Limit reached — online features paused until ", "Limit habis — fitur online berhenti sampai ");
+    ID.put("No key saved — online features off", "Belum ada key — fitur online mati");
+    ID.put("Key saved", "Key tersimpan");
+    ID.put("Testing…", "Sedang mengetes…");
+    ID.put("Key works ✓", "Key berfungsi ✓");
+    ID.put("Key rejected — check the key.", "Key ditolak — periksa kembali key-nya.");
+    ID.put("Couldn't reach TomTom — check mobile data.",
+           "Tidak bisa menghubungi TomTom — periksa mobile data.");
+    ID.put("Parked bike", "Motor terparkir");
+    ID.put("Ride route", "Rute perjalanan");
     ID.put("Rides",
            "Perjalanan");
     ID.put("Loading rides…",
@@ -243,6 +268,8 @@ final class I18n
            "Diizinkan");
     ID.put("Android blocked this for now",
            "Android memblokir ini untuk sementara");
+    ID.put("approximate",
+           "perkiraan");
     ID.put("Approximate location",
            "Lokasi perkiraan");
     ID.put("Apps",
@@ -373,6 +400,8 @@ final class I18n
            "Notifikasi saat terhubung");
     ID.put("Notifications",
            "Notifikasi");
+    ID.put("OK",
+           "OK");
     ID.put("Off",
            "Mati");
     ID.put("Off · allow notification access below",
@@ -465,6 +494,8 @@ final class I18n
            "Terkirim ke RYDNEX");
     ID.put("Sent ✓",
            "Terkirim ✓");
+    ID.put("%s is on %s. Save or ride it from the head unit.",
+           "%s sudah ada di %s. Simpan atau jalankan dari head unit.");
     ID.put("Shared place",
            "Tempat dibagikan");
     ID.put("Show",

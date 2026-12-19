@@ -15,6 +15,33 @@ final class Http
 
   private Http() {}
 
+  /// Binary variant for vector tile payloads (.pbf); same timeouts and user-agent as {@link #get}.
+  static byte[] getBytes(String url) throws IOException
+  {
+    HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+    c.setConnectTimeout(TIMEOUT_MS);
+    c.setReadTimeout(TIMEOUT_MS);
+    c.setRequestProperty("User-Agent", "RYDNEX-LINK/" + BuildConfig.VERSION_NAME + " (Android)");
+    try
+    {
+      if (c.getResponseCode() != HttpURLConnection.HTTP_OK)
+        throw new IOException("HTTP " + c.getResponseCode() + " from " + new URL(url).getHost());
+      try (InputStream in = c.getInputStream())
+      {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0 && out.size() < MAX_BODY)
+          out.write(buf, 0, n);
+        return out.toByteArray();
+      }
+    }
+    finally
+    {
+      c.disconnect();
+    }
+  }
+
   static String get(String url) throws IOException
   {
     HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();

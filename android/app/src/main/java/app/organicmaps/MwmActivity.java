@@ -75,6 +75,8 @@ import app.organicmaps.routing.RoutingPlanController;
 import app.organicmaps.routing.RoutingPlanFragment;
 import app.organicmaps.routing.RoutingPlanViewModel;
 import app.organicmaps.moto.MotoPersistentData;
+import app.organicmaps.moto.MotoIncidents;
+import app.organicmaps.moto.MotoTrafficOverlay;
 import app.organicmaps.sdk.ChoosePositionMode;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Map;
@@ -164,6 +166,9 @@ public class MwmActivity extends BaseMwmFragmentActivity
   private TextView mPointChooserHint;
 
   private NavigationController mNavigationController;
+  @Nullable
+  private MotoTrafficOverlay mTrafficOverlay;
+  private MotoIncidents mIncidents;
   @Nullable
   private OnmapDownloader mOnmapDownloader;
 
@@ -506,6 +511,12 @@ public class MwmActivity extends BaseMwmFragmentActivity
 
     setContentView(R.layout.activity_map);
     app.organicmaps.moto.MotoBar.install(this);
+    mTrafficOverlay = new MotoTrafficOverlay(this);
+    mTrafficOverlay.setClosureListener(app.organicmaps.moto.MotoBar::notifyRoadClosed);
+    mTrafficOverlay.attach();
+    mIncidents = new MotoIncidents(this);
+    mIncidents.setListener(app.organicmaps.moto.MotoBar::notifyIncident);
+    mIncidents.attach();
     makeNavigationBarTransparentInLightMode();
 
     mRoutingPlanViewModel = new ViewModelProvider(this).get(RoutingPlanViewModel.class);
@@ -1229,6 +1240,16 @@ public class MwmActivity extends BaseMwmFragmentActivity
   protected void onSafeDestroy()
   {
     super.onSafeDestroy();
+    if (mTrafficOverlay != null)
+    {
+      mTrafficOverlay.shutdown();
+      mTrafficOverlay = null;
+    }
+    if (mIncidents != null)
+    {
+      mIncidents.detach();
+      mIncidents = null;
+    }
     mLocationPermissionRequest.unregister();
     mLocationPermissionRequest = null;
     mLocationResolutionRequest.unregister();
@@ -1505,6 +1526,8 @@ public class MwmActivity extends BaseMwmFragmentActivity
     closeFloatingToolbarsAndPanels();
     ThemeSwitcher.INSTANCE.synchronizeApplicationTheme();
     ThemeSwitcher.INSTANCE.synchronizeMapStyle(this, mMapController.isRenderingActive());
+    if (mTrafficOverlay != null)
+      mTrafficOverlay.clear();
     NavigationService.stopService(this);
     mMapButtonsViewModel.setSearchOption(null);
     mMapButtonsViewModel.setLayoutMode(MapButtonsController.LayoutMode.regular);
@@ -1784,6 +1807,10 @@ public class MwmActivity extends BaseMwmFragmentActivity
       return;
 
     mNavigationController.update(Framework.nativeGetRouteFollowingInfo());
+    // Traffic flow is sampled on its own timer inside MotoTrafficOverlay (navigation only),
+    // never fetched on every location change. Incidents re-poll only after moving ~2 km.
+    if (mIncidents != null)
+      mIncidents.onLocation(location);
   }
 
   @Override
