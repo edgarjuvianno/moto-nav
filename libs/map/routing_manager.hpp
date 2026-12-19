@@ -206,6 +206,20 @@ public:
   /// Cleared by HideDetour() and by the next route build.
   void ShowDetour(std::vector<m2::PointD> const & points, std::vector<m2::PointD> const & fit);
   void HideDetour() { HidePreviewSegments(); }
+  /// Recolours stretches of the active route from externally fetched traffic (TomTom flow
+  /// segments relayed by the phone). Each item is a polyline of Mercator points in route order
+  /// with a speed group (traffic::SpeedGroup). Segments overlapping an item adopt its group;
+  /// items that match no stretch are ignored. No-op without a built route or outside car mode.
+  void ApplyExternalTraffic(std::vector<std::pair<std::vector<m2::PointD>, traffic::SpeedGroup>> const & items);
+  /// Resets every segment of the active route back to traffic::SpeedGroup::Unknown and re-renders.
+  void ClearExternalTraffic();
+  /// Draws the given traffic stretches as a separate overlay above the map (used for the
+  /// tile-flow corridor ahead while navigating, where the route line itself stays blue).
+  /// Replaces any previous overlay. {@code items} are polylines in route order with a
+  /// speed group each; colors come from the RouteTrafficG* drawing rules.
+  void ShowTrafficOverlay(std::vector<std::pair<std::vector<m2::PointD>, traffic::SpeedGroup>> const & items);
+  /// Removes the traffic overlay subroutes (route itself untouched).
+  void ClearTrafficOverlay();
   // @return generated turns on the route.
   std::vector<routing::turns::TurnItem> GetTurnsOnRouteForTests() const
   {
@@ -389,6 +403,13 @@ private:
 
   std::vector<dp::DrapeID> m_drapeSubroutes;
   mutable std::mutex m_drapeSubroutesMutex;
+  /// External traffic overlay subroutes (TomTom tile-flow corridor ahead), kept apart
+  /// from the route subroutes above so re-inserting the route never drops them and
+  /// clearing traffic never touches the route itself.
+  std::vector<dp::DrapeID> m_trafficOverlaySubroutes;
+  /// The items currently drawn by ShowTrafficOverlay, kept so ShowDetour /
+  /// ClearAlternativeRoutes can re-show them after their own clears.
+  std::vector<std::pair<std::vector<m2::PointD>, traffic::SpeedGroup>> m_trafficOverlayItems;
 
   std::unique_ptr<location::GpsInfo> m_gpsInfoCache;
 

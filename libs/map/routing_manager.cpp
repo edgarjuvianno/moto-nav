@@ -470,6 +470,182 @@ void RoutingManager::ShowSavedRoute(std::vector<m2::PointD> && points)
                          true /* isAnim */, true /* useVisibleViewport */);
 }
 
+void RoutingManager::ApplyExternalTraffic(
+    std::vector<std::pair<std::vector<m2::PointD>, traffic::SpeedGroup>> const & items)
+{
+  if (!m_drapeEngine || items.empty() || m_currentRouterType != RouterType::Vehicle)
+    return;
+
+  RoutesResult * result = m_routingSession.MutableLastResult();
+  if (!result || !result->IsValid())
+    return;
+
+  bool changed = false;
+  {
+    auto & active = result->GetActive();
+    auto & segments = active.GetRouteSegments();
+    if (segments.empty())
+      return;
+
+    // Polyline points of the active route (the followed geometry the drape subroutes use).
+    routing::Route const * followed = m_routingSession.GetRoute();
+    m2::PolylineD const * poly = followed ? &followed->GetPoly() : nullptr;
+    if (!poly || poly->GetSize() < 2)
+      return;
+
+    // Cumulative Mercator distance at each polyline vertex, and the segment of the route
+    // containing it (segments are in route order with cumulative distances attached).
+    std::vector<double> vertexDist;
+    vertexDist.reserve(poly->GetSize());
+    double dist = 0;
+    for (size_t i = 0; i < poly->GetSize(); ++i)
+    {
+      if (i > 0)
+        dist += poly->GetPoint(i - 1).Length(poly->GetPoint(i));
+      vertexDist.push_back(dist);
+    }
+
+    for (auto const & [itemPoints, group] : items)
+    {
+      if (itemPoints.size() < 2)
+        continue;
+
+      // Find the route segment whose [begin, end] Mercator-interval contains the item's
+      // midpoint. RouteSegment distances are from the route start, matching vertexDist.
+      m2::PointD const mid = itemPoints[itemPoints.size() / 2];
+      double bestDist = std::numeric_limits<double>::max();
+      size_t bestSeg = segments.size();
+      for (size_t vi = 0; vi + 1 < poly->GetSize(); ++vi)
+      {
+        double const d = poly->GetPoint(vi).Length(mid);
+        if (d < bestDist)
+        {
+          bestDist = d;
+          // Segment index: last segment whose begin distance <= this vertex distance.
+          double const vd = vertexDist[vi];
+          size_t seg = 0;
+          for (size_t si = 0; si < segments.size(); ++si)
+          {
+            if (segments[si].GetDistFromBeginningMerc() <= vd)
+              seg = si;
+            else
+              break;
+          }
+          bestSeg = seg;
+        }
+      }
+      if (bestSeg >= segments.size())
+        continue;
+
+      // Paint the matched segment and the following ones covered by the item's own length
+      // in Mercator units (the TomTom segment is one road fragment, possibly several
+      // routing segments long).
+      double itemLen = 0;
+      for (size_t i = 1; i < itemPoints.size(); ++i)
+        itemLen += itemPoints[i - 1].Length(itemPoints[i]);
+
+      double covered = 0;
+      for (size_t si = bestSeg; si < segments.size(); ++si)
+      {
+        double const segEnd = segments[si].GetDistFromBeginningMerc();
+        double const segStart = si > 0 ? segments[si - 1].GetDistFromBeginningMerc() : 0.0;
+        if (segments[si].GetTraffic() != group)
+        {
+          segments[si].SetTraffic(group);
+          changed = true;
+        }
+        covered += segEnd - segStart;
+        if (covered >= itemLen)
+          break;
+      }
+    }
+  }
+
+  if (changed)
+    InsertRoute(*result);
+}
+
+void RoutingManager::ClearExternalTraffic()
+{
+  if (!m_drapeEngine)
+    return;
+
+  RoutesResult * result = m_routingSession.MutableLastResult();
+  if (!result || !result->IsValid())
+    return;
+
+  bool changed = false;
+  for (auto & seg : result->GetActive().GetRouteSegments())
+  {
+    if (seg.GetTraffic() != traffic::SpeedGroup::Unknown)
+    {
+      seg.SetTraffic(traffic::SpeedGroup::Unknown);
+      changed = true;
+    }
+  }
+  if (changed)
+    InsertRoute(*result);
+}
+
+void RoutingManager::ShowTrafficOverlay(
+    std::vector<std::pair<std::vector<m2::PointD>, traffic::SpeedGroup>> const & items)
+{
+  if (!m_drapeEngine)
+    return;
+
+  ClearTrafficOverlay();
+  m_trafficOverlayItems = items; // keep a copy for re-show in ShowDetour / ClearAlternativeRoutes
+
+  auto const colorFor = [](traffic::SpeedGroup group) -> std::string
+  {
+    switch (group)
+    {
+    case traffic::SpeedGroup::G0: return "RouteTrafficG0";
+    case traffic::SpeedGroup::G1: return "RouteTrafficG1";
+    case traffic::SpeedGroup::G2: return "RouteTrafficG2";
+    case traffic::SpeedGroup::G3: return "RouteTrafficG3";
+    case traffic::SpeedGroup::TempBlock: return "TrafficTempBlock";
+    default: return "RouteTrafficG3";
+    }
+  };
+
+  std::vector<dp::DrapeID> newIds;
+  for (auto const & [points, group] : items)
+  {
+    if (points.size() < 2)
+      continue;
+    auto subroute = make_unique_dp<df::Subroute>();
+    subroute->m_routeType = df::RouteType::Car;
+    subroute->m_polyline = m2::PolylineD(points);
+    auto constexpr kBias = 1.0;
+    subroute->m_headFakeDistance = -kBias;
+    subroute->m_tailFakeDistance = subroute->m_polyline.GetLength() + kBias;
+    // Lift the overlay depth so traffic stretches sit above the blue navigation line.
+    subroute->m_baseDepthIndex = 20.0;
+    std::string const color = colorFor(group);
+    subroute->AddStyle(df::SubrouteStyle(color, color));
+
+    auto const subrouteId =
+        m_drapeEngine.SafeCallWithResult(&df::DrapeEngine::AddSubroute, df::SubrouteConstPtr(subroute.release()));
+    newIds.push_back(subrouteId);
+  }
+
+  std::lock_guard<std::mutex> lock(m_drapeSubroutesMutex);
+  m_trafficOverlaySubroutes = std::move(newIds);
+}
+
+void RoutingManager::ClearTrafficOverlay()
+{
+  df::DrapeEngineLockGuard lock(m_drapeEngine);
+  if (!lock)
+    return;
+  std::lock_guard<std::mutex> lockSubroutes(m_drapeSubroutesMutex);
+  for (auto const & subrouteId : m_trafficOverlaySubroutes)
+    lock.Get()->RemoveSubroute(subrouteId, false /* deactivateFollowing */);
+  m_trafficOverlaySubroutes.clear();
+  m_trafficOverlayItems.clear();
+}
+
 void RoutingManager::ShowDetour(std::vector<m2::PointD> const & points, std::vector<m2::PointD> const & fit)
 {
   HidePreviewSegments();
@@ -491,6 +667,10 @@ void RoutingManager::ShowDetour(std::vector<m2::PointD> const & points, std::vec
   rect.Scale(kRouteScaleMultiplier);
   lock.Get()->SetModelViewRect(rect, false /* applyRotation */, -1 /* zoom */, true /* isAnim */,
                                true /* useVisibleViewport */);
+  // Re-show the traffic overlay after the detour preview reset; it stays above the
+  // preview/road lines as a separate overlay subroute.
+  if (!m_trafficOverlayItems.empty())
+    ShowTrafficOverlay(m_trafficOverlayItems);
 }
 
 void RoutingManager::OnRebuildRouteReady(RoutesResult const & result, RouterResultCode code)
@@ -656,6 +836,10 @@ void RoutingManager::RemoveRoute(bool deactivateFollowing)
     m_drapeSubroutes.clear();
     m_transitRouteInfo = TransitRouteInfo();
   }
+  if (deactivateFollowing)
+  {
+    ClearTrafficOverlay();
+  }
 }
 
 void RoutingManager::ClearAlternativeRoutes()
@@ -666,6 +850,9 @@ void RoutingManager::ClearAlternativeRoutes()
   m_bmManager->GetEditSession().ClearGroup(UserMark::Type::ROUTE_ALT);
 
   m_drapeEngine.SafeCall(&df::DrapeEngine::RemoveAlternativeSubroutes);
+  // Keep the traffic overlay above the route while leaving navigation preview:
+  if (!m_trafficOverlayItems.empty())
+    ShowTrafficOverlay(m_trafficOverlayItems);
 }
 
 void RoutingManager::CollectRoadWarnings(std::vector<routing::RouteSegment> const & segments,
