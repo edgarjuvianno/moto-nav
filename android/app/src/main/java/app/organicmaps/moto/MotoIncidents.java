@@ -42,10 +42,14 @@ public final class MotoIncidents
   private static final double BBOX_HALF_DEG = 0.045; // ~5 km at the equator
   private static final double CORRIDOR_TOLERANCE_M = 150.0;
   private static final double MOVE_REPOLL_M = 2_000.0;
+  // Warn only once the incident is this close ahead along the route; farther
+  // ones stay pending (unseen) and fire on a later poll as the rider nears.
+  private static final double WARN_AHEAD_MAX_M = 5_000.0;
 
   public interface IncidentListener
   {
-    void onIncident(@NonNull String id, int category, @NonNull String description, double lat, double lon);
+    void onIncident(@NonNull String id, int category, @NonNull String description, double lat, double lon,
+                    double aheadMeters, int delaySec);
   }
 
   private final Context mContext;
@@ -203,6 +207,12 @@ public final class MotoIncidents
     if (arr == null)
       return;
 
+    // Cumulative distance along the route and where the rider currently is on
+    // it, so each incident gets an along-route distance ahead of the rider.
+    double[] cumulative = cumulativeMeters(line);
+    int riderIdx = (int) nearestOnRoute(line, new double[] {loc.getLatitude(), loc.getLongitude()})[0];
+    double riderAt = riderIdx >= 0 ? cumulative[riderIdx] : 0;
+
     List<ParsedIncident> fresh = new ArrayList<>();
     for (int i = 0; i < arr.length(); i++)
     {
@@ -222,11 +232,17 @@ public final class MotoIncidents
       double[] flat = parseGeometry(geom);
       if (flat == null || flat.length < 2)
         continue;
-      if (!nearRoute(flat, line, CORRIDOR_TOLERANCE_M))
-        continue;
+      double[] near = nearestOnRoute(line, flat);
+      int incIdx = (int) near[0];
+      if (incIdx < 0 || near[1] > CORRIDOR_TOLERANCE_M)
+        continue; // Not on the rider's corridor.
+      double ahead = cumulative[incIdx] - riderAt;
+      if (ahead < -100.0)
+        continue; // Behind the rider: not a warning.
       String description = firstDescription(props);
       int level = levelFor(category, props.optInt("magnitudeOfDelay", 0));
-      fresh.add(new ParsedIncident(id, category, description, flat, level, flat[0], flat[1]));
+      fresh.add(new ParsedIncident(id, category, description, flat, level, flat[0], flat[1], Math.max(0.0, ahead),
+                                   props.optInt("delay", 0)));
     }
 
     if (fresh.isEmpty())
@@ -240,11 +256,13 @@ public final class MotoIncidents
     {
       if (!mVisible)
         continue; // Held, not marked seen: fires on a later poll once visible.
+      if (inc.aheadMeters > WARN_AHEAD_MAX_M)
+        continue; // Still far ahead: fires on a later poll as the rider nears.
       if (!mSeen.add(inc.id))
         continue;
       IncidentListener listener = mListener;
       if (listener != null)
-        listener.onIncident(inc.id, inc.category, inc.description, inc.lat, inc.lon);
+        listener.onIncident(inc.id, inc.category, inc.description, inc.lat, inc.lon, inc.aheadMeters, inc.delaySec);
     }
   }
 
@@ -337,22 +355,39 @@ public final class MotoIncidents
     return "";
   }
 
-  /// True when any incident vertex lies within {@code toleranceM} of any route vertex
-  /// (or the incident's bounding span crosses the route). Vertex-to-vertex is enough for
-  /// a corridor filter at this scale; the native painter does the precise matching.
-  private static boolean nearRoute(double[] incidentLatLons, double[] routeLatLons, double toleranceM)
+  /// Cumulative along-route metres at every route vertex.
+  private static double[] cumulativeMeters(double[] line)
   {
-    int step = Math.max(1, routeLatLons.length / 2 / 400);
-    for (int i = 0; i + 1 < incidentLatLons.length; i += 2)
+    int pairs = line.length / 2;
+    double[] cumulative = new double[pairs];
+    for (int i = 1; i < pairs; i++)
+      cumulative[i] =
+          cumulative[i - 1] + distanceMeters(line[(i - 1) * 2], line[(i - 1) * 2 + 1], line[i * 2], line[i * 2 + 1]);
+    return cumulative;
+  }
+
+  /// Nearest sampled route vertex to any of the given points, as
+  /// {vertexIndex, distanceMeters} (index -1 when the route is empty).
+  /// Vertex-to-vertex is enough for a corridor filter at this scale.
+  private static double[] nearestOnRoute(double[] line, double[] latLons)
+  {
+    int pairs = line.length / 2;
+    int step = Math.max(1, pairs / 400);
+    int bestIdx = -1;
+    double best = Double.MAX_VALUE;
+    for (int v = 0; v + 1 < latLons.length; v += 2)
     {
-      double lat = incidentLatLons[i], lon = incidentLatLons[i + 1];
-      for (int j = 0; j + 1 < routeLatLons.length; j += 2 * step)
+      for (int i = 0; i < pairs; i += step)
       {
-        if (distanceMeters(lat, lon, routeLatLons[j], routeLatLons[j + 1]) <= toleranceM)
-          return true;
+        double d = distanceMeters(latLons[v], latLons[v + 1], line[i * 2], line[i * 2 + 1]);
+        if (d < best)
+        {
+          best = d;
+          bestIdx = i;
+        }
       }
     }
-    return false;
+    return new double[] {bestIdx, best};
   }
 
   @Nullable
@@ -415,8 +450,11 @@ public final class MotoIncidents
     final int level;
     final double lat;
     final double lon;
+    final double aheadMeters;
+    final int delaySec;
 
-    ParsedIncident(String id, int category, String description, double[] latLons, int level, double lat, double lon)
+    ParsedIncident(String id, int category, String description, double[] latLons, int level, double lat, double lon,
+                   double aheadMeters, int delaySec)
     {
       this.id = id;
       this.category = category;
@@ -425,6 +463,8 @@ public final class MotoIncidents
       this.level = level;
       this.lat = lat;
       this.lon = lon;
+      this.aheadMeters = aheadMeters;
+      this.delaySec = delaySec;
     }
   }
 }

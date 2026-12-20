@@ -19,7 +19,7 @@ public class MessagesTest
   {
     Message m = Messages.hello("1.0.0", "Pixel \"8\" ✓");
     assertEquals(Protocol.HELLO, m.type);
-    assertEquals("{\"v\":1,\"m\":2,\"app\":\"1.0.0\",\"name\":\"Pixel \\\"8\\\" ✓\"}", m.text());
+    assertEquals("{\"v\":1,\"m\":5,\"app\":\"1.0.0\",\"name\":\"Pixel \\\"8\\\" ✓\"}", m.text());
     Messages.Hello h = Messages.parseHello(m);
     assertEquals(Protocol.VERSION, h.version);
     assertEquals("1.0.0", h.app);
@@ -142,8 +142,8 @@ public class MessagesTest
   @Test
   public void jsonRejectsMalformed()
   {
-    for (String bad : new String[] {"", "{", "{\"a\"}", "{\"a\":}", "[1,]", "{\"a\":1}x", "\"\\q\"", "tru", "-", "{a:1}",
-                                    "\"\\u12\""})
+    for (String bad : new String[] {"", "{", "{\"a\"}", "{\"a\":}", "[1,]", "{\"a\":1}x", "\"\\q\"", "tru", "-",
+                                    "{a:1}", "\"\\u12\""})
       assertThrows(bad, ProtocolException.class, () -> Json.parse(bad));
     StringBuilder deep = new StringBuilder();
     for (int i = 0; i < 100; ++i)
@@ -160,8 +160,8 @@ public class MessagesTest
   public void notifRoundTrip() throws ProtocolException
   {
     String hash = Messages.iconHash("com.whatsapp:241");
-    Message m = Messages.notif(new Messages.Notif("0|com.whatsapp|1|null|10123", "WhatsApp", "Raka", "Udah otw?",
-                                                  1764483120L, hash));
+    Message m = Messages.notif(
+        new Messages.Notif("0|com.whatsapp|1|null|10123", "WhatsApp", "Raka", "Udah otw?", 1764483120L, hash));
     assertEquals(Protocol.NOTIF, m.type);
     Messages.Notif n = Messages.parseNotif(m);
     assertEquals("0|com.whatsapp|1|null|10123", n.id);
@@ -202,8 +202,7 @@ public class MessagesTest
   {
     assertEquals("0|com.whatsapp|1|null|10123",
                  Messages.parseNotifRemoved(Messages.notifRemoved("0|com.whatsapp|1|null|10123")));
-    assertThrows(ProtocolException.class,
-                 () -> Messages.parseNotifRemoved(Message.json(Protocol.NOTIF_REMOVED, "{}")));
+    assertThrows(ProtocolException.class, () -> Messages.parseNotifRemoved(Message.json(Protocol.NOTIF_REMOVED, "{}")));
   }
 
   @Test
@@ -336,8 +335,7 @@ public class MessagesTest
   @Test
   public void weatherNeedsTimeAndCode()
   {
-    assertThrows(ProtocolException.class,
-                 () -> Messages.parseWeather(Message.json(Protocol.WEATHER, "{\"code\":3}")));
+    assertThrows(ProtocolException.class, () -> Messages.parseWeather(Message.json(Protocol.WEATHER, "{\"code\":3}")));
     assertThrows(ProtocolException.class, () -> Messages.parseWeather("{\"t\":5}"));
   }
   @Test

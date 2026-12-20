@@ -1,7 +1,6 @@
 package app.organicmaps.moto;
 
 import android.Manifest;
-import app.organicmaps.MwmApplication;
 import android.annotation.SuppressLint;
 import android.bluetooth.BluetoothAdapter;
 import android.bluetooth.BluetoothDevice;
@@ -35,13 +34,14 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 import app.organicmaps.BuildConfig;
+import app.organicmaps.MwmApplication;
 import id.moto.link.protocol.Framer;
 import id.moto.link.protocol.Message;
 import id.moto.link.protocol.Messages;
 import id.moto.link.protocol.Protocol;
-import id.moto.link.protocol.Rides;
 import id.moto.link.protocol.ProtocolException;
 import id.moto.link.protocol.Reassembler;
+import id.moto.link.protocol.Rides;
 import java.security.SecureRandom;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -71,6 +71,8 @@ public final class MotoLinkServer
     void onTrafficResult(@NonNull Messages.TrafficRes result);
 
     void onIncidentsResult(@NonNull Messages.IncidentsRes result);
+
+    void onRouteEtaResult(@NonNull Messages.RouteEtaRes result);
   }
 
   /// What the phone forwards: notifications, calls, and icons as they arrive. Separate from {@link Listener} so the
@@ -231,7 +233,8 @@ public final class MotoLinkServer
 
   private int mBatteryLevel = -1;
   private boolean mBatteryCharging;
-  private final java.util.concurrent.ExecutorService mRidesExecutor = java.util.concurrent.Executors.newSingleThreadExecutor();
+  private final java.util.concurrent.ExecutorService mRidesExecutor =
+      java.util.concurrent.Executors.newSingleThreadExecutor();
   private volatile long mCancelledRide;
   private boolean mBikeParked;
   private final Runnable mBikePosTick = new Runnable() {
@@ -309,7 +312,8 @@ public final class MotoLinkServer
         return;
       mBatteryLevel = level * 100 / scale;
       boolean wasCharging = mBatteryCharging;
-      mBatteryCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL;
+      mBatteryCharging =
+          status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL;
       if (mBatteryCharging && !wasCharging)
         mBikeParked = false;
       sendBatteryIfChanged();
@@ -359,7 +363,8 @@ public final class MotoLinkServer
                                          boolean preparedWrite, boolean responseNeeded, int offset, byte[] value)
     {
       byte[] copy = value == null ? new byte[0] : Arrays.copyOf(value, value.length);
-      mHandler.post(() -> onDescriptorWrite(device, requestId, descriptor, preparedWrite, responseNeeded, offset, copy));
+      mHandler.post(
+          () -> onDescriptorWrite(device, requestId, descriptor, preparedWrite, responseNeeded, offset, copy));
     }
 
     @Override
@@ -454,8 +459,7 @@ public final class MotoLinkServer
         all.put(address, o);
       }
       catch (JSONException ignored)
-      {
-      }
+      {}
     }
     return o;
   }
@@ -472,8 +476,7 @@ public final class MotoLinkServer
         o.put(field, value);
     }
     catch (JSONException ignored)
-    {
-    }
+    {}
     mPrefs.edit().putString(KEY_PHONES, all.toString()).apply();
   }
 
@@ -492,8 +495,7 @@ public final class MotoLinkServer
                            .put("seen", mPrefs.getLong(KEY_LAST_SEEN, 0)));
     }
     catch (JSONException ignored)
-    {
-    }
+    {}
     mPrefs.edit()
         .putString(KEY_PHONES, all.toString())
         .remove(KEY_NAME)
@@ -673,10 +675,14 @@ public final class MotoLinkServer
     return mPhone != null && !mVersionMismatch && Protocol.supportsIncidents(mPhoneMinor);
   }
 
+  public boolean supportsPhoneRouteEta()
+  {
+    return mPhone != null && !mVersionMismatch && Protocol.supportsRouteEta(mPhoneMinor);
+  }
+
   private static boolean isValidCoord(double lat, double lon)
   {
-    return !Double.isNaN(lat) && !Double.isNaN(lon)
-        && lat >= -90.0 && lat <= 90.0 && lon >= -180.0 && lon <= 180.0;
+    return !Double.isNaN(lat) && !Double.isNaN(lon) && lat >= -90.0 && lat <= 90.0 && lon >= -180.0 && lon <= 180.0;
   }
 
   public boolean requestTraffic(@NonNull String requestId, double lat, double lon, int zoom)
@@ -689,16 +695,29 @@ public final class MotoLinkServer
     return true;
   }
 
-  public boolean requestIncidents(@NonNull String requestId, double minLon, double minLat,
-                                  double maxLon, double maxLat, @Nullable String language)
+  public boolean requestIncidents(@NonNull String requestId, double minLon, double minLat, double maxLon, double maxLat,
+                                  @Nullable String language)
   {
     Peer phone = mPhone;
     if (!supportsPhoneIncidents() || phone == null)
       return false;
-    if (!isValidCoord(minLat, minLon) || !isValidCoord(maxLat, maxLon)
-        || minLon > maxLon || minLat > maxLat)
+    if (!isValidCoord(minLat, minLon) || !isValidCoord(maxLat, maxLon) || minLon > maxLon || minLat > maxLat)
       return false;
     send(phone, Messages.incidentsReq(requestId, minLon, minLat, maxLon, maxLat, language));
+    return true;
+  }
+
+  public boolean requestRouteEta(@NonNull String requestId, @NonNull java.util.List<double[]> points)
+  {
+    Peer phone = mPhone;
+    if (!supportsPhoneRouteEta() || phone == null || points.size() < 2 || points.size() > 30)
+      return false;
+    for (double[] p : points)
+    {
+      if (p == null || p.length < 2 || !isValidCoord(p[0], p[1]))
+        return false;
+    }
+    send(phone, Messages.routeEtaReq(requestId, points));
     return true;
   }
 
@@ -726,12 +745,11 @@ public final class MotoLinkServer
     mStarted = true;
     mHidLink.start();
     mHandler.postDelayed(mBikePosTick, BIKE_POS_MS);
-    ContextCompat.registerReceiver(mContext, mAdapterReceiver,
-                                   new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
+    ContextCompat.registerReceiver(mContext, mAdapterReceiver, new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
                                    ContextCompat.RECEIVER_NOT_EXPORTED);
-    Intent battery = ContextCompat.registerReceiver(mContext, mBatteryReceiver,
-                                                    new IntentFilter(Intent.ACTION_BATTERY_CHANGED),
-                                                    ContextCompat.RECEIVER_NOT_EXPORTED);
+    Intent battery =
+        ContextCompat.registerReceiver(mContext, mBatteryReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED),
+                                       ContextCompat.RECEIVER_NOT_EXPORTED);
     if (battery != null)
       mBatteryReceiver.onReceive(mContext, battery);
     ContextCompat.registerReceiver(mContext, mBondReceiver, new IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED),
@@ -881,7 +899,7 @@ public final class MotoLinkServer
   private boolean canScan()
   {
     return ContextCompat.checkSelfPermission(mContext, Manifest.permission.BLUETOOTH_SCAN)
-        == PackageManager.PERMISSION_GRANTED;
+ == PackageManager.PERMISSION_GRANTED;
   }
 
   @Nullable
@@ -970,9 +988,9 @@ public final class MotoLinkServer
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S)
       return true;
     return ContextCompat.checkSelfPermission(mContext, Manifest.permission.BLUETOOTH_CONNECT)
-            == PackageManager.PERMISSION_GRANTED
-        && ContextCompat.checkSelfPermission(mContext, Manifest.permission.BLUETOOTH_ADVERTISE)
-               == PackageManager.PERMISSION_GRANTED;
+     == PackageManager.PERMISSION_GRANTED
+ && ContextCompat.checkSelfPermission(mContext, Manifest.permission.BLUETOOTH_ADVERTISE)
+        == PackageManager.PERMISSION_GRANTED;
   }
 
   private void open()
@@ -1003,12 +1021,13 @@ public final class MotoLinkServer
   @NonNull
   private BluetoothGattService buildService()
   {
-    BluetoothGattService service = new BluetoothGattService(Protocol.SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY);
+    BluetoothGattService service =
+        new BluetoothGattService(Protocol.SERVICE, BluetoothGattService.SERVICE_TYPE_PRIMARY);
     mToPhone = new BluetoothGattCharacteristic(Protocol.TO_PHONE, BluetoothGattCharacteristic.PROPERTY_NOTIFY,
                                                BluetoothGattCharacteristic.PERMISSION_READ_ENCRYPTED_MITM);
-    mToPhone.addDescriptor(new BluetoothGattDescriptor(Protocol.CCCD,
-                                                       BluetoothGattDescriptor.PERMISSION_READ_ENCRYPTED_MITM
-                                                           | BluetoothGattDescriptor.PERMISSION_WRITE_ENCRYPTED_MITM));
+    mToPhone.addDescriptor(
+        new BluetoothGattDescriptor(Protocol.CCCD, BluetoothGattDescriptor.PERMISSION_READ_ENCRYPTED_MITM
+                                                       | BluetoothGattDescriptor.PERMISSION_WRITE_ENCRYPTED_MITM));
     BluetoothGattCharacteristic toHead =
         new BluetoothGattCharacteristic(Protocol.TO_HEAD, BluetoothGattCharacteristic.PROPERTY_WRITE,
                                         BluetoothGattCharacteristic.PERMISSION_WRITE_ENCRYPTED_MITM);
@@ -1116,13 +1135,12 @@ public final class MotoLinkServer
     if (mAdvertising || mAdvertiser == null)
       return;
     mAdvertisingFast = isPairing();
-    AdvertiseSettings settings =
-        new AdvertiseSettings.Builder()
-            .setAdvertiseMode(mAdvertisingFast ? AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY
-                                               : AdvertiseSettings.ADVERTISE_MODE_BALANCED)
-            .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM)
-            .setConnectable(true)
-            .build();
+    AdvertiseSettings settings = new AdvertiseSettings.Builder()
+                                     .setAdvertiseMode(mAdvertisingFast ? AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY
+                                                                        : AdvertiseSettings.ADVERTISE_MODE_BALANCED)
+                                     .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM)
+                                     .setConnectable(true)
+                                     .build();
     AdvertiseData data = new AdvertiseData.Builder().addServiceUuid(new ParcelUuid(Protocol.SERVICE)).build();
     AdvertiseData scan = new AdvertiseData.Builder().setIncludeDeviceName(mAdvertiseName).build();
     try
@@ -1145,8 +1163,7 @@ public final class MotoLinkServer
       mAdvertiser.stopAdvertising(mAdvertiseCallback);
     }
     catch (RuntimeException ignored)
-    {
-    }
+    {}
     mAdvertising = false;
   }
 
@@ -1329,9 +1346,7 @@ public final class MotoLinkServer
           changed();
         }
         break;
-      case Protocol.WEATHER:
-        putWeather(Messages.parseWeather(m));
-        break;
+      case Protocol.WEATHER: putWeather(Messages.parseWeather(m)); break;
       case Protocol.PLACE:
         Messages.Place place = Messages.parsePlace(m);
         send(peer, Messages.placeAck(place.id));
@@ -1363,16 +1378,12 @@ public final class MotoLinkServer
           mPendingPlan = saved;
         }
         break;
-      case Protocol.TRIPS_REQ:
-        sendRides(peer, Rides.parseTripsReq(m));
-        break;
+      case Protocol.TRIPS_REQ: sendRides(peer, Rides.parseTripsReq(m)); break;
       case Protocol.TRIP_REQ:
         mCancelledRide = 0;
         sendRide(peer, Rides.parseTripReq(m));
         break;
-      case Protocol.TRIP_CANCEL:
-        mCancelledRide = Rides.parseTripCancel(m);
-        break;
+      case Protocol.TRIP_CANCEL: mCancelledRide = Rides.parseTripCancel(m); break;
       case Protocol.ICON:
         Messages.Icon icon = Messages.parseIcon(m);
         if (mIcons.put(icon.hash, icon.png) && mPhoneListener != null)
@@ -1392,6 +1403,14 @@ public final class MotoLinkServer
         OnlineDataListener listener = mOnlineDataListener;
         if (listener != null)
           listener.onIncidentsResult(res);
+        break;
+      }
+      case Protocol.ROUTE_ETA_RES:
+      {
+        Messages.RouteEtaRes res = Messages.parseRouteEtaRes(m);
+        OnlineDataListener listener = mOnlineDataListener;
+        if (listener != null)
+          listener.onRouteEtaResult(res);
         break;
       }
       default: Log.i(TAG, "Ignoring " + m);
