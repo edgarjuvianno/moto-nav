@@ -359,10 +359,9 @@ public class Framework
 
   public static native void nativeHideDetour();
 
-  // Traffic flow recolours for the active route from TomTom (level: 0=free, 1=slow, 2=jam, 3=closed).
-  // {@code segments} is a flat [level, lat0, lon0, lat1, lon1, ..., level, ...] array where each
-  // segment starts with its level followed by its polyline points; a segment ends at the next
-  // level marker that is integral and in range, or at the array end.
+  // Traffic flow overlay from TomTom (level: 0=free, 1=slow, 2=jam, 3=closed).
+  // {@code segments} is explicitly framed: [validCount, level0, pairs0, lat0, lon0, ..., level1, ...]
+  // where pairs is the number of lat/lon points in the segment that follows.
   public static native void nativeApplyTrafficSegments(@NonNull double[] segments);
 
   public static native void nativeClearTrafficSegments();

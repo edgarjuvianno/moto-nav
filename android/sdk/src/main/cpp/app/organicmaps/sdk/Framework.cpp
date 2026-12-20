@@ -1213,7 +1213,8 @@ JNIEXPORT jdoubleArray Java_app_organicmaps_sdk_Framework_nativeGetViewportRect(
   if (!rect.IsValid())
     return nullptr;
 
-  double const latlon[] = {mercator::YToLat(rect.maxY()), mercator::XToLon(rect.minX()), mercator::YToLat(rect.minY()),
+  // [minLat, minLon, maxLat, maxLon], matching the Java declaration.
+  double const latlon[] = {mercator::YToLat(rect.minY()), mercator::XToLon(rect.minX()), mercator::YToLat(rect.maxY()),
                            mercator::XToLon(rect.maxX())};
   jdoubleArray jRect = env->NewDoubleArray(4);
   env->SetDoubleArrayRegion(jRect, 0, 4, latlon);
@@ -1751,8 +1752,7 @@ JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeApplyTrafficSegments(JNI
 
 JNIEXPORT void Java_app_organicmaps_sdk_Framework_nativeClearTrafficSegments(JNIEnv *, jclass)
 {
-  // Clears the tile-flow overlay drawn by ShowTrafficOverlay (kept separate from the
-  // route-segment traffic reset in ClearExternalTraffic, which nothing calls now).
+  // Clears the tile-flow overlay drawn by ShowTrafficOverlay.
   frm()->GetRoutingManager().ClearTrafficOverlay();
 }
 
