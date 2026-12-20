@@ -23,10 +23,43 @@ final class OnlineData
   private static final String KEY_BLOCK_HOURS = "block_hours";
   private static final long MAX_BLOCK_HOURS = 24;
   private static final int DEFAULT_RADIUS_METERS = 15_000;
+  // Hard cap on segments per tile reply. The native overlay draws at most 256
+  // subroutes; 384 leaves headroom for span-splitting. Also keeps the whole
+  // reply comfortably inside the 256 KB BLE message ceiling after gzip.
+  private static final int MAX_FLOW_SEGMENTS = 384;
 
-  enum TestResult { OK, NO_KEY, QUOTA, REJECTED, ERROR }
+  /// Absolute-speed level for a TomTom flow tile: 0 free, 1 slow, 2 jam, -1 unknown.
+  /// Thresholds are absolute km/h (the tile type is "absolute"), not a ratio —
+  /// a free-flow 20 km/h side street must not read as a jam.
+  static int levelForAbsoluteKmh(double kmh)
+  {
+    if (kmh < 0)
+      return -1;
+    if (kmh < 15)
+      return 2;
+    if (kmh < 30)
+      return 1;
+    return 0;
+  }
 
-  enum FetchStatus { OK, NO_KEY, BLOCKED, QUOTA, REJECTED, ERROR }
+  enum TestResult
+  {
+    OK,
+    NO_KEY,
+    QUOTA,
+    REJECTED,
+    ERROR
+  }
+
+  enum FetchStatus
+  {
+    OK,
+    NO_KEY,
+    BLOCKED,
+    QUOTA,
+    REJECTED,
+    ERROR
+  }
 
   static final class FetchResult
   {
@@ -60,8 +93,12 @@ final class OnlineData
 
   static void setTomTomKey(Context context, String key)
   {
-    prefs(context).edit().putString(KEY_TOMTOM, key == null ? "" : key.trim())
-        .remove(KEY_BLOCKED_UNTIL).remove(KEY_BLOCK_HOURS).apply();
+    prefs(context)
+        .edit()
+        .putString(KEY_TOMTOM, key == null ? "" : key.trim())
+        .remove(KEY_BLOCKED_UNTIL)
+        .remove(KEY_BLOCK_HOURS)
+        .apply();
   }
 
   static boolean isBlocked(Context context)
@@ -78,8 +115,10 @@ final class OnlineData
   {
     SharedPreferences p = prefs(context);
     long hours = Math.min(MAX_BLOCK_HOURS, Math.max(1, p.getLong(KEY_BLOCK_HOURS, 0) * 2));
-    p.edit().putLong(KEY_BLOCK_HOURS, hours)
-        .putLong(KEY_BLOCKED_UNTIL, System.currentTimeMillis() + hours * 3_600_000L).apply();
+    p.edit()
+        .putLong(KEY_BLOCK_HOURS, hours)
+        .putLong(KEY_BLOCKED_UNTIL, System.currentTimeMillis() + hours * 3_600_000L)
+        .apply();
   }
 
   static void noteSuccess(Context context)
@@ -95,7 +134,7 @@ final class OnlineData
     try
     {
       Http.get("https://api.tomtom.com/search/2/search/Jakarta.json?limit=1&countrySet=ID&key="
-          + URLEncoder.encode(key, StandardCharsets.UTF_8.name()));
+               + URLEncoder.encode(key, StandardCharsets.UTF_8.name()));
       noteSuccess(context);
       return TestResult.OK;
     }
@@ -118,20 +157,21 @@ final class OnlineData
   static FetchResult fetchTraffic(Context context, double lat, double lon, int zoom)
   {
     int safeZoom = Math.max(0, Math.min(22, zoom));
-    String urlPrefix = String.format(Locale.US,
-        "https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/%d/json?point=%.6f,%.6f&key=",
-        safeZoom, lat, lon);
+    String urlPrefix = String.format(
+        Locale.US,
+        "https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/%d/json?point=%.6f,%.6f&key=", safeZoom,
+        lat, lon);
     return fetchJson(context, urlPrefix);
   }
 
   /// Fetches one TomTom vector flow tile (zoom 12, ~9.7 km at the equator) around the
   /// point, decodes it, and returns the segments near the point as the same JSON shape
   /// the head unit already parses for flow segments — except the body is a synthetic
-  /// multi-segment payload: {"segments":[{"latLons":[...],"currentSpeed":..,
-  /// "freeFlowSpeed":..,"roadClosure":bool}, ...]}. One tile request covers the whole
+  /// multi-segment payload: {"segments":[{"latLons":[...],"level":0..3,
+  /// "currentSpeed":..,"roadClosure":bool}, ...]}. One tile request covers the whole
   /// corridor ahead, so the quota (200K/month for tiles vs 20K for segments) lasts far
-  /// longer than per-segment sampling. Absolute speeds: level comes from currentSpeed
-  /// with freeFlowSpeed synthesised per segment class.
+  /// longer than per-segment sampling. The level is computed here from the absolute
+  /// km/h value (see {@link #levelForAbsoluteKmh}); the head unit trusts "level".
   /// Must be called from a background thread.
   static FetchResult fetchFlowTiles(Context context, double lat, double lon)
   {
@@ -144,15 +184,32 @@ final class OnlineData
     try
     {
       java.util.List<TrafficTiles.Feature> features = TrafficTiles.fetchTile(key, lat, lon, zoom);
+      // Closures first, then slowest known speeds, so the cap below keeps the
+      // segments that matter. Unknown-speed features are dropped (unless closed):
+      // painting them would mean inventing a colour for data we do not have.
+      features.sort((a, b) -> {
+        if (a.roadClosure != b.roadClosure)
+          return a.roadClosure ? -1 : 1;
+        double la = a.level < 0 ? Double.MAX_VALUE : a.level;
+        double lb = b.level < 0 ? Double.MAX_VALUE : b.level;
+        return Double.compare(la, lb);
+      });
       int[] xy = TrafficTiles.tileXY(lat, lon, zoom);
       StringBuilder sb = new StringBuilder("{\"segments\":[");
       boolean first = true;
+      int emitted = 0;
       for (TrafficTiles.Feature f : features)
       {
+        if (emitted >= MAX_FLOW_SEGMENTS)
+          break;
         if (f.points == null || f.points.length < 4)
           continue;
-        // Keep only features whose geometry comes within ~1 tile step of the query point
-        // (already same tile, so this is just a sanity filter against wild geometries).
+        int level = levelForAbsoluteKmh(f.level);
+        if (level < 0 && !f.roadClosure)
+          continue;
+        if (f.roadClosure)
+          level = 3;
+        emitted++;
         if (!first)
           sb.append(',');
         first = false;
@@ -164,8 +221,9 @@ final class OnlineData
             sb.append(',');
           sb.append(String.format(Locale.US, "%.6f,%.6f", ll[0], ll[1]));
         }
-        sb.append("],\"currentSpeed\":").append(f.level < 0 ? "0" : String.valueOf((int) Math.round(f.level)));
-        sb.append(",\"freeFlowSpeed\":50,\"roadClosure\":").append(f.roadClosure).append('}');
+        sb.append("],\"level\":").append(level);
+        sb.append(",\"currentSpeed\":").append(Math.max(0, (int) Math.round(f.level)));
+        sb.append(",\"roadClosure\":").append(f.roadClosure).append('}');
       }
       sb.append("]}");
       noteSuccess(context);
@@ -190,15 +248,15 @@ final class OnlineData
   /// head unit renders are requested. {@code language} is the head unit's app language
   /// (BCP-47, e.g. "id" or "en"); empty falls back to this phone's locale, then English.
   /// Must be called from a background thread.
-  static FetchResult fetchIncidents(Context context, double minLon, double minLat,
-                                    double maxLon, double maxLat, String language)
+  static FetchResult fetchIncidents(Context context, double minLon, double minLat, double maxLon, double maxLat,
+                                    String language)
   {
     String bbox = String.format(Locale.US, "%.6f,%.6f,%.6f,%.6f", minLon, minLat, maxLon, maxLat);
     String fields = "{incidents{type,geometry{type,coordinates},properties{id,iconCategory,"
-        + "magnitudeOfDelay,events{description},delay,length}}}";
+                  + "magnitudeOfDelay,events{description},delay,length}}}";
     String lang = language == null || language.trim().isEmpty()
-        ? context.getResources().getConfiguration().getLocales().get(0).toLanguageTag()
-        : language.trim();
+                    ? context.getResources().getConfiguration().getLocales().get(0).toLanguageTag()
+                    : language.trim();
     // TomTom expects region-tagged codes (id-ID, en-US); a bare language still works but
     // the region form matches its documented examples.
     if (!lang.contains("-") && !lang.contains("_"))
@@ -206,10 +264,9 @@ final class OnlineData
     String urlPrefix;
     try
     {
-      urlPrefix = "https://api.tomtom.com/traffic/services/5/incidentDetails?bbox="
-          + URLEncoder.encode(bbox, "UTF-8") + "&fields="
-          + URLEncoder.encode(fields, "UTF-8") + "&language="
-          + URLEncoder.encode(lang, "UTF-8") + "&timeValidityFilter=present&key=";
+      urlPrefix = "https://api.tomtom.com/traffic/services/5/incidentDetails?bbox=" + URLEncoder.encode(bbox, "UTF-8")
+                + "&fields=" + URLEncoder.encode(fields, "UTF-8") + "&language=" + URLEncoder.encode(lang, "UTF-8")
+                + "&timeValidityFilter=present&key=";
     }
     catch (IOException e)
     {

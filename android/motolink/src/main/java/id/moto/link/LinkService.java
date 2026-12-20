@@ -169,7 +169,8 @@ public final class LinkService extends Service implements GattClient.Callback
       mHandler.postDelayed(this, WeatherUpdater.INTERVAL_MS);
     }
   };
-  private final Runnable mPongTimeout = () -> {
+  private final Runnable mPongTimeout = () ->
+  {
     Log.w(TAG, "No pong, dropping the link");
     mClient.close();
     onDisconnected(GattClient.STATUS_TIMEOUT, false);
@@ -201,7 +202,8 @@ public final class LinkService extends Service implements GattClient.Callback
       if (level < 0 || scale <= 0)
         return;
       mBatteryLevel = level * 100 / scale;
-      mBatteryCharging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL;
+      mBatteryCharging =
+          status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL;
       sendBatteryIfChanged();
     }
   };
@@ -281,7 +283,8 @@ public final class LinkService extends Service implements GattClient.Callback
     mClient = new GattClient(this, this);
     logLastExit();
     NotificationManager nm = getSystemService(NotificationManager.class);
-    nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Link to RYDNEX", NotificationManager.IMPORTANCE_LOW));
+    nm.createNotificationChannel(
+        new NotificationChannel(CHANNEL, "Link to RYDNEX", NotificationManager.IMPORTANCE_LOW));
     nm.createNotificationChannel(
         new NotificationChannel(CHANNEL_QUIET, "Link to RYDNEX (hidden)", NotificationManager.IMPORTANCE_MIN));
     registerReceiver(mAdapterReceiver, new IntentFilter(BluetoothAdapter.ACTION_STATE_CHANGED),
@@ -595,14 +598,10 @@ public final class LinkService extends Service implements GattClient.Callback
       // filters it to the route. (Zoom in the request is ignored: tiles are fixed zoom.)
       OnlineData.FetchResult res = OnlineData.fetchFlowTiles(appContext, req.lat, req.lon);
       String payload = compressIfSmaller(res.body);
-      Message reply = Messages.trafficRes(
-          req.id,
-          res.status.name().toLowerCase(Locale.ROOT),
-          payload
-      );
+      Message reply = Messages.trafficRes(req.id, res.status.name().toLowerCase(Locale.ROOT), payload);
       mHandler.post(() -> {
         if (sLinked == this)
-          forward(reply);
+          forwardReply(reply);
       });
     });
   }
@@ -613,19 +612,34 @@ public final class LinkService extends Service implements GattClient.Callback
     mOnlineExecutor.execute(() -> {
       if (sLinked != this)
         return;
-      OnlineData.FetchResult res = OnlineData.fetchIncidents(appContext, req.minLon, req.minLat,
-                                                              req.maxLon, req.maxLat, req.language);
+      OnlineData.FetchResult res =
+          OnlineData.fetchIncidents(appContext, req.minLon, req.minLat, req.maxLon, req.maxLat, req.language);
       String payload = compressIfSmaller(res.body);
-      Message reply = Messages.incidentsRes(
-          req.id,
-          res.status.name().toLowerCase(Locale.ROOT),
-          payload
-      );
+      Message reply = Messages.incidentsRes(req.id, res.status.name().toLowerCase(Locale.ROOT), payload);
       mHandler.post(() -> {
         if (sLinked == this)
-          forward(reply);
+          forwardReply(reply);
       });
     });
+  }
+
+  // An oversized reply makes the framer throw; dropping it (the head unit then
+  // just times out this one request) beats crashing the phone app.
+  private static void forwardReply(Message reply)
+  {
+    if (reply.payload.length > Protocol.MAX_MESSAGE)
+    {
+      Log.w(TAG, "Dropping oversized reply: " + reply.payload.length + " bytes");
+      return;
+    }
+    try
+    {
+      forward(reply);
+    }
+    catch (RuntimeException e)
+    {
+      Log.w(TAG, "Failed to forward reply: " + e.getMessage());
+    }
   }
 
   @Nullable
@@ -773,7 +787,8 @@ public final class LinkService extends Service implements GattClient.Callback
   private static PendingIntent alarmIntent(Context context)
   {
     Intent intent = new Intent(context, LinkReceiver.class).setAction(ACTION_RECONNECT);
-    return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    return PendingIntent.getBroadcast(context, 0, intent,
+                                      PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
   }
 
   private static void scheduleAlarm(Context context, long delayMs)
@@ -824,8 +839,8 @@ public final class LinkService extends Service implements GattClient.Callback
     if (!exits.isEmpty())
     {
       ApplicationExitInfo e = exits.get(0);
-      Log.i(TAG, String.format(Locale.ROOT, "Last exit: reason %d, importance %d, %s", e.getReason(),
-                               e.getImportance(), e.getDescription()));
+      Log.i(TAG, String.format(Locale.ROOT, "Last exit: reason %d, importance %d, %s", e.getReason(), e.getImportance(),
+                               e.getDescription()));
     }
   }
 }

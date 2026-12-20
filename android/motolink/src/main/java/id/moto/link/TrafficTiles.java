@@ -56,6 +56,8 @@ final class TrafficTiles
       while (pos < end)
       {
         int b = buf[pos++] & 0xFF;
+        if (s >= 64)
+          throw new IllegalStateException("varint too long");
         v |= (long) (b & 0x7F) << s;
         s += 7;
         if ((b & 0x80) == 0)
@@ -71,12 +73,12 @@ final class TrafficTiles
 
     byte[] bytes()
     {
-      int len = (int) varint();
-      if (len < 0 || pos + len > end)
+      long len = varint();
+      if (len < 0 || len > end - pos)
         throw new IllegalStateException("bad length");
-      byte[] out = new byte[len];
-      System.arraycopy(buf, pos, out, 0, len);
-      pos += len;
+      byte[] out = new byte[(int) len];
+      System.arraycopy(buf, pos, out, 0, (int) len);
+      pos += (int) len;
       return out;
     }
 
@@ -84,21 +86,11 @@ final class TrafficTiles
     {
       switch (wireType)
       {
-        case 0:
-          varint();
-          break;
-        case 1:
-          pos += 8;
-          break;
-        case 5:
-          pos += 4;
-          break;
-        case 2:
-          bytes();
-          break;
-        default:
-          pos = end;
-          break;
+      case 0: varint(); break;
+      case 1: pos = Math.min(end, pos + 8); break;
+      case 5: pos = Math.min(end, pos + 4); break;
+      case 2: bytes(); break;
+      default: pos = end; break;
       }
     }
   }
@@ -115,21 +107,36 @@ final class TrafficTiles
     List<Feature> out = new ArrayList<>();
     if (tile == null || tile.length == 0)
       return out;
-    Reader top = new Reader(tile, 0, tile.length);
-    while (!top.eof())
+    try
     {
-      int t = top.tag();
-      int field = t >>> 3;
-      int wire = t & 7;
-      if (field == 3 && wire == 2)
+      Reader top = new Reader(tile, 0, tile.length);
+      while (!top.eof())
       {
-        byte[] layer = top.bytes();
-        decodeLayer(layer, out);
+        int t = top.tag();
+        int field = t >>> 3;
+        int wire = t & 7;
+        if (field == 3 && wire == 2)
+        {
+          byte[] layer = top.bytes();
+          try
+          {
+            decodeLayer(layer, out);
+          }
+          catch (RuntimeException e)
+          {
+            // Malformed layer: keep whatever was decoded from earlier layers.
+            return out;
+          }
+        }
+        else
+        {
+          top.skip(wire);
+        }
       }
-      else
-      {
-        top.skip(wire);
-      }
+    }
+    catch (RuntimeException e)
+    {
+      // Malformed tile envelope: return whatever was decoded so far.
     }
     return out;
   }
@@ -163,12 +170,18 @@ final class TrafficTiles
 
     for (byte[] feat : features)
     {
-      Feature f = decodeFeature(feat, keys, values);
-      if (f != null)
-        out.add(f);
+      try
+      {
+        out.addAll(decodeFeature(feat, keys, values));
+      }
+      catch (RuntimeException e)
+      {
+        // Skip the malformed feature, keep the rest of the layer.
+      }
     }
   }
 
+  // MVT Value message: 1=string, 2=float, 3=double, 4=int64, 5=uint64, 6=sint64 (zigzag), 7=bool.
   private static Object readValue(byte[] v)
   {
     Reader r = new Reader(v, 0, v.length);
@@ -179,38 +192,37 @@ final class TrafficTiles
       int wire = t & 7;
       if (field == 1 && wire == 2)
         return new String(r.bytes(), StandardCharsets.UTF_8);
-      if (field == 2)
-        return (double) r.varint();
-      if (field == 3 || field == 4)
+      if (field == 2 && wire == 5 && r.pos + 4 <= r.end)
       {
-        // float / double doubles are fixed-width; read as double via bits.
-        if (wire == 5 && r.pos + 4 <= r.end)
-        {
-          int bits = (r.buf[r.pos] & 0xFF) | ((r.buf[r.pos + 1] & 0xFF) << 8)
-              | ((r.buf[r.pos + 2] & 0xFF) << 16) | ((r.buf[r.pos + 3] & 0xFF) << 24);
-          r.pos += 4;
-          return (double) Float.intBitsToFloat(bits);
-        }
-        if (wire == 1 && r.pos + 8 <= r.end)
-        {
-          long bits = 0;
-          for (int i = 0; i < 8; i++)
-            bits |= (long) (r.buf[r.pos + i] & 0xFF) << (8 * i);
-          r.pos += 8;
-          return Double.longBitsToDouble(bits);
-        }
-        r.skip(wire);
-        continue;
+        int bits = (r.buf[r.pos] & 0xFF) | ((r.buf[r.pos + 1] & 0xFF) << 8) | ((r.buf[r.pos + 2] & 0xFF) << 16)
+                 | ((r.buf[r.pos + 3] & 0xFF) << 24);
+        r.pos += 4;
+        return (double) Float.intBitsToFloat(bits);
       }
-      if (field == 7)
+      if (field == 3 && wire == 1 && r.pos + 8 <= r.end)
+      {
+        long bits = 0;
+        for (int i = 0; i < 8; i++)
+          bits |= (long) (r.buf[r.pos + i] & 0xFF) << (8 * i);
+        r.pos += 8;
+        return Double.longBitsToDouble(bits);
+      }
+      if ((field == 4 || field == 5) && wire == 0)
+        return (double) r.varint();
+      if (field == 6 && wire == 0)
+        return (double) zigzag(r.varint());
+      if (field == 7 && wire == 0)
         return r.varint() != 0;
       r.skip(wire);
     }
     return null;
   }
 
-  private static Feature decodeFeature(byte[] feat, List<String> keys, List<Object> values)
+  // One Feature per geometry part: a MoveTo after the first part starts a new
+  // sub-path, and joining parts would draw a straight chord between them.
+  private static List<Feature> decodeFeature(byte[] feat, List<String> keys, List<Object> values)
   {
+    List<Feature> out = new ArrayList<>();
     List<Long> tags = new ArrayList<>();
     List<Long> geometry = new ArrayList<>();
     int type = 0;
@@ -240,15 +252,10 @@ final class TrafficTiles
       else
         r.skip(wire);
     }
-    if (type != 2 || geometry.size() < 4) // 2 = LINESTRING; unknown/fallback: accept len>=4
-    {
-      if (geometry.size() < 4)
-        return null;
-      if (type != 2)
-        return null;
-    }
+    if (type != 2 || geometry.size() < 4) // 2 = LINESTRING
+      return out;
     if (tags.size() % 2 != 0)
-      return null;
+      return out;
 
     double level = -1;
     boolean closure = false;
@@ -267,6 +274,7 @@ final class TrafficTiles
     }
 
     // Decode delta geometry: MoveTo=1, LineTo=2, ClosePath=7 commands with counts.
+    // Deltas stay cumulative across parts; only the point list resets at a MoveTo.
     List<Float> pts = new ArrayList<>();
     long x = 0, y = 0;
     int idx = 0;
@@ -275,6 +283,11 @@ final class TrafficTiles
       long cmd = geometry.get(idx++);
       int cmdId = (int) (cmd & 0x7);
       int count = (int) (cmd >>> 3);
+      if (cmdId == 1)
+      {
+        flushPart(out, pts, level, closure);
+        pts.clear();
+      }
       if (cmdId == 1 || cmdId == 2)
       {
         for (int c = 0; c < count && idx + 1 < geometry.size(); c++)
@@ -287,20 +300,25 @@ final class TrafficTiles
       }
       else if (cmdId == 7)
       {
-        // ClosePath: no points; next part continues. If points exist, close ring by
-        // repeating the first point of this ring (TomTom roads are open lines).
+        // ClosePath: no points (TomTom roads are open lines).
       }
       else
       {
         break;
       }
     }
+    flushPart(out, pts, level, closure);
+    return out;
+  }
+
+  private static void flushPart(List<Feature> out, List<Float> pts, double level, boolean closure)
+  {
     if (pts.size() < 4)
-      return null;
+      return;
     float[] flat = new float[pts.size()];
     for (int i = 0; i < pts.size(); i++)
       flat[i] = pts.get(i);
-    return new Feature(flat, level, closure);
+    out.add(new Feature(flat, level, closure));
   }
 
   private static List<Long> unpack(byte[] packed)
@@ -339,8 +357,8 @@ final class TrafficTiles
   static List<Feature> fetchTile(String apiKey, double lat, double lon, int zoom) throws IOException
   {
     int[] xy = tileXY(lat, lon, zoom);
-    String url = "https://api.tomtom.com/traffic/map/4/tile/flow/absolute/" + zoom + "/" + xy[0] + "/"
-        + xy[1] + ".pbf?key=" + java.net.URLEncoder.encode(apiKey, "UTF-8");
+    String url = "https://api.tomtom.com/traffic/map/4/tile/flow/absolute/" + zoom + "/" + xy[0] + "/" + xy[1]
+               + ".pbf?key=" + java.net.URLEncoder.encode(apiKey, "UTF-8");
     byte[] body = Http.getBytes(url);
     return decodeFlow(body);
   }

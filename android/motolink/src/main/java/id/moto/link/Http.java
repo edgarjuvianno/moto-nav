@@ -31,8 +31,12 @@ final class Http
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buf = new byte[8192];
         int n;
-        while ((n = in.read(buf)) > 0 && out.size() < MAX_BODY)
+        while ((n = in.read(buf)) > 0)
+        {
+          if (out.size() + n > MAX_BODY)
+            throw new IOException("body too large from " + new URL(url).getHost());
           out.write(buf, 0, n);
+        }
         return out.toByteArray();
       }
     }
