@@ -84,7 +84,7 @@ public class TripMessageTest
   @Test
   public void tooLongLineIsSimplifiedToFit() throws ProtocolException
   {
-    Messages.Trip t = trip(Gpx.MAX_STOPS, 40_000);
+    Messages.Trip t = trip(Gpx.MAX_STOPS, 100_000);
 
     Message m = Messages.trip(t);
 
