@@ -711,6 +711,12 @@ public final class MotoBar extends LinearLayout
   {
     return sRiding;
   }
+
+  /// True while a full menu screen (Bookmarks or Trip planner) is open.
+  public static boolean isMenuScreenOpen()
+  {
+    return sBar != null && sBar.mPanels != null && sBar.mPanels.isScreen();
+  }
   private long mSlowSince;
 
   // Rest reminder: accumulated moving time this navigation session.

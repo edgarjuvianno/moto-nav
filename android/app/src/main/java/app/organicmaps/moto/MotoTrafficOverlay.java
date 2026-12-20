@@ -22,21 +22,19 @@ import org.json.JSONObject;
 /**
  * Traffic flow tiles from TomTom over the BLE relay, drawn over whatever the map shows.
  *
- * Navigation-gated and corridor-limited: nothing is fetched or drawn unless
- * vehicle navigation is active, and only segments near the route are drawn.
- * A cheap 1-second poll only watches
+ * Always-on sampling (no navigation gate): fetches zoom-12 flow tiles whenever
+ * sampling is attached and not zoomed far out. A cheap 1-second poll watches
  * which zoom-12 tile the visible centre sits in; the network is touched only when
  * (a) that tile changed and then stayed put for {@link #TILE_STABLE_MS} — so a pan,
  * fling or zoom animation that crosses several tiles in seconds causes one request
  * for the tile the user settles on, not one per crossed tile — or (b) the same tile
  * has not been refreshed for {@link #REFRESH_INTERVAL_MS}. A minimum gap between
  * requests ({@link #MIN_REQUEST_INTERVAL_MS}) guards tile-border oscillation, and a
- * failed/empty answer retries after {@link #BACKOFF_INTERVAL_MS}. One tile covers
- * ~9.7 km, so while navigating the centre crosses into a new tile only every few
- * minutes anyway; quota use stays a few hundred requests per riding day.
- * Road closures found in the tile are reported through {@link ClosureListener} only
- * while vehicle navigation is active — the banner is a riding warning, the colours
- * are drawn only near the route, and only while navigating.
+ * failed/empty answer retries after {@link #BACKOFF_INTERVAL_MS}.
+ * When vehicle navigation is active, segments are corridor-filtered near the route
+ * and road closures are reported through {@link ClosureListener}. When not
+ * navigating, all parsed segments in the tile are drawn (or set DRAW_WHEN_IDLE = false
+ * to only warm-fetch without drawing).
  */
 public final class MotoTrafficOverlay
 {
@@ -46,6 +44,10 @@ public final class MotoTrafficOverlay
   public static final int LEVEL_SLOW = 1; // padat / melambat (kuning/oranye)
   public static final int LEVEL_JAM = 2; // macet berat (merah)
   public static final int LEVEL_CLOSED = 3; // jalan ditutup (hitam/merah tua)
+
+  // Set to false if you only want background/idle tile fetching without
+  // rendering full-tile traffic worms when vehicle navigation is off.
+  private static final boolean DRAW_WHEN_IDLE = true;
 
   // Cheap local poll: reads the viewport rect only, never the network.
   private static final long VIEWPORT_POLL_MS = 1_000L;
@@ -66,8 +68,8 @@ public final class MotoTrafficOverlay
   // settled pan would burn quota for nothing: skip fetching and clear any
   // drawn overlay until the user zooms back in.
   private static final double MAX_VIEWPORT_SPAN_DEG = 2.0 * 360.0 / 4096.0;
-  // Only segments within this distance of the active route are drawn/bannered.
-  // The rest of the tile (side streets all over the viewport) stays clean map.
+  // Only segments within this distance of the active route are drawn/bannered
+  // while navigating.
   private static final double CORRIDOR_TOLERANCE_M = 200.0;
   private static final double CORRIDOR_CELL_DEG = 0.002; // ~220 m grid for the filter
   private static final long BACKOFF_INTERVAL_MS = 60_000L;
@@ -78,7 +80,7 @@ public final class MotoTrafficOverlay
 
   private final Context mContext;
   private final Handler mMainHandler = new Handler(Looper.getMainLooper());
-  private final ExecutorService mParseExecutor = Executors.newSingleThreadExecutor();
+  private ExecutorService mParseExecutor = Executors.newSingleThreadExecutor();
 
   private final Runnable mTick = new Runnable() {
     @Override
@@ -116,7 +118,7 @@ public final class MotoTrafficOverlay
   private long mLastRequestMs;
   private volatile long mNextRetryMs;
   private boolean mZoomCleared;
-  private boolean mWasNavigating;
+  private boolean mScreenCleared;
 
   public void setClosureListener(@Nullable ClosureListener listener)
   {
@@ -128,8 +130,7 @@ public final class MotoTrafficOverlay
     mContext = context.getApplicationContext();
   }
 
-  /// Starts (or stops) the periodic viewport sampling. Fetching and drawing are
-  /// additionally gated on vehicle navigation being active (see checkViewport).
+  /// Starts (or stops) the periodic viewport sampling regardless of navigation state.
   public void setSampling(boolean sampling)
   {
     if (mSampling == sampling)
@@ -137,11 +138,13 @@ public final class MotoTrafficOverlay
     mSampling = sampling;
     if (mSampling)
     {
+      if (mParseExecutor.isShutdown() || mParseExecutor.isTerminated())
+        mParseExecutor = Executors.newSingleThreadExecutor();
       mFetchedTile = NO_TILE;
       mPendingTile = NO_TILE;
       mOutsideTileSinceMs = 0;
       mZoomCleared = false;
-      mWasNavigating = false;
+      mScreenCleared = false;
       mLastSuccessMs = 0;
       mLastRequestMs = 0;
       mNextRetryMs = 0;
@@ -173,39 +176,29 @@ public final class MotoTrafficOverlay
 
   /// One poll of the visible rect: decides whether a tile fetch is due, without
   /// fetching on every poll. A fetch fires when the centre's tile changed and then
-  /// held still for {@link #TILE_STABLE_MS} (pan/zoom animations change the tile
-  /// every poll, so they only fetch the tile the user settles on), or when the
-  /// fetched tile is {@link #REFRESH_INTERVAL_MS} old. {@link #MIN_REQUEST_INTERVAL_MS}
-  /// caps the request rate in all cases (e.g. hovering across a tile border).
+  /// held still for {@link #TILE_STABLE_MS}, or when the fetched tile is
+  /// {@link #REFRESH_INTERVAL_MS} old. {@link #MIN_REQUEST_INTERVAL_MS} caps the
+  /// request rate in all cases.
   private void checkViewport()
   {
     if (!mSampling || mFetchInFlight)
       return;
 
-    // Navigation gate: browsing the map draws nothing and fetches nothing.
-    // The transition back to navigating resets the tile state so the route's
-    // current tile is fetched fresh instead of reusing a stale success.
-    boolean navigating = isVehicleNavigating();
-    if (!navigating)
+    if (MotoBar.isMenuScreenOpen())
     {
-      if (mWasNavigating)
+      mPendingTile = NO_TILE;
+      mOutsideTileSinceMs = 0;
+      if (!mScreenCleared)
       {
-        mWasNavigating = false;
-        mFetchedTile = NO_TILE;
-        mPendingTile = NO_TILE;
-        mOutsideTileSinceMs = 0;
+        mScreenCleared = true;
         clear();
       }
       return;
     }
-    if (!mWasNavigating)
+    if (mScreenCleared)
     {
-      mWasNavigating = true;
+      mScreenCleared = false;
       mFetchedTile = NO_TILE;
-      mPendingTile = NO_TILE;
-      mOutsideTileSinceMs = 0;
-      mLastSuccessMs = 0;
-      mNextRetryMs = 0;
     }
 
     double[] center = viewportCenter();
@@ -384,9 +377,11 @@ public final class MotoTrafficOverlay
     mMainHandler.post(() -> {
       if (!mSampling)
         return;
-      if (!isVehicleNavigating())
+      if (MotoBar.isMenuScreenOpen())
       {
-        clear(); // Navigation ended while this fetch was in flight.
+        mFetchedTile = NO_TILE;
+        mScreenCleared = true;
+        clear();
         return;
       }
       if (isZoomedFarOut())
@@ -397,23 +392,40 @@ public final class MotoTrafficOverlay
         clear();
         return;
       }
-      // Corridor limit: only stretches near the active route are drawn or
-      // bannered. A missing route line (rebuild in progress) keeps the
-      // previous overlay and re-fetches soon instead of clearing to blank.
-      double[] route = routeLine();
-      if (route == null || route.length < 4)
+
+      boolean navigating = isVehicleNavigating();
+      List<ParsedSegment> drawing;
+      if (navigating)
       {
-        mFetchedTile = NO_TILE;
-        return;
+        // Corridor limit: only stretches near the active route are drawn or
+        // bannered. A missing route line (rebuild in progress) keeps the
+        // previous overlay and re-fetches soon instead of clearing to blank.
+        double[] route = routeLine();
+        if (route == null || route.length < 4)
+        {
+          mFetchedTile = NO_TILE;
+          return;
+        }
+        drawing = filterNearRoute(collected, route);
       }
-      List<ParsedSegment> drawing = filterNearRoute(collected, route);
+      else
+      {
+        if (!DRAW_WHEN_IDLE)
+        {
+          clear();
+          return;
+        }
+        drawing = collected;
+      }
+
       if (drawing.isEmpty())
       {
         clear();
         return;
       }
+
       ClosureListener listener = mClosureListener;
-      if (listener != null)
+      if (listener != null && navigating)
       {
         for (ParsedSegment seg : drawing)
         {
@@ -421,6 +433,7 @@ public final class MotoTrafficOverlay
             listener.onRoadClosed(seg.id, seg.latLons[0], seg.latLons[1]);
         }
       }
+
       // Explicit framing: [validCount, level0, pairs0, lat0, lon0, ..., level1, pairs1, ...]
       int validCount = 0;
       int totalLen = 1;
@@ -714,5 +727,14 @@ public final class MotoTrafficOverlay
       this.latLons = latLons;
       this.level = level;
     }
+  }
+
+  public void invalidateTileCache()
+  {
+    mFetchedTile = NO_TILE;
+    mPendingTile = NO_TILE;
+    mOutsideTileSinceMs = 0;
+    mLastSuccessMs = 0;
+    mNextRetryMs = 0;
   }
 }

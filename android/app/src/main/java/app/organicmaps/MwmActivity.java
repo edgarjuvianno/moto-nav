@@ -169,6 +169,13 @@ public class MwmActivity extends BaseMwmFragmentActivity
   @Nullable
   private MotoTrafficOverlay mTrafficOverlay;
   private MotoIncidents mIncidents;
+
+  @Nullable
+  public MotoTrafficOverlay getTrafficOverlay()
+  {
+    return mTrafficOverlay;
+  }
+
   @Nullable
   private OnmapDownloader mOnmapDownloader;
 
