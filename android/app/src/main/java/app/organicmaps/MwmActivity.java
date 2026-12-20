@@ -67,6 +67,9 @@ import app.organicmaps.location.TrackRecordingService;
 import app.organicmaps.maplayer.MapButtonsController;
 import app.organicmaps.maplayer.MapButtonsViewModel;
 import app.organicmaps.maplayer.ToggleMapLayerFragment;
+import app.organicmaps.moto.MotoIncidents;
+import app.organicmaps.moto.MotoPersistentData;
+import app.organicmaps.moto.MotoTrafficOverlay;
 import app.organicmaps.routing.NavigationController;
 import app.organicmaps.routing.NavigationService;
 import app.organicmaps.routing.RoutePointLabels;
@@ -74,9 +77,6 @@ import app.organicmaps.routing.RoutingErrorDialogFragment;
 import app.organicmaps.routing.RoutingPlanController;
 import app.organicmaps.routing.RoutingPlanFragment;
 import app.organicmaps.routing.RoutingPlanViewModel;
-import app.organicmaps.moto.MotoPersistentData;
-import app.organicmaps.moto.MotoIncidents;
-import app.organicmaps.moto.MotoTrafficOverlay;
 import app.organicmaps.sdk.ChoosePositionMode;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Map;
@@ -513,7 +513,8 @@ public class MwmActivity extends BaseMwmFragmentActivity
     app.organicmaps.moto.MotoBar.install(this);
     mTrafficOverlay = new MotoTrafficOverlay(this);
     mTrafficOverlay.setClosureListener(app.organicmaps.moto.MotoBar::notifyRoadClosed);
-    mTrafficOverlay.attach();
+    // Sampling starts in onStart() and stops in onStop(): no polling or quota
+    // burn while the map is in the background.
     mIncidents = new MotoIncidents(this);
     mIncidents.setListener(app.organicmaps.moto.MotoBar::notifyIncident);
     mIncidents.attach();
@@ -1204,6 +1205,10 @@ public class MwmActivity extends BaseMwmFragmentActivity
   {
     RoutingController.get().attach(this);
     super.onStart();
+    if (mTrafficOverlay != null)
+      mTrafficOverlay.attach();
+    if (mIncidents != null)
+      mIncidents.setVisible(true);
 
     Framework.nativePlacePageActivationListener(this);
     BookmarkManager.INSTANCE.addLoadingListener(this);
@@ -1225,6 +1230,10 @@ public class MwmActivity extends BaseMwmFragmentActivity
     MwmApplication.from(this).getLocationHelper().removeListener(this);
     if (mDisplayManager.isDeviceDisplayUsed() && !RoutingController.get().isNavigating())
       LocationState.nativeRemoveListener();
+    if (mTrafficOverlay != null)
+      mTrafficOverlay.detach();
+    if (mIncidents != null)
+      mIncidents.setVisible(false);
     // Attached unconditionally in onStart()
     RoutingController.get().detach();
     MwmApplication.from(getApplicationContext()).getIsolinesManager().detach();
@@ -1526,8 +1535,8 @@ public class MwmActivity extends BaseMwmFragmentActivity
     closeFloatingToolbarsAndPanels();
     ThemeSwitcher.INSTANCE.synchronizeApplicationTheme();
     ThemeSwitcher.INSTANCE.synchronizeMapStyle(this, mMapController.isRenderingActive());
-    if (mTrafficOverlay != null)
-      mTrafficOverlay.clear();
+    // Traffic overlay needs no clear here: MotoTrafficOverlay is navigation-gated
+    // and clears itself on the next poll after navigation ends.
     NavigationService.stopService(this);
     mMapButtonsViewModel.setSearchOption(null);
     mMapButtonsViewModel.setLayoutMode(MapButtonsController.LayoutMode.regular);

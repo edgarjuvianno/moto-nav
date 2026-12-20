@@ -45,8 +45,7 @@ public final class MotoIncidents
 
   public interface IncidentListener
   {
-    void onIncident(@NonNull String id, int category, @NonNull String description,
-                    double lat, double lon);
+    void onIncident(@NonNull String id, int category, @NonNull String description, double lat, double lon);
   }
 
   private final Context mContext;
@@ -69,6 +68,10 @@ public final class MotoIncidents
   private IncidentListener mListener;
   private boolean mSampling;
   private boolean mFetchInFlight;
+  // False while the map activity is stopped (screen off / home): polling may
+  // continue during background navigation, but warnings are held — not fired
+  // and not marked seen — until the rider can actually see the banner.
+  private boolean mVisible = true;
   private long mNextIntervalMs = POLL_INTERVAL_MS;
   private double mLastPollLat = Double.NaN;
   private double mLastPollLon = Double.NaN;
@@ -105,6 +108,17 @@ public final class MotoIncidents
   public boolean isSampling()
   {
     return mSampling;
+  }
+
+  public void setVisible(boolean visible)
+  {
+    mVisible = visible;
+    if (visible && mSampling && !mFetchInFlight)
+    {
+      // Deliver anything held while hidden instead of waiting out the poll timer.
+      mMainHandler.removeCallbacks(mTick);
+      mMainHandler.post(mTick);
+    }
   }
 
   public void attach()
@@ -206,14 +220,13 @@ public final class MotoIncidents
       if (!isAlertCategory(category))
         continue;
       double[] flat = parseGeometry(geom);
-      if (flat == null || flat.length < 4)
+      if (flat == null || flat.length < 2)
         continue;
       if (!nearRoute(flat, line, CORRIDOR_TOLERANCE_M))
         continue;
       String description = firstDescription(props);
       int level = levelFor(category, props.optInt("magnitudeOfDelay", 0));
-      fresh.add(new ParsedIncident(id, category, description, flat, level,
-                                   flat[0], flat[1]));
+      fresh.add(new ParsedIncident(id, category, description, flat, level, flat[0], flat[1]));
     }
 
     if (fresh.isEmpty())
@@ -225,6 +238,8 @@ public final class MotoIncidents
 
     for (ParsedIncident inc : fresh)
     {
+      if (!mVisible)
+        continue; // Held, not marked seen: fires on a later poll once visible.
       if (!mSeen.add(inc.id))
         continue;
       IncidentListener listener = mListener;
@@ -235,8 +250,8 @@ public final class MotoIncidents
 
   private static boolean isAlertCategory(int category)
   {
-    return category == CAT_ACCIDENT || category == CAT_LANE_CLOSED
-        || category == CAT_ROAD_CLOSED || category == CAT_ROAD_WORKS || category == CAT_JAM;
+    return category == CAT_ACCIDENT || category == CAT_LANE_CLOSED || category == CAT_ROAD_CLOSED
+ || category == CAT_ROAD_WORKS || category == CAT_JAM;
   }
 
   /// Native traffic levels: 0 free, 1 slow, 2 jam, 3 closed.
@@ -266,6 +281,9 @@ public final class MotoIncidents
         return null;
       out.add(coords.optDouble(1, Double.NaN)); // lat
       out.add(coords.optDouble(0, Double.NaN)); // lon
+      // A point incident is a valid corridor candidate; return it as-is
+      // (nearRoute is vertex-based) instead of dropping it below.
+      return checkedLatLons(out, 2);
     }
     else if ("LineString".equals(type))
     {
@@ -282,12 +300,17 @@ public final class MotoIncidents
     {
       return null;
     }
-    if (out.size() < 4)
+    return checkedLatLons(out, 4);
+  }
+
+  private static double[] checkedLatLons(List<Double> values, int minValues)
+  {
+    if (values.size() < minValues)
       return null;
-    double[] flat = new double[out.size()];
-    for (int i = 0; i < out.size(); i++)
+    double[] flat = new double[values.size()];
+    for (int i = 0; i < values.size(); i++)
     {
-      double v = out.get(i);
+      double v = values.get(i);
       if (Double.isNaN(v))
         return null;
       flat[i] = v;
@@ -377,9 +400,9 @@ public final class MotoIncidents
   {
     double dLat = Math.toRadians(lat2 - lat1);
     double dLon = Math.toRadians(lon2 - lon1);
-    double a = Math.sin(dLat / 2) * Math.sin(dLat / 2)
-        + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2))
-        * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    double a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2)
+        + Math.cos(Math.toRadians(lat1)) * Math.cos(Math.toRadians(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
     return 6_371_000.0 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
@@ -393,8 +416,7 @@ public final class MotoIncidents
     final double lat;
     final double lon;
 
-    ParsedIncident(String id, int category, String description, double[] latLons, int level,
-                   double lat, double lon)
+    ParsedIncident(String id, int category, String description, double[] latLons, int level, double lat, double lon)
     {
       this.id = id;
       this.category = category;
