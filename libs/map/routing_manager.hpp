@@ -206,13 +206,6 @@ public:
   /// Cleared by HideDetour() and by the next route build.
   void ShowDetour(std::vector<m2::PointD> const & points, std::vector<m2::PointD> const & fit);
   void HideDetour() { HidePreviewSegments(); }
-  /// Recolours stretches of the active route from externally fetched traffic (TomTom flow
-  /// segments relayed by the phone). Each item is a polyline of Mercator points in route order
-  /// with a speed group (traffic::SpeedGroup). Segments overlapping an item adopt its group;
-  /// items that match no stretch are ignored. No-op without a built route or outside car mode.
-  void ApplyExternalTraffic(std::vector<std::pair<std::vector<m2::PointD>, traffic::SpeedGroup>> const & items);
-  /// Resets every segment of the active route back to traffic::SpeedGroup::Unknown and re-renders.
-  void ClearExternalTraffic();
   /// Draws the given traffic stretches as a separate overlay above the map (used for the
   /// tile-flow corridor ahead while navigating, where the route line itself stays blue).
   /// Replaces any previous overlay. {@code items} are polylines in route order with a

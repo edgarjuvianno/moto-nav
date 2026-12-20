@@ -102,9 +102,9 @@ void RoutingSession::RebuildRoute(m2::PointD const & startPoint, ReadyCallback c
   // Use old-style callback construction, because lambda constructs buggy function on Android
   // (callback param isn't captured by value).
   // Alternatives are drawn only outside navigation and only when the rider asked for them: they cost a second search.
-  m_router->CalculateRoute(checkpoints, direction, adjustToPrevRoute, m_needAlternatives && !m_isFollowing /* needAlternatives */,
-                           DoReadyCallback(*this, readyCallback), needMoreMapsCallback, removeRouteCallback,
-                           m_progressCallback, timeoutSec);
+  m_router->CalculateRoute(
+      checkpoints, direction, adjustToPrevRoute, m_needAlternatives && !m_isFollowing /* needAlternatives */,
+      DoReadyCallback(*this, readyCallback), needMoreMapsCallback, removeRouteCallback, m_progressCallback, timeoutSec);
 }
 
 m2::PointD RoutingSession::GetEndPoint() const
@@ -845,12 +845,6 @@ Route const * RoutingSession::GetRoute() const
 {
   CHECK_THREAD_CHECKER(m_threadChecker, ());
   return m_route.get();
-}
-
-RoutesResult * RoutingSession::MutableLastResult()
-{
-  CHECK_THREAD_CHECKER(m_threadChecker, ());
-  return m_lastResult.get();
 }
 
 bool RoutingSession::HasRouteAltitude() const
