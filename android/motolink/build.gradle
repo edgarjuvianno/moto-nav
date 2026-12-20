@@ -8,7 +8,7 @@ apply from: "${rootProject.rootDir}/groovy/application-signing.gradle"
 import com.android.build.api.variant.FilterConfiguration
 
 // Release version; also used in the RYDNEX-LINK APK file names below.
-def linkVersion = "1.11.0"
+def linkVersion = "1.12.0"
 
 android {
     namespace 'id.moto.link'
