@@ -29,10 +29,14 @@ apply from: "${rootProject.rootDir}/groovy/application-signing.gradle"
 apply from: "${rootProject.rootDir}/groovy/permission-checker.gradle"
 
 import com.android.build.api.variant.BuildConfigField
+import com.android.build.api.variant.FilterConfiguration
 import com.android.build.api.variant.ResValue
 import com.github.triplet.gradle.androidpublisher.ReleaseStatus
 import ru.cian.huawei.publish.ReleaseNote
 import ru.cian.huawei.publish.ReleaseNotesExtension
+
+// Moto release version (MOTO_VERSION and the RYDNEX APK file names below).
+def motoVersion = project.findProperty('motoVersion') ?: '2.8.0'
 
 def getCommitMessage() {
   return run(['git', '--no-pager', 'show', '-s', '--format=%s%n%n%b', 'HEAD']).trim()
@@ -67,7 +71,7 @@ android {
     println('VersionCode: ' + versionCode)
     applicationId rootProject.ext.appId
     buildConfigField 'String', 'SUPPORT_MAIL', '"edgarjuvianno2@gmail.com"'
-    buildConfigField 'String', 'MOTO_VERSION', "\"${project.findProperty('motoVersion') ?: '2.8.0'}\""
+    buildConfigField 'String', 'MOTO_VERSION', "\"${motoVersion}\""
     buildConfigField 'boolean', 'MOTO_ROOTED', 'true'
     buildConfigField 'String', 'MOTO_MAPS_LATEST', "\"${project.findProperty('motoMapsLatest') ?: 'https://raw.githubusercontent.com/edgarjuvianno/moto-nav/main/maps/latest.json'}\""
     buildConfigField 'String', 'MOTO_UPDATE_API', "\"${project.findProperty('motoUpdateApi') ?: 'https://api.github.com/repos/edgarjuvianno/moto-nav/releases/latest'}\""
@@ -465,6 +469,24 @@ huaweiPublish {
         releaseDescriptions.add(new ReleaseNote(locale, path))
       }
       releaseNotes = new ReleaseNotesExtension(releaseDescriptions, true)
+    }
+  }
+}
+
+// Release APK names consumed by MotoUpdater on GitHub releases:
+// fdroidNoroot -> RYDNEX-v<version>.apk, fdroid (rooted) -> rooted-RYDNEX-v<version>.apk.
+// Other flavors keep their default names. With -PsplitApk the ABI is appended so
+// per-ABI outputs do not overwrite each other; debug builds get a -debug suffix.
+androidComponents {
+  onVariants(selector().all()) { variant ->
+    def prefix = variant.flavorName == 'fdroid' ? 'rooted-RYDNEX' :
+        variant.flavorName == 'fdroidNoroot' ? 'RYDNEX' : null
+    if (prefix == null)
+      return
+    def typeSuffix = variant.buildType == 'debug' ? '-debug' : ''
+    variant.outputs.each { output ->
+      def abi = output.filters.find { it.filterType == FilterConfiguration.FilterType.ABI }?.identifier
+      output.outputFileName.set("${prefix}-v${motoVersion}${abi ? '-' + abi : ''}${typeSuffix}.apk")
     }
   }
 }
