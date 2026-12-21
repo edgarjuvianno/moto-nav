@@ -228,11 +228,23 @@ public final class MotoBar extends LinearLayout
   @Nullable
   private Runnable mBannerActionRun;
   private boolean mBannerCall;
+  // Elapsed-realtime deadline of the currently shown banner; riding warnings
+  // defer (and retry) while another banner occupies the single slot.
+  private long mBannerUntilMs;
+  // Highest oil-reminder rank already bannered this session (1 due soon,
+  // 2 overdue); reset when the state clears, so a logged oil change re-arms it.
+  private int mOilBannerRank;
   private final Runnable mHideBanner = this::hideBanner;
+
+  private boolean isBannerBusy()
+  {
+    return mBannerCall || SystemClock.elapsedRealtime() < mBannerUntilMs;
+  }
 
   private void hideBanner()
   {
     mBannerCall = false;
+    mBannerUntilMs = 0;
     mBannerIconHash = "";
     mBannerActionRun = null;
     mBanner.animate()
@@ -373,6 +385,7 @@ public final class MotoBar extends LinearLayout
       MotoTrips.get(mActivity).tick();
       checkMapUpdate();
       checkHeat();
+      checkOilBanner();
       applyKeepScreenOn();
       updateSunTheme();
       MotoWeather.maybeUpdate(mActivity, mWeather, mLocation, MotoLinkServer.get(mActivity)::putWeather);
@@ -636,7 +649,10 @@ public final class MotoBar extends LinearLayout
 
   private static void setupVoiceGuidance(@NonNull Context context)
   {
-    app.organicmaps.sdk.util.Config.TTS.setLanguage("en");
+    // Follow the selected voice's language (MotoVoices.select keeps it in
+    // sync); forcing "en" here would clobber an Indonesian voice on restart.
+    MotoVoices.Voice voice = MotoVoices.selected(context);
+    app.organicmaps.sdk.util.Config.TTS.setLanguage(voice != null ? voice.code() : "en");
     app.organicmaps.sdk.util.Config.TTS.setEnabled(isVoiceWanted());
     TtsPlayer.State st = TtsPlayer.getState();
     if (st == TtsPlayer.State.READY_ON || st == TtsPlayer.State.READY_OFF || st == TtsPlayer.State.NEEDS_LANGUAGE)
@@ -724,6 +740,8 @@ public final class MotoBar extends LinearLayout
   private long mRideAccumMs;
   private long mRestWarnedAtAccumMs;
   private long mLastRideTickMs;
+  private double mPrevRideLat = Double.NaN;
+  private double mPrevRideLon = Double.NaN;
 
   // Riding warnings: overspeed edge + sharp bends precomputed per route.
   private static final long OVERSPEED_WARN_COOLDOWN_MS = 30_000L;
@@ -735,16 +753,10 @@ public final class MotoBar extends LinearLayout
   private final java.util.List<Double> mSharpBends = new java.util.ArrayList<>();
   private final java.util.Set<Double> mWarnedBends = new java.util.HashSet<>();
 
-  // Traffic-aware ETA: priced via LINK every interval while navigating.
-  private static final long ROUTE_ETA_INTERVAL_MS = 10 * 60_000L;
-  private long mLastEtaRequestMs;
-  private boolean mEtaInFlight;
-  private int mLastEtaWarnedDeltaSec = -1;
-
-  private void updateRiding(boolean fresh, float kmh)
+  private void updateRiding(boolean fresh, float kmh, @Nullable android.location.Location loc)
   {
     long now = SystemClock.elapsedRealtime();
-    accumulateRideTime(fresh, kmh, now);
+    accumulateRideTime(fresh, kmh, now, loc);
     if (!mRiding)
     {
       if (fresh && kmh >= RIDING_ON_KMH)
@@ -771,15 +783,54 @@ public final class MotoBar extends LinearLayout
 
   /// Accumulates time actually spent moving under vehicle navigation (stopped
   /// time at lights/rest areas does not count) and warns every REST_WARN_AFTER_MS.
-  private void accumulateRideTime(boolean fresh, float kmh, long now)
+  private void accumulateRideTime(boolean fresh, float kmh, long now, @Nullable android.location.Location loc)
   {
-    long delta = mLastRideTickMs > 0 ? Math.min(now - mLastRideTickMs, 60_000L) : 0;
-    mLastRideTickMs = now;
     RoutingController routing = RoutingController.get();
-    if (!fresh || kmh < RIDING_OFF_KMH || routing == null || !routing.isNavigating() || !routing.isVehicleRouterType())
+    boolean navActive = routing != null && routing.isNavigating() && routing.isVehicleRouterType();
+    if (navActive && mLastRideTickMs > 0 && now - mLastRideTickMs > 60_000L
+        && (loc == null || (mFixTime > 0 && mFixTime <= mLastRideTickMs)))
       return;
-    mRideAccumMs += delta;
-    if (mBannerCall || mRideAccumMs - mRestWarnedAtAccumMs < REST_WARN_AFTER_MS)
+
+    long gap = mLastRideTickMs > 0 ? now - mLastRideTickMs : 0;
+    mLastRideTickMs = now;
+
+    long credit = 0;
+    // A long gap (screen off / activity stopped) is credited from distance
+    // travelled even if the bike is already stopped when the screen wakes.
+    if (navActive && gap > 60_000L)
+    {
+      if (loc != null && !Double.isNaN(mPrevRideLat))
+      {
+        double travelled = approxMeters(mPrevRideLat, mPrevRideLon, loc.getLatitude(), loc.getLongitude());
+        if (travelled >= 200.0)
+          credit = Math.min(gap, (long) (travelled / Math.max(kmh / 3.6, 8.33) * 1000));
+      }
+    }
+    else if (navActive && fresh && kmh >= RIDING_OFF_KMH)
+    {
+      credit = Math.min(gap, 60_000L);
+    }
+
+    if (loc != null)
+    {
+      if (navActive)
+      {
+        mPrevRideLat = loc.getLatitude();
+        mPrevRideLon = loc.getLongitude();
+      }
+      else
+      {
+        mPrevRideLat = Double.NaN;
+        mPrevRideLon = Double.NaN;
+      }
+    }
+
+    if (!navActive)
+      return;
+    mRideAccumMs += credit;
+    if (credit <= 0 && (!fresh || kmh < RIDING_OFF_KMH))
+      return;
+    if (isBannerBusy() || mRideAccumMs - mRestWarnedAtAccumMs < REST_WARN_AFTER_MS)
       return;
     mRestWarnedAtAccumMs = mRideAccumMs;
     String title = MotoI18n.t("Time for a rest");
@@ -803,11 +854,14 @@ public final class MotoBar extends LinearLayout
     long now = SystemClock.elapsedRealtime();
 
     app.organicmaps.sdk.routing.RoutingInfo info = routing.getCachedRoutingInfo();
-    if (info != null && info.speedLimitMps >= 0)
+    // speedLimitMps == 0 means "no limit" (kNoneMaxSpeed), not a 0 km/h limit.
+    if (info != null && info.speedLimitMps > 0)
     {
       double limitKmh = info.speedLimitMps * 3.6;
       boolean exceeded = kmh > limitKmh + Math.max(5.0, limitKmh * 0.1);
-      if (exceeded && !mWasOverSpeed && !mBannerCall && now - mOverSpeedWarnedAtMs >= OVERSPEED_WARN_COOLDOWN_MS)
+      boolean suppressed =
+          exceeded && !mWasOverSpeed && (isBannerBusy() || now - mOverSpeedWarnedAtMs < OVERSPEED_WARN_COOLDOWN_MS);
+      if (exceeded && !mWasOverSpeed && !suppressed)
       {
         mOverSpeedWarnedAtMs = now;
         String title = MotoI18n.t("Over the speed limit");
@@ -815,8 +869,12 @@ public final class MotoBar extends LinearLayout
         showBanner(MotoI18n.t("Traffic data"), title, msg, false, 8000L);
         bannerGlyph(R.drawable.ic_moto_info, 0xFFD32F2F);
         speakWarning(title + ". " + msg);
+        mWasOverSpeed = true;
       }
-      mWasOverSpeed = exceeded;
+      else if (!exceeded)
+        mWasOverSpeed = false;
+      // Suppressed edge: mWasOverSpeed stays false so the warning retries
+      // on the next tick once the banner/cooldown clears.
     }
     else
     {
@@ -835,12 +893,15 @@ public final class MotoBar extends LinearLayout
     if (riderIdx < 0)
       return;
     double riderAt = mRouteCumulative[riderIdx];
+    // Warn ~25 s ahead at speed (500 m floor in town): a fixed 500 m at
+    // 100 km/h is only ~18 s of reaction time.
+    double warnAheadMax = Math.max(500.0, kmh * 7.0);
     for (double bendAt : mSharpBends)
     {
       double ahead = bendAt - riderAt;
-      if (ahead < 80.0 || ahead > 500.0 || mWarnedBends.contains(bendAt))
+      if (ahead < 80.0 || ahead > warnAheadMax || mWarnedBends.contains(bendAt))
         continue;
-      if (mBannerCall)
+      if (isBannerBusy())
         return;
       mWarnedBends.add(bendAt);
       String title = MotoI18n.t("Sharp curve ahead");
@@ -957,6 +1018,23 @@ public final class MotoBar extends LinearLayout
         bestIdx = i;
       }
     }
+    // Refine around the coarse winner so the rider's along-route position
+    // is exact even on very long routes (strided sampling alone would
+    // quantize it by kilometres and bend windows would be missed).
+    if (bestIdx >= 0)
+    {
+      int lo = Math.max(0, bestIdx - step);
+      int hi = Math.min(pairs - 1, bestIdx + step);
+      for (int i = lo; i <= hi; i++)
+      {
+        double d = segmentMetersPoint(line, i, lat, lon);
+        if (d < best)
+        {
+          best = d;
+          bestIdx = i;
+        }
+      }
+    }
     return bestIdx;
   }
 
@@ -968,71 +1046,11 @@ public final class MotoBar extends LinearLayout
     return Math.hypot(dx, dy);
   }
 
-  /// Every ROUTE_ETA_INTERVAL_MS while navigating, prices the remaining route
-  /// (current position + sampled route points + destination) with live traffic
-  /// via LINK and banners+speaks only a material delay (at least 5 minutes,
-  /// and at least 3 minutes worse/better than the last warning).
-  private void maybeRequestTrafficEta(@NonNull android.location.Location loc)
+  private static double approxMeters(double lat1, double lon1, double lat2, double lon2)
   {
-    RoutingController routing = RoutingController.get();
-    if (routing == null || !routing.isNavigating() || !routing.isVehicleRouterType() || mEtaInFlight)
-      return;
-    long now = SystemClock.elapsedRealtime();
-    if (now - mLastEtaRequestMs < ROUTE_ETA_INTERVAL_MS)
-      return;
-    MotoOnlineRelay relay = MotoOnlineRelay.get(mActivity);
-    if (!relay.isRouteEtaAvailable())
-      return;
-    ensureSharpBends(now);
-    double[] line = mRouteLine;
-    if (line == null || mRouteCumulative.length < 2)
-      return;
-    int riderIdx = nearestRouteIndex(line, loc.getLatitude(), loc.getLongitude());
-    if (riderIdx < 0)
-      return;
-    double riderAt = mRouteCumulative[riderIdx];
-    double total = mRouteCumulative[mRouteCumulative.length - 1];
-    double remaining = total - riderAt;
-    if (remaining < 1000.0)
-      return;
-    java.util.List<double[]> points = new java.util.ArrayList<>();
-    points.add(new double[] {loc.getLatitude(), loc.getLongitude()});
-    for (double fraction : new double[] {0.25, 0.5, 0.75, 1.0})
-    {
-      double target = riderAt + remaining * fraction;
-      int idx = riderIdx;
-      while (idx + 1 < mRouteCumulative.length && mRouteCumulative[idx] < target)
-        idx++;
-      double[] pt = {line[idx * 2], line[idx * 2 + 1]};
-      double[] last = points.get(points.size() - 1);
-      if (Math.abs(pt[0] - last[0]) > 1e-9 || Math.abs(pt[1] - last[1]) > 1e-9)
-        points.add(pt);
-    }
-    if (points.size() < 2)
-      return;
-    mEtaInFlight = true;
-    mLastEtaRequestMs = now;
-    relay.routeEta(points, (status, travelSec, noTrafficSec) -> {
-      mEtaInFlight = false;
-      if (!MotoOnlineRelay.STATUS_OK.equals(status) || travelSec <= 0)
-        return;
-      int delta = travelSec - noTrafficSec;
-      if (delta < 180)
-      {
-        mLastEtaWarnedDeltaSec = -1;
-        return;
-      }
-      if (delta < 300 || mBannerCall || (mLastEtaWarnedDeltaSec >= 0 && Math.abs(delta - mLastEtaWarnedDeltaSec) < 180))
-        return;
-      mLastEtaWarnedDeltaSec = delta;
-      String arrival =
-          new SimpleDateFormat("HH:mm", INDONESIA).format(new Date(System.currentTimeMillis() + travelSec * 1000L));
-      String msg = String.format(MotoI18n.t("Arrival %s · +%d min delay"), arrival, Math.round(delta / 60f));
-      String title = MotoI18n.t("Traffic delay ahead");
-      showBanner(MotoI18n.t("Traffic data"), title, msg, false, 8000L);
-      bannerGlyph(R.drawable.ic_moto_info, mColors.accent);
-      speakWarning(title + ". " + msg);
-    });
+    double dx = (lon2 - lon1) * 111_320.0 * Math.cos(Math.toRadians((lat1 + lat2) / 2));
+    double dy = (lat2 - lat1) * 110_540.0;
+    return Math.hypot(dx, dy);
   }
 
   private void applyRiding()
@@ -2182,7 +2200,7 @@ public final class MotoBar extends LinearLayout
       return;
     if (level > 25 || charging)
       mPhoneLowWarned = false;
-    else if (level <= 20 && !mPhoneLowWarned)
+    else if (level <= 20 && !mPhoneLowWarned && !isBannerBusy())
     {
       mPhoneLowWarned = true;
       showBanner(MotoI18n.t("Phone battery"), MotoI18n.t("Your phone is at ") + level + "%",
@@ -2196,14 +2214,20 @@ public final class MotoBar extends LinearLayout
     boolean navigating = rc.isNavigating();
     if (mBarsNavMode == null || mBarsNavMode != navigating)
     {
+      boolean wasNavigating = Boolean.TRUE.equals(mBarsNavMode);
       mBarsNavMode = navigating;
       if (navigating)
       {
         mClosureWarned.clear();
         mRideAccumMs = 0;
         mRestWarnedAtAccumMs = 0;
-        mLastEtaRequestMs = 0;
-        mLastEtaWarnedDeltaSec = -1;
+        mLastRideTickMs = 0;
+        mPrevRideLat = Double.NaN;
+        mPrevRideLon = Double.NaN;
+      }
+      else if (wasNavigating)
+      {
+        clearSpeechQueue();
       }
       hideStatusBar();
     }
@@ -2375,6 +2399,7 @@ public final class MotoBar extends LinearLayout
 
   private void endNavigation()
   {
+    clearSpeechQueue();
     RoutingController.get().cancel();
     mActivity.cancelMotoPending();
     updateNav();
@@ -2385,11 +2410,10 @@ public final class MotoBar extends LinearLayout
     boolean permission = hasLocationPermission();
     boolean fresh = mLocation != null && mFixTime > 0 && SystemClock.elapsedRealtime() - mFixTime < 4000L;
     Location loc = mLocation;
-    updateRiding(fresh && loc != null && loc.hasSpeed(), loc != null && loc.hasSpeed() ? loc.getSpeed() * 3.6f : 0f);
+    updateRiding(fresh && loc != null && loc.hasSpeed(), loc != null && loc.hasSpeed() ? loc.getSpeed() * 3.6f : 0f,
+                 loc);
     if (fresh && loc != null && loc.hasSpeed())
       checkRidingWarnings(loc, loc.getSpeed() * 3.6f);
-    if (fresh && loc != null)
-      maybeRequestTrafficEta(loc);
     if (fresh && loc != null)
     {
       // A fix without speed is standing still: 0, and "–" only without a fix.
@@ -2859,6 +2883,7 @@ public final class MotoBar extends LinearLayout
     {}
     // onStop keeps GPS running while plugged in, so a recreated activity must release it here.
     stopLocation();
+    clearSpeechQueue();
     mHandler.removeCallbacksAndMessages(null);
     if (sBar == this)
       sBar = null;
@@ -3314,21 +3339,22 @@ public final class MotoBar extends LinearLayout
 
   /// Entry point for MotoIncidents reports (main thread). Categories mirror TomTom:
   /// 1 accident, 6 jam, 7 lane closed, 8 road closed, 9 road works.
-  public static void notifyIncident(String id, int category, String description, double lat, double lon,
-                                    double aheadMeters, int delaySec)
+  /// @return true when shown (or already shown this ride); false when
+  /// suppressed, so the caller keeps the incident pending for a later retry.
+  public static boolean notifyIncident(String id, int category, String description, double lat, double lon,
+                                       double aheadMeters, int delaySec)
   {
-    if (sBar != null)
-      sBar.onIncident(id, category, description, lat, lon, aheadMeters, delaySec);
+    return sBar != null && sBar.onIncident(id, category, description, lat, lon, aheadMeters, delaySec);
   }
 
-  private void onIncident(String id, int category, String description, double lat, double lon, double aheadMeters,
-                          int delaySec)
+  private boolean onIncident(String id, int category, String description, double lat, double lon, double aheadMeters,
+                             int delaySec)
   {
-    if (mBannerCall || id == null)
-      return;
+    if (isBannerBusy() || id == null)
+      return false;
     String key = "inc:" + id;
     if (!mClosureWarned.add(key))
-      return;
+      return true;
     String title = switch (category)
     {
       case 1 -> MotoI18n.t("Accident ahead");
@@ -3348,6 +3374,7 @@ public final class MotoBar extends LinearLayout
     int tile = category == 8 ? 0xFFD32F2F : mColors.accent;
     bannerGlyph(category == 8 ? R.drawable.ic_moto_road_closed : R.drawable.ic_moto_info, tile);
     speakWarning(title + ". " + msg);
+    return true;
   }
 
   private static String formatAhead(double aheadMeters)
@@ -3362,12 +3389,66 @@ public final class MotoBar extends LinearLayout
     return number + " " + MotoI18n.t("km ahead");
   }
 
+  // Warning speech queue: TtsPlayer.speak flushes (QUEUE_FLUSH), so two
+  // warnings spoken back-to-back would cut the first one off mid-sentence.
+  // Queue them and space utterances by their estimated duration instead.
+  private static final Handler SPEECH_HANDLER = new Handler(Looper.getMainLooper());
+  private static final java.util.ArrayDeque<String> SPEECH_QUEUE = new java.util.ArrayDeque<>();
+  private static boolean sSpeechScheduled;
+
   /// Speaks a warning banner aloud when a guidance voice is ready. Riding
   /// warnings must not require reading the screen.
   private static void speakWarning(@NonNull String text)
   {
-    if (TtsPlayer.getState() == TtsPlayer.State.READY_ON)
-      TtsPlayer.INSTANCE.speak(text);
+    if (TtsPlayer.getState() != TtsPlayer.State.READY_ON)
+      return;
+    boolean start;
+    synchronized (SPEECH_QUEUE)
+    {
+      while (SPEECH_QUEUE.size() >= 3)
+        SPEECH_QUEUE.pollFirst(); // Drop the oldest queued warning, keep the newest.
+      SPEECH_QUEUE.addLast(text);
+      start = !sSpeechScheduled;
+      sSpeechScheduled = true;
+    }
+    if (start)
+      drainSpeechQueue();
+  }
+
+  private static void drainSpeechQueue()
+  {
+    if (TtsPlayer.getState() != TtsPlayer.State.READY_ON)
+    {
+      synchronized (SPEECH_QUEUE)
+      {
+        SPEECH_QUEUE.clear();
+        sSpeechScheduled = false;
+      }
+      return;
+    }
+    String next;
+    synchronized (SPEECH_QUEUE)
+    {
+      next = SPEECH_QUEUE.pollFirst();
+      if (next == null)
+      {
+        sSpeechScheduled = false;
+        return;
+      }
+    }
+    TtsPlayer.INSTANCE.speak(next);
+    long delayMs = Math.min(12_000L, 700L + next.length() * 65L);
+    SPEECH_HANDLER.postDelayed(MotoBar::drainSpeechQueue, delayMs);
+  }
+
+  private static void clearSpeechQueue()
+  {
+    synchronized (SPEECH_QUEUE)
+    {
+      SPEECH_QUEUE.clear();
+      sSpeechScheduled = false;
+    }
+    SPEECH_HANDLER.removeCallbacksAndMessages(null);
   }
 
   /// Warns once per closed segment while navigating (traffic sampling finds it ahead).
@@ -3375,7 +3456,7 @@ public final class MotoBar extends LinearLayout
   /// set clears when navigation starts so the same closure warns again on the next ride.
   private void onRoadClosed(String segmentId, double lat, double lon)
   {
-    if (mBannerCall || segmentId == null)
+    if (isBannerBusy() || segmentId == null)
       return;
     String key = segmentId + "@" + Math.round(lat * 1000) + "," + Math.round(lon * 1000);
     if (!mClosureWarned.add(key))
@@ -3387,6 +3468,33 @@ public final class MotoBar extends LinearLayout
                  + MotoI18n.t("TomTom reports this road is closed ahead — slow down and watch for barriers"));
   }
 
+  /// Dismissible oil-reminder banner: shown once per session when the change
+  /// becomes due soon, and again if it escalates to overdue. No snooze timer;
+  /// Later hides it until the rank rises or the app is reopened.
+  private void checkOilBanner()
+  {
+    MotoMaintenanceLog.OilInfo oil = MotoMaintenanceLog.cachedOilInfo(mActivity);
+    int rank = switch (oil.kind)
+    {
+      case OVERDUE -> 2;
+      case DUE_SOON -> 1;
+      default -> 0;
+    };
+    if (rank == 0)
+    {
+      mOilBannerRank = 0;
+      return;
+    }
+    if (rank <= mOilBannerRank || isBannerBusy())
+      return;
+    mOilBannerRank = rank;
+    String title = rank == 2 ? MotoI18n.t("Oil overdue") : MotoI18n.t("Oil change due soon");
+    showBanner(MotoI18n.t("Maintenance"), title, MotoMaintenanceLog.oilLine(oil), false, 15000L, MotoI18n.t("Open"),
+               () -> mActivity.startActivity(new android.content.Intent(mActivity, MotoMaintenanceActivity.class)));
+    mBannerLater.setVisibility(VISIBLE);
+    bannerGlyph(R.drawable.ic_moto_drop, rank == 2 ? mColors.bad : mColors.warn);
+  }
+
   /// Warns once per hour when the coming hour looks wet, also while navigating.
   private void checkRainWarning(@NonNull Messages.Weather w)
   {
@@ -3396,7 +3504,7 @@ public final class MotoBar extends LinearLayout
     if (!Forecast.isWet(next))
       return;
     String key = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR) + ":" + next.hour;
-    if (key.equals(mRainWarnedKey) || mBannerCall)
+    if (key.equals(mRainWarnedKey) || isBannerBusy())
       return;
     mRainWarnedKey = key;
     showBanner(MotoI18n.t("Weather"),
@@ -3442,6 +3550,7 @@ public final class MotoBar extends LinearLayout
     mBannerAction.setVisibility(action == null ? GONE : VISIBLE);
     mBannerLater.setVisibility(GONE);
     mBannerCall = call;
+    mBannerUntilMs = SystemClock.elapsedRealtime() + durationMs;
     mBannerApp.setText(app.toUpperCase(Locale.ENGLISH));
     mBannerTitle.setText(title);
     mBannerText.setText(message);
@@ -3533,7 +3642,7 @@ public final class MotoBar extends LinearLayout
   public void onPhoneNotification(@NonNull Messages.Notif n)
   {
     addNotif(n.id, n.app, n.title, n.text, n.icon);
-    if (!mBannerCall)
+    if (!isBannerBusy())
       showBanner(n.app + " · " + new SimpleDateFormat("HH:mm", INDONESIA).format(new Date()), n.title, n.text, false,
                  5000L, null, null, n.icon);
   }
@@ -3563,7 +3672,7 @@ public final class MotoBar extends LinearLayout
       }
     }
     addNotif(key, app, title, text, LOCAL_ICON + pkg);
-    if (alert && !mBannerCall)
+    if (alert && !isBannerBusy())
       showBanner(app + " · " + new SimpleDateFormat("HH:mm", INDONESIA).format(new Date()), title, text, false, 5000L,
                  null, null, LOCAL_ICON + pkg);
   }

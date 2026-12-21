@@ -38,7 +38,12 @@ public final class MotoIncidents
   private static final int CAT_ROAD_WORKS = 9;
 
   private static final long POLL_INTERVAL_MS = 120_000L;
-  private static final long BACKOFF_INTERVAL_MS = 120_000L;
+  // Shorter than the poll interval: the tick is a cheap local check, and the
+  // phone-side relay already rate-limits incident fetches to 30 s.
+  private static final long BACKOFF_INTERVAL_MS = 30_000L;
+  // Local re-evaluation delay when a valid incident could not be shown because
+  // another banner occupied MotoBar; avoids burning TomTom quota to retry.
+  private static final long SUPPRESSED_RETRY_MS = 10_000L;
   private static final double BBOX_HALF_DEG = 0.045; // ~5 km at the equator
   private static final double CORRIDOR_TOLERANCE_M = 150.0;
   private static final double MOVE_REPOLL_M = 2_000.0;
@@ -48,8 +53,11 @@ public final class MotoIncidents
 
   public interface IncidentListener
   {
-    void onIncident(@NonNull String id, int category, @NonNull String description, double lat, double lon,
-                    double aheadMeters, int delaySec);
+    /// @return true when the warning was shown (or already shown this ride);
+    /// false when suppressed (e.g. a call banner is up), in which case the
+    /// incident stays unseen here and is retried on the next poll.
+    boolean onIncident(@NonNull String id, int category, @NonNull String description, double lat, double lon,
+                       double aheadMeters, int delaySec);
   }
 
   private final Context mContext;
@@ -81,6 +89,11 @@ public final class MotoIncidents
   private double mLastPollLon = Double.NaN;
   /// Incident ids already coloured/warned this ride; cleared when navigation starts.
   private final Set<String> mSeen = new HashSet<>();
+  @Nullable
+  private JSONObject mPendingData;
+  @Nullable
+  private double[] mPendingLine;
+  private final Runnable mRetryPending = this::retryPendingIncidents;
 
   public MotoIncidents(@NonNull Context context)
   {
@@ -97,6 +110,7 @@ public final class MotoIncidents
     if (mSampling == sampling)
       return;
     mSampling = sampling;
+    clearPending();
     if (mSampling)
     {
       mSeen.clear();
@@ -117,11 +131,24 @@ public final class MotoIncidents
   public void setVisible(boolean visible)
   {
     mVisible = visible;
-    if (visible && mSampling && !mFetchInFlight)
+    if (!visible)
     {
-      // Deliver anything held while hidden instead of waiting out the poll timer.
-      mMainHandler.removeCallbacks(mTick);
-      mMainHandler.post(mTick);
+      mMainHandler.removeCallbacks(mRetryPending);
+      return;
+    }
+    if (mSampling)
+    {
+      if (mPendingData != null)
+      {
+        mMainHandler.removeCallbacks(mRetryPending);
+        mMainHandler.post(mRetryPending);
+      }
+      else if (!mFetchInFlight)
+      {
+        // Deliver anything missed while hidden instead of waiting out the poll timer.
+        mMainHandler.removeCallbacks(mTick);
+        mMainHandler.post(mTick);
+      }
     }
   }
 
@@ -192,20 +219,33 @@ public final class MotoIncidents
       mLastPollLat = bboxCenter[0];
       mLastPollLon = bboxCenter[1];
       if (!MotoOnlineRelay.STATUS_OK.equalsIgnoreCase(status) || data == null)
-      {
         mNextIntervalMs = BACKOFF_INTERVAL_MS;
-        return;
+      else
+      {
+        mNextIntervalMs = POLL_INTERVAL_MS;
+        // Drop stale answers: navigation ended, or a new route replaced the
+        // one this fetch was made against, while the request was in flight.
+        double[] current = routeLine();
+        if (mSampling && isSameRoute(current, line))
+          handleIncidents(data, line, loc);
       }
-      mNextIntervalMs = POLL_INTERVAL_MS;
-      handleIncidents(data, line, loc);
+      // The tick already scheduled its next run before this async answer
+      // arrived; re-schedule so the interval above actually takes effect.
+      mMainHandler.removeCallbacks(mTick);
+      if (mSampling)
+        mMainHandler.postDelayed(mTick, mNextIntervalMs);
     });
   }
 
   private void handleIncidents(@NonNull JSONObject root, @NonNull double[] line, @NonNull Location loc)
   {
+    mMainHandler.removeCallbacks(mRetryPending);
     JSONArray arr = root.optJSONArray("incidents");
     if (arr == null)
+    {
+      clearPending();
       return;
+    }
 
     // Cumulative distance along the route and where the rider currently is on
     // it, so each incident gets an along-route distance ahead of the rider.
@@ -237,7 +277,7 @@ public final class MotoIncidents
       if (incIdx < 0 || near[1] > CORRIDOR_TOLERANCE_M)
         continue; // Not on the rider's corridor.
       double ahead = cumulative[incIdx] - riderAt;
-      if (ahead < -100.0)
+      if (ahead < -25.0)
         continue; // Behind the rider: not a warning.
       String description = firstDescription(props);
       int level = levelFor(category, props.optInt("magnitudeOfDelay", 0));
@@ -246,24 +286,92 @@ public final class MotoIncidents
     }
 
     if (fresh.isEmpty())
+    {
+      clearPending();
       return;
+    }
 
     // Incidents are notification-only: no recolouring here (the tile flow drawn by
     // MotoTrafficOverlay already colours the corridor; drawing both would fight over
     // the same overlay slot).
 
+    boolean anySuppressed = false;
     for (ParsedIncident inc : fresh)
     {
-      if (!mVisible)
-        continue; // Held, not marked seen: fires on a later poll once visible.
       if (inc.aheadMeters > WARN_AHEAD_MAX_M)
         continue; // Still far ahead: fires on a later poll as the rider nears.
-      if (!mSeen.add(inc.id))
+      if (mSeen.contains(inc.id))
         continue;
+      if (!mVisible)
+      {
+        anySuppressed = true;
+        continue; // Held, not marked seen: retried once visible.
+      }
       IncidentListener listener = mListener;
-      if (listener != null)
-        listener.onIncident(inc.id, inc.category, inc.description, inc.lat, inc.lon, inc.aheadMeters, inc.delaySec);
+      // Only mark seen when the listener actually warned; a suppressed
+      // warning (banner busy, bar gone) is retried locally without network I/O.
+      if (listener != null
+          && listener.onIncident(inc.id, inc.category, inc.description, inc.lat, inc.lon, inc.aheadMeters,
+                                 inc.delaySec))
+        mSeen.add(inc.id);
+      else
+        anySuppressed = true;
     }
+
+    if (anySuppressed)
+    {
+      mPendingData = root;
+      mPendingLine = line;
+      if (mVisible && mSampling)
+        mMainHandler.postDelayed(mRetryPending, SUPPRESSED_RETRY_MS);
+    }
+    else
+    {
+      clearPending();
+    }
+  }
+
+  private void retryPendingIncidents()
+  {
+    if (!mSampling || mPendingData == null || mPendingLine == null)
+    {
+      clearPending();
+      return;
+    }
+    if (!mVisible)
+      return;
+    RoutingController routing = RoutingController.get();
+    if (!routing.isNavigating() || !routing.isVehicleRouterType())
+    {
+      clearPending();
+      return;
+    }
+    double[] current = routeLine();
+    if (!isSameRoute(current, mPendingLine))
+    {
+      clearPending();
+      return;
+    }
+    Location loc = app.organicmaps.MwmApplication.from(mContext).getLocationHelper().getSavedLocation();
+    if (loc == null)
+    {
+      mMainHandler.postDelayed(mRetryPending, SUPPRESSED_RETRY_MS);
+      return;
+    }
+    handleIncidents(mPendingData, mPendingLine, loc);
+  }
+
+  private void clearPending()
+  {
+    mPendingData = null;
+    mPendingLine = null;
+    mMainHandler.removeCallbacks(mRetryPending);
+  }
+
+  private static boolean isSameRoute(@Nullable double[] a, @Nullable double[] b)
+  {
+    return a != null && b != null && a.length == b.length && a[0] == b[0] && a[1] == b[1]
+ && a[a.length - 2] == b[b.length - 2] && a[a.length - 1] == b[b.length - 1];
   }
 
   private static boolean isAlertCategory(int category)
@@ -366,20 +474,50 @@ public final class MotoIncidents
     return cumulative;
   }
 
-  /// Nearest sampled route vertex to any of the given points, as
+  /// Nearest route vertex to any of the given points, as
   /// {vertexIndex, distanceMeters} (index -1 when the route is empty).
-  /// Vertex-to-vertex is enough for a corridor filter at this scale.
+  /// Coarse-to-fine: a strided scan finds the neighbourhood, then every
+  /// vertex in it is checked, so the result is the true nearest vertex
+  /// (no quantization error on long routes). Vertex-to-vertex is enough
+  /// for a corridor filter at this scale.
   private static double[] nearestOnRoute(double[] line, double[] latLons)
+  {
+    int bestIdx = -1;
+    double best = Double.MAX_VALUE;
+    for (int v = 0; v + 1 < latLons.length; v += 2)
+    {
+      double[] near = nearestVertex(line, latLons[v], latLons[v + 1]);
+      if (near[1] < best)
+      {
+        best = near[1];
+        bestIdx = (int) near[0];
+      }
+    }
+    return new double[] {bestIdx, best};
+  }
+
+  private static double[] nearestVertex(double[] line, double lat, double lon)
   {
     int pairs = line.length / 2;
     int step = Math.max(1, pairs / 400);
     int bestIdx = -1;
     double best = Double.MAX_VALUE;
-    for (int v = 0; v + 1 < latLons.length; v += 2)
+    for (int i = 0; i < pairs; i += step)
     {
-      for (int i = 0; i < pairs; i += step)
+      double d = distanceMeters(lat, lon, line[i * 2], line[i * 2 + 1]);
+      if (d < best)
       {
-        double d = distanceMeters(latLons[v], latLons[v + 1], line[i * 2], line[i * 2 + 1]);
+        best = d;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx >= 0)
+    {
+      int lo = Math.max(0, bestIdx - step);
+      int hi = Math.min(pairs - 1, bestIdx + step);
+      for (int i = lo; i <= hi; i++)
+      {
+        double d = distanceMeters(lat, lon, line[i * 2], line[i * 2 + 1]);
         if (d < best)
         {
           best = d;

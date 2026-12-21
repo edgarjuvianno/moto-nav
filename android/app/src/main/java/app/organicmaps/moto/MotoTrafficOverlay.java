@@ -57,6 +57,9 @@ public final class MotoTrafficOverlay
   private static final long TILE_STABLE_MS = 3_000L;
   // Same tile as last fetch: refresh speeds at most this often.
   private static final long REFRESH_INTERVAL_MS = 5 * 60_000L;
+  // No successful fetch for this long (LINK down, phone unreachable): the
+  // drawn colours are fiction, clear them instead of leaving them up.
+  private static final long TRAFFIC_STALE_MS = 15 * 60_000L;
   // Hard floor between any two requests, whatever triggered them.
   private static final long MIN_REQUEST_INTERVAL_MS = 15_000L;
   // Guarantee bound: staying outside the fetched tile this long forces a fetch
@@ -115,6 +118,7 @@ public final class MotoTrafficOverlay
   private long mPendingSinceMs;
   private long mOutsideTileSinceMs;
   private volatile long mLastSuccessMs;
+  private volatile boolean mStaleCleared;
   private long mLastRequestMs;
   private volatile long mNextRetryMs;
   private boolean mZoomCleared;
@@ -146,6 +150,7 @@ public final class MotoTrafficOverlay
       mZoomCleared = false;
       mScreenCleared = false;
       mLastSuccessMs = 0;
+      mStaleCleared = false;
       mLastRequestMs = 0;
       mNextRetryMs = 0;
       mMainHandler.post(mTick);
@@ -225,6 +230,14 @@ public final class MotoTrafficOverlay
     mZoomCleared = false;
 
     long now = SystemClock.elapsedRealtime();
+    // Stale-data guard runs before the retry/min-interval gates so a dead
+    // LINK clears the overlay promptly instead of leaving old colours up.
+    if (!mStaleCleared && mLastSuccessMs > 0 && now - mLastSuccessMs > TRAFFIC_STALE_MS)
+    {
+      mStaleCleared = true;
+      Log.i(TAG, "Traffic data stale, clearing overlay");
+      clear();
+    }
     if (now < mNextRetryMs || now - mLastRequestMs < MIN_REQUEST_INTERVAL_MS)
       return;
 
@@ -363,15 +376,20 @@ public final class MotoTrafficOverlay
     {
       mFetchedTile = tile;
       mLastSuccessMs = fetchStartedAt;
+      mStaleCleared = false;
       mNextRetryMs = 0;
     }
     if (collected.isEmpty())
     {
       if (okStatus)
+      {
         Log.i(TAG, "Tile answered with no traffic segments");
+        clear(); // Do not leave stale colours from the previous tile on screen.
+      }
       else
+      {
         Log.w(TAG, "No traffic segments parsed from tile response");
-      clear(); // Do not leave stale colours from the previous tile on screen.
+      }
       return;
     }
     mMainHandler.post(() -> {
@@ -395,12 +413,13 @@ public final class MotoTrafficOverlay
 
       boolean navigating = isVehicleNavigating();
       List<ParsedSegment> drawing;
+      double[] route = null;
       if (navigating)
       {
         // Corridor limit: only stretches near the active route are drawn or
         // bannered. A missing route line (rebuild in progress) keeps the
         // previous overlay and re-fetches soon instead of clearing to blank.
-        double[] route = routeLine();
+        route = routeLine();
         if (route == null || route.length < 4)
         {
           mFetchedTile = NO_TILE;
@@ -427,10 +446,30 @@ public final class MotoTrafficOverlay
       ClosureListener listener = mClosureListener;
       if (listener != null && navigating)
       {
+        // "Ahead" only: a closure behind the rider (same tile, already
+        // passed) must not banner as if it were coming up.
+        double riderAt = Double.NaN;
+        double[] cumulative = null;
+        android.location.Location loc =
+            app.organicmaps.MwmApplication.from(mContext).getLocationHelper().getSavedLocation();
+        if (route != null && loc != null)
+        {
+          cumulative = cumulativeMeters(route);
+          int riderIdx = nearestRouteIndex(route, loc.getLatitude(), loc.getLongitude());
+          if (riderIdx >= 0)
+            riderAt = cumulative[riderIdx];
+        }
         for (ParsedSegment seg : drawing)
         {
-          if (seg.level == LEVEL_CLOSED && seg.latLons.length >= 2)
-            listener.onRoadClosed(seg.id, seg.latLons[0], seg.latLons[1]);
+          if (seg.level != LEVEL_CLOSED || seg.latLons.length < 2)
+            continue;
+          if (!Double.isNaN(riderAt) && cumulative != null && route != null)
+          {
+            int segIdx = nearestRouteIndex(route, seg.latLons[0], seg.latLons[1]);
+            if (segIdx >= 0 && cumulative[segIdx] < riderAt - 100.0)
+              continue; // Behind the rider.
+          }
+          listener.onRoadClosed(seg.id, seg.latLons[0], seg.latLons[1]);
         }
       }
 
@@ -494,17 +533,71 @@ public final class MotoTrafficOverlay
     }
   }
 
+  /// Cumulative along-route metres at every route vertex.
+  private static double[] cumulativeMeters(double[] route)
+  {
+    int pairs = route.length / 2;
+    double[] cumulative = new double[pairs];
+    for (int i = 1; i < pairs; i++)
+      cumulative[i] = cumulative[i - 1]
+                    + distanceMeters(route[(i - 1) * 2], route[(i - 1) * 2 + 1], route[i * 2], route[i * 2 + 1]);
+    return cumulative;
+  }
+
+  /// Index of the route vertex nearest a point (-1 when the route is empty).
+  /// Coarse-to-fine so long routes stay exact without a full scan each call.
+  private static int nearestRouteIndex(double[] route, double lat, double lon)
+  {
+    int pairs = route.length / 2;
+    int step = Math.max(1, pairs / 400);
+    int bestIdx = -1;
+    double best = Double.MAX_VALUE;
+    for (int i = 0; i < pairs; i += step)
+    {
+      double d = distanceMeters(lat, lon, route[i * 2], route[i * 2 + 1]);
+      if (d < best)
+      {
+        best = d;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx >= 0)
+    {
+      int lo = Math.max(0, bestIdx - step);
+      int hi = Math.min(pairs - 1, bestIdx + step);
+      for (int i = lo; i <= hi; i++)
+      {
+        double d = distanceMeters(lat, lon, route[i * 2], route[i * 2 + 1]);
+        if (d < best)
+        {
+          best = d;
+          bestIdx = i;
+        }
+      }
+    }
+    return bestIdx;
+  }
+
   /// Keeps only segments with a vertex within {@link #CORRIDOR_TOLERANCE_M} of
   /// the route. Route points are grid-indexed (~220 m cells) so the filter is
   /// a hash lookup per segment vertex, not an O(segments x route) scan.
   private static List<ParsedSegment> filterNearRoute(List<ParsedSegment> segments, double[] route)
   {
     Map<Long, List<double[]>> grid = new HashMap<>();
-    int pairs = route.length / 2;
-    int step = Math.max(1, pairs / 2000);
-    for (int i = 0; i + 1 < route.length; i += 2 * step)
+    // Thin by distance (~50 m spacing), not by index fraction of the whole
+    // route: index-based striding spaces samples kilometres apart on long
+    // routes and the corridor filter would drop on-route segments.
+    double lastLat = Double.NaN;
+    double lastLon = Double.NaN;
+    for (int i = 0; i + 1 < route.length; i += 2)
     {
-      double[] pt = {route[i], route[i + 1]};
+      double lat = route[i];
+      double lon = route[i + 1];
+      if (!Double.isNaN(lastLat) && distanceMeters(lastLat, lastLon, lat, lon) < 50.0)
+        continue;
+      lastLat = lat;
+      lastLon = lon;
+      double[] pt = {lat, lon};
       grid.computeIfAbsent(cellKey(pt[0], pt[1]), k -> new ArrayList<>()).add(pt);
     }
     List<ParsedSegment> out = new ArrayList<>();
@@ -727,14 +820,5 @@ public final class MotoTrafficOverlay
       this.latLons = latLons;
       this.level = level;
     }
-  }
-
-  public void invalidateTileCache()
-  {
-    mFetchedTile = NO_TILE;
-    mPendingTile = NO_TILE;
-    mOutsideTileSinceMs = 0;
-    mLastSuccessMs = 0;
-    mNextRetryMs = 0;
   }
 }
