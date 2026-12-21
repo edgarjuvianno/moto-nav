@@ -458,8 +458,7 @@ public final class MotoMaintenanceLog
     sCachedAtMs = 0;
   }
 
-  /// One-line oil state for subtitles and the banner, whichever target is
-  /// tighter. Numbers are grouped by the UI layer before calling.
+  /// One-line oil state for subtitles and the banner, whichever target is tighter.
   @NonNull
   static String oilLine(@NonNull OilInfo info)
   {
@@ -483,7 +482,7 @@ public final class MotoMaintenanceLog
                                          : MotoI18n.t("Next oil in") + " " + both;
   }
 
-  static final List<Entry> sortedCopy(@NonNull List<Entry> entries)
+  static List<Entry> sortedCopy(@NonNull List<Entry> entries)
   {
     List<Entry> copy = new ArrayList<>(entries);
     sortEntries(copy);

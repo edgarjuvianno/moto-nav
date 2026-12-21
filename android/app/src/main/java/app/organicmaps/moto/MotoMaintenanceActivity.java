@@ -767,7 +767,8 @@ public final class MotoMaintenanceActivity extends AppCompatActivity
       w.clearFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
       w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
 
-      int width = Math.min(dp(maxWidthDp), getResources().getDisplayMetrics().widthPixels - dp(32));
+      int marginDp = maxWidthDp > 540 ? 48 : 32;
+      int width = Math.min(dp(maxWidthDp), getResources().getDisplayMetrics().widthPixels - dp(marginDp));
       int[] lastSize = {-1, -1};
       Runnable applyLayout = () ->
       {

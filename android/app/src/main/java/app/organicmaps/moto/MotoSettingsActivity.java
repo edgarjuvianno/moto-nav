@@ -983,20 +983,11 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
 
   private void renderMaintenanceRow(LinearLayout card)
   {
-    MotoMaintenanceLog.OilInfo oil = MotoMaintenanceLog.cachedOilInfo(this);
-    int oilColor = switch (oil.kind)
-    {
-      case OVERDUE -> mColors.bad;
-      case DUE_SOON -> mColors.warn;
-      default -> mColors.textDim;
-    };
-    String oilSub = oil.kind == MotoMaintenanceLog.OilKind.NONE ? MotoI18n.t("Oil & fuel log · no oil logged yet")
-                                                                : MotoMaintenanceLog.oilLine(oil);
-
     View row = addSetupRow(
-        card, MotoI18n.t("Maintenance"), oilSub, oilColor,
+        card, MotoI18n.t("Maintenance"), " ", mColors.textDim,
         button(MotoI18n.t("Open"), false, v -> startActivity(new Intent(this, MotoMaintenanceActivity.class))));
     mRideMaintenanceSub = (TextView) ((ViewGroup) ((ViewGroup) row).getChildAt(0)).getChildAt(1);
+    refreshRideSummary();
   }
 
   @NonNull
@@ -1037,7 +1028,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     setRowEnabled(autoOffHoursRow, false, null);
 
     MotoRoot.check(granted -> {
-      if (!isFinishing())
+      if (!isFinishing() && !isDestroyed())
       {
         setRowEnabled(ignitionRow, granted, v -> toggleChildSwitch(ignitionRow));
         setRowEnabled(autoOffRow, granted, v -> toggleChildSwitch(autoOffRow));
@@ -1073,16 +1064,11 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       });
     }
 
-    double meters = 0;
-    long from = MotoTripsActivity.startOfWeek();
-    for (MotoTrips.Trip t : MotoTrips.get(this).load())
-      if (t.start >= from)
-        meters += t.meters;
     View tripsRow =
-        addSetupRow(card, MotoI18n.t("Trips this week"), MotoTripsActivity.km(meters) + MotoI18n.t(" · auto recorded"),
-                    mColors.textDim,
+        addSetupRow(card, MotoI18n.t("Trips this week"), " ", mColors.textDim,
                     button(MotoI18n.t("Open"), false, v -> startActivity(new Intent(this, MotoTripsActivity.class))));
     mRideTripsSub = (TextView) ((ViewGroup) ((ViewGroup) tripsRow).getChildAt(0)).getChildAt(1);
+    refreshRideSummary();
 
     if (isRootedApp)
       renderMaintenanceRow(card);
@@ -1114,6 +1100,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
                                                                   : MotoMaintenanceLog.oilLine(oil);
       mRideMaintenanceSub.setText(oilSub);
       mRideMaintenanceSub.setTextColor(oilColor);
+      mRideMaintenanceSub.setMaxLines(oilColor == mColors.warn ? 2 : 1);
     }
   }
 
