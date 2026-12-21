@@ -36,7 +36,7 @@ import ru.cian.huawei.publish.ReleaseNote
 import ru.cian.huawei.publish.ReleaseNotesExtension
 
 // Moto release version (MOTO_VERSION and the RYDNEX APK file names below).
-def motoVersion = project.findProperty('motoVersion') ?: '2.9.0'
+def motoVersion = project.findProperty('motoVersion') ?: '2.9.1'
 
 def getCommitMessage() {
   return run(['git', '--no-pager', 'show', '-s', '--format=%s%n%n%b', 'HEAD']).trim()
