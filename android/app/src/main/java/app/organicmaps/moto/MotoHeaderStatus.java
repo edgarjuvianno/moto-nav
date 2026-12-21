@@ -30,6 +30,7 @@ final class MotoHeaderStatus extends LinearLayout
   private final MotoSignalDrawable mSignal = new MotoSignalDrawable();
   private final ImageView mSignalIcon;
   private final TextView mSignalText;
+  private final ImageView mOilIcon;
   private final TextView mClock;
   private final TextView mDate;
   private final Runnable mTick = this::tick;
@@ -56,6 +57,16 @@ final class MotoHeaderStatus extends LinearLayout
     addView(mSignalIcon, signalLp);
     mSignalText = text(16, true);
     addView(mSignalText);
+    // Oil reminder marker next to the battery/signal row: amber when the
+    // change is due soon, red when overdue, hidden otherwise.
+    mOilIcon = icon(R.drawable.ic_moto_drop);
+    mOilIcon.setContentDescription(MotoI18n.t("Maintenance"));
+    mOilIcon.setOnClickListener(v -> {
+      if (getContext() instanceof MotoMaintenanceActivity)
+        return;
+      getContext().startActivity(new Intent(getContext(), MotoMaintenanceActivity.class));
+    });
+    addView(mOilIcon, iconParams(dp(12)));
     mClock = text(22, true);
     mClock.setTextColor(colors.text);
     LayoutParams clp = new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT);
@@ -104,7 +115,7 @@ final class MotoHeaderStatus extends LinearLayout
     int phone = link.getPhoneBattery();
     boolean phoneLow = connected && phone >= 0 && phone <= 20 && !link.isPhoneCharging();
     int dim = (mColors.textDim & 0x00FFFFFF) | 0x55000000;
-    mPhoneIcon.setColorFilter(!connected     ? dim
+    mPhoneIcon.setColorFilter(!connected         ? dim
                               : link.isFinding() ? mColors.accent
                               : phoneLow         ? mColors.bad
                                                  : mColors.ok);
@@ -118,6 +129,12 @@ final class MotoHeaderStatus extends LinearLayout
     mSignalIcon.setVisibility(signal >= 0 ? VISIBLE : GONE);
     mSignalText.setText(link.getPhoneNet());
     mSignalText.setVisibility(signal >= 0 && !link.getPhoneNet().isEmpty() ? VISIBLE : GONE);
+
+    MotoMaintenanceLog.OilInfo oil = MotoMaintenanceLog.cachedOilInfo(getContext());
+    boolean oilDue = oil.kind == MotoMaintenanceLog.OilKind.DUE_SOON;
+    boolean oilOverdue = oil.kind == MotoMaintenanceLog.OilKind.OVERDUE;
+    mOilIcon.setVisibility(oilDue || oilOverdue ? VISIBLE : GONE);
+    mOilIcon.setColorFilter(oilOverdue ? mColors.bad : mColors.warn);
 
     removeCallbacks(mTick);
     postDelayed(mTick, kTickMs);

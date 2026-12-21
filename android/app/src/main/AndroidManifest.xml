@@ -489,6 +489,14 @@
         android:exported="false" />
 
     <activity
+        android:name="app.organicmaps.moto.MotoMaintenanceActivity"
+        android:theme="@style/MwmTheme"
+        android:screenOrientation="sensorLandscape"
+        android:launchMode="singleTop"
+        android:excludeFromRecents="true"
+        android:exported="false" />
+
+    <activity
         android:name="app.organicmaps.moto.MotoTripDetailActivity"
         android:theme="@style/MwmTheme"
         android:screenOrientation="sensorLandscape"

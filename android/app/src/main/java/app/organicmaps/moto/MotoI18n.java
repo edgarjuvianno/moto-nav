@@ -82,7 +82,7 @@ public final class MotoI18n
     ID.put(
         "No trips yet. A trip starts automatically when you ride faster than 10 km/h and ends after 5 minutes stopped.",
         "Belum ada perjalanan. Perjalanan dimulai otomatis saat Anda melaju di atas 10 km/jam dan berakhir setelah "
-        + "berhenti 5 menit.");
+            + "berhenti 5 menit.");
     ID.put("Auto: light sensor · now ", "Otomatis: sensor cahaya · kini ");
     ID.put(" · now", " · kini");
     ID.put("Max lean L/R", "Miring L/R");
@@ -147,6 +147,74 @@ public final class MotoI18n
     ID.put("1h", "1j");
     ID.put("h", "j");
     ID.put("Fuel", "BBM");
+    // Maintenance & fuel log.
+    ID.put("Maintenance", "Perawatan");
+    ID.put("Oil Change", "Ganti Oli");
+    ID.put("Log Oil Change", "Catat Ganti Oli");
+    ID.put("Edit Oil Change", "Ubah Ganti Oli");
+    ID.put("Oil change due soon", "Ganti oli sebentar lagi");
+    ID.put("Oil overdue", "Oli lewat jatuh tempo");
+    ID.put("Oil due soon", "Oli sebentar lagi");
+    ID.put("Next oil in", "Oli berikutnya dalam");
+    ID.put("No oil logged yet", "Belum ada oli tercatat");
+    ID.put("No oil logged yet. Log a change to start the reminder.",
+           "Belum ada oli tercatat. Catat ganti oli untuk memulai pengingat.");
+    ID.put("Oil & fuel log · no oil logged yet", "Log oli & bensin · belum ada oli tercatat");
+    ID.put(" km over", " km lewat");
+    ID.put(" km left", " km lagi");
+    ID.put(" day left", " hari lagi");
+    ID.put(" days left", " hari lagi");
+    ID.put(" day over", " hari lewat");
+    ID.put(" days over", " hari lewat");
+    ID.put("Distance: ", "Jarak: ");
+    ID.put("Time: ", "Waktu: ");
+    ID.put(" months", " bulan");
+    ID.put("Last: ", "Terakhir: ");
+    ID.put("Last Refuel: ", "Isi Terakhir: ");
+    ID.put("Fuel Economy", "Konsumsi BBM");
+    ID.put("Average Efficiency", "Efisiensi Rata-rata");
+    ID.put("Log Refuel", "Catat Isi Bensin");
+    ID.put("Edit Refuel", "Ubah Isi Bensin");
+    ID.put("Fuel Refill", "Isi Bensin");
+    ID.put("Add Service / Part Note", "Tambah Catatan Servis / Suku Cadang");
+    ID.put("Service Note", "Catatan Servis");
+    ID.put("Edit Service Note", "Ubah Catatan Servis");
+    ID.put("Service", "Servis");
+    ID.put("All", "Semua");
+    ID.put("Oil", "Oli");
+    ID.put("Due soon", "SEGERA");
+    ID.put("Overdue", "LEWAT");
+    ID.put("OK", "OK");
+    ID.put("No refuels logged yet.", "Belum ada isi bensin tercatat.");
+    ID.put("Baseline refuel", "Isi awal (baseline)");
+    ID.put("no trip data", "data trip kosong");
+    ID.put(" km since last", " km sejak isi terakhir");
+    ID.put("No entries yet.", "Belum ada catatan.");
+    ID.put("Date", "Tanggal");
+    ID.put("Oil brand & spec", "Merek & spesifikasi oli");
+    ID.put("Volume (liters)", "Volume (liter)");
+    ID.put("Title (optional)", "Judul (opsional)");
+    ID.put("Note", "Catatan");
+    ID.put("Motul GP Power 10W-40", "Motul GP Power 10W-40");
+    ID.put("Reminder settings", "Pengaturan pengingat");
+    ID.put("Every %d km / %d months", "Tiap %d km / %d bulan");
+    ID.put("Reminder triggers on whichever target is reached first based on Trip History: every ",
+           "Pengingat aktif mana yang tercapai lebih dulu berdasarkan Trip History: tiap ");
+    ID.put("Reminder triggers on whichever target is reached first based on Trip History.",
+           "Pengingat aktif mana yang tercapai lebih dulu berdasarkan Trip History.");
+    ID.put("Remind every (km)", "Ingatkan tiap (km)");
+    ID.put("Remind every (months)", "Ingatkan tiap (bulan)");
+    ID.put("Warn me (km before due)", "Peringatkan (km sebelum jatuh tempo)");
+    ID.put("Warn me (days before due)", "Peringatkan (hari sebelum jatuh tempo)");
+    ID.put("Distance since last refuel (km, optional)", "Jarak sejak isi terakhir (km, opsional)");
+    ID.put("From Trip History", "Dari Trip History");
+    ID.put("Leave empty to use Trip History. Set it when trips are missing or incomplete.",
+           "Kosongkan untuk memakai Trip History. Isi bila trip kosong atau tidak lengkap.");
+    ID.put("Save Log", "Simpan");
+    ID.put("Clear maintenance log", "Hapus log perawatan");
+    ID.put("Maintenance log cleared", "Log perawatan terhapus");
+    ID.put("All oil, fuel and service entries will be deleted. Reminder settings are kept.",
+           "Semua catatan oli, bensin, dan servis akan terhapus. Pengaturan pengingat tetap.");
     ID.put("Food", "Makan");
     ID.put("Parking", "Parkir");
     ID.put("Mosque", "Masjid");
@@ -364,9 +432,6 @@ public final class MotoI18n
     ID.put("Via", "Via");
     ID.put("From", "Dari");
     ID.put("Point", "Titik");
-    ID.put("Alternative route", "Rute alternatif");
-    ID.put("Tap the other route's time on the map", "Ketuk waktu rute lain di peta");
-    ID.put("No other route found", "Tidak ada rute lain");
     ID.put("Continue", "Lanjut");
     ID.put("Find it in Menu › Trip planner.", "Temukan di Menu › Perencana perjalanan.");
     ID.put("Saved trip \"", "Perjalanan tersimpan \"");
@@ -504,7 +569,7 @@ public final class MotoI18n
     ID.put("Android blocked this for now", "Android memblokirnya untuk sementara");
     ID.put("Apps installed outside the Play Store need one extra step before notification access can be turned on.",
            "Aplikasi yang dipasang di luar Play Store perlu satu langkah tambahan sebelum akses notifikasi bisa "
-           + "dinyalakan.");
+               + "dinyalakan.");
     ID.put("Turn on Location in Android settings to pair. Without it Android hides the pairing prompt.",
            "Nyalakan Lokasi di pengaturan Android untuk pairing. Tanpa itu Android menyembunyikan permintaan pairing.");
     ID.put("Allow the last prompt here", "Izinkan permintaan terakhir di sini");

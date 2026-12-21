@@ -31,6 +31,7 @@ public final class MotoStorage
   {
     public long maps;
     public long trips;
+    public long maintenance;
     public long voices;
     public long cache;
     public boolean backupVisible;
@@ -42,7 +43,8 @@ public final class MotoStorage
 
   private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
   private static final long THROTTLE_MS = 3000;
-  private static final String[] BACKUP_ORDER = {"bookmarks", "places", "plans", "trips", "trips_files", "voices", "maps"};
+  private static final String[] BACKUP_ORDER = {"bookmarks",   "places",      "plans",  "trips",
+                                                "trips_files", "maintenance", "voices", "maps"};
 
   private static final Object LOCK = new Object();
   private static boolean sBusy;
@@ -111,6 +113,16 @@ public final class MotoStorage
     });
   }
 
+  public static void clearMaintenance(@NonNull Context context, @NonNull Runnable done)
+  {
+    Handler main = new Handler(Looper.getMainLooper());
+    EXECUTOR.execute(() -> {
+      MotoMaintenanceLog.clearAll(context);
+      invalidate();
+      main.post(done);
+    });
+  }
+
   public static void clearBackup(@NonNull Context context, @NonNull Runnable done)
   {
     Handler main = new Handler(Looper.getMainLooper());
@@ -141,9 +153,10 @@ public final class MotoStorage
       s.maps = dirSize(new File(mapsPath));
 
     File extDir = context.getApplicationContext().getExternalFilesDir(null);
-    File tripsDir = extDir != null ? new File(extDir, "organicmaps_trips")
-                                    : new File(context.getFilesDir(), "trips");
+    File tripsDir = extDir != null ? new File(extDir, "organicmaps_trips") : new File(context.getFilesDir(), "trips");
     s.trips = dirSize(tripsDir);
+    s.maintenance =
+        dirSize(new File(new File(context.getApplicationInfo().dataDir, "shared_prefs"), "moto_maintenance.xml"));
     s.voices = dirSize(new File(context.getFilesDir(), "voices"));
     s.cache = dirSize(context.getCacheDir());
 
@@ -170,7 +183,7 @@ public final class MotoStorage
     for (long size : s.backupEntries.values())
       s.backupTotal += size;
 
-    s.total = s.maps + s.trips + s.voices + s.cache + s.backupTotal;
+    s.total = s.maps + s.trips + s.maintenance + s.voices + s.cache + s.backupTotal;
     return s;
   }
 

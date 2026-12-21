@@ -40,6 +40,7 @@ public final class MotoPersistentData
 
   // App-private data locations that must survive uninstall.
   private static final String PREFS_TRIPS = "moto_trips";
+  private static final String PREFS_MAINTENANCE = "moto_maintenance";
   private static final String PREFS_PLANS = "moto_plans";
   private static final String PREFS_PLACES = "moto_places";
   private static final String TRIPS_SUBDIR = "organicmaps_trips";
@@ -117,6 +118,7 @@ public final class MotoPersistentData
 
     backupBookmarks(context, dest);
     backupTrips(context, dest);
+    backupMaintenance(context, dest);
     backupPlans(context, dest);
     backupPlaces(context, dest);
   }
@@ -252,6 +254,7 @@ public final class MotoPersistentData
 
     restoreBookmarks(context, src, force);
     restoreTrips(context, src, force);
+    restoreMaintenance(context, src, force);
     restorePlans(context, src, force);
     restorePlaces(context, src, force);
   }
@@ -329,6 +332,25 @@ public final class MotoPersistentData
     }
   }
 
+  // ------------------------------------------------------------ maintenance
+
+  private static void backupMaintenance(@NonNull Context context, File dest)
+  {
+    copyPrefsFile(context, PREFS_MAINTENANCE, new File(dest, "maintenance"), true);
+  }
+
+  private static void restoreMaintenance(@NonNull Context context, File src, boolean force)
+  {
+    File prefsSrc = new File(src, "maintenance");
+    if (prefsSrc.exists() && prefsSrc.isFile())
+    {
+      File prefsDst = prefsFile(context, PREFS_MAINTENANCE);
+      if (force || !prefsDst.exists())
+        copyFile(prefsSrc, prefsDst, true);
+    }
+    MotoMaintenanceLog.invalidateCache();
+  }
+
   // ------------------------------------------------------------ trip plans
 
   private static void backupPlans(@NonNull Context context, File dest)
@@ -382,8 +404,7 @@ public final class MotoPersistentData
     return new File(new File(appDir, "shared_prefs"), name + ".xml");
   }
 
-  private static void copyPrefsFile(@NonNull Context context, @NonNull String name, File dest,
-                                    boolean overwrite)
+  private static void copyPrefsFile(@NonNull Context context, @NonNull String name, File dest, boolean overwrite)
   {
     File src = prefsFile(context, name);
     if (!src.exists() || !src.isFile())
@@ -396,8 +417,8 @@ public final class MotoPersistentData
    * @param overwrite if true, overwrite existing files in dstDir;
    *                  if false, never overwrite.
    */
-  private static void copyDirectory(@NonNull File srcDir, @NonNull File dstDir,
-                                    FilenameFilter filter, boolean overwrite)
+  private static void copyDirectory(@NonNull File srcDir, @NonNull File dstDir, FilenameFilter filter,
+                                    boolean overwrite)
   {
     if (!srcDir.isDirectory())
       return;
@@ -431,8 +452,7 @@ public final class MotoPersistentData
     if (parent != null && !parent.exists() && !parent.mkdirs())
       return;
 
-    try (FileInputStream fis = new FileInputStream(src);
-        FileOutputStream fos = new FileOutputStream(dst))
+    try (FileInputStream fis = new FileInputStream(src); FileOutputStream fos = new FileOutputStream(dst))
     {
       byte[] buffer = new byte[8192];
       int length;
@@ -442,15 +462,12 @@ public final class MotoPersistentData
 
       fos.flush();
 
-      Logger.i(TAG, "Copied: " + src.getName()
-                    + " | size=" + dst.length());
+      Logger.i(TAG, "Copied: " + src.getName() + " | size=" + dst.length());
     }
     catch (IOException e)
     {
-      Logger.e(TAG, "Failed to copy "
-                    + src.getAbsolutePath(), e);
+      Logger.e(TAG, "Failed to copy " + src.getAbsolutePath(), e);
     }
-
   }
 
   public static boolean hasBackup(@NonNull Context context)

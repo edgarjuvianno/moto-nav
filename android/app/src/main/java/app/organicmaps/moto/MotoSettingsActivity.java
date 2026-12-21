@@ -1,7 +1,5 @@
 package app.organicmaps.moto;
 
-import app.organicmaps.BuildConfig;
-import app.organicmaps.MwmApplication;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.content.Intent;
@@ -17,6 +15,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.StatFs;
 import android.os.SystemClock;
+import android.speech.RecognizerIntent;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextUtils;
@@ -29,7 +28,6 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.speech.RecognizerIntent;
 import android.widget.Toast;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.PickVisualMediaRequest;
@@ -43,6 +41,8 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import app.organicmaps.BuildConfig;
+import app.organicmaps.MwmApplication;
 import app.organicmaps.downloader.MapManagerHelper;
 import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.downloader.CountryItem;
@@ -52,8 +52,8 @@ import app.organicmaps.sdk.util.Config;
 import app.organicmaps.sdk.util.log.Logger;
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.IOException;
 import java.io.FileReader;
+import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -66,31 +66,27 @@ import java.util.Map;
 public final class MotoSettingsActivity extends AppCompatActivity implements MotoVoices.Listener
 {
   // Rail pages, in rail order.
-  private static String[] PAGES = {MotoI18n.t("Setup"), MotoI18n.t("Phone link"), MotoI18n.t("Voice"), MotoI18n.t("Display"), MotoI18n.t("Maps"), MotoI18n.t("Storage"), MotoI18n.t("About")};
+  private static final int PAGE_COUNT = 8;
   private static final int PAGE_SETUP = 0;
   private static final int PAGE_PHONE_LINK = 1;
   private static final int PAGE_VOICE = 2;
-  private static final int PAGE_RIDE = BuildConfig.MOTO_ROOTED ? 3 : -1;
-  private static final int PAGE_DISPLAY = BuildConfig.MOTO_ROOTED ? 4 : 3;
-  private static final int PAGE_MAPS = BuildConfig.MOTO_ROOTED ? 5 : 4;
-  private static final int PAGE_STORAGE = BuildConfig.MOTO_ROOTED ? 6 : 5;
-  private static final int PAGE_ABOUT = BuildConfig.MOTO_ROOTED ? 7 : 6;
+  private static final int PAGE_RIDE = 3;
+  private static final int PAGE_DISPLAY = 4;
+  private static final int PAGE_MAPS = 5;
+  private static final int PAGE_STORAGE = 6;
+  private static final int PAGE_ABOUT = 7;
   private static final String KEY_RESTORE_PROMPT_SHOWN = "restore_prompt_shown";
   private static final String TAG = "MotoSettingsActivity";
-
-  static {
-    // Check if device is rooted and add "Ride" page to the list of pages if it is.
-    if (BuildConfig.MOTO_ROOTED)
-    {
-      List<String> pages = new ArrayList<>(Arrays.asList(PAGES));
-      pages.add(PAGE_RIDE, MotoI18n.t("Ride"));
-
-      PAGES = pages.toArray(new String[0]);
-    }
-  }
   private static final String KEY_PAGE = "page";
-  private final View[] mPages = new View[PAGES.length];
-  private final TextView[] mRailItems = new TextView[PAGES.length];
+  private final View[] mPages = new View[PAGE_COUNT];
+  private final TextView[] mRailItems = new TextView[PAGE_COUNT];
+
+  @NonNull
+  private static String[] pageTitles()
+  {
+    return new String[] {MotoI18n.t("Setup"),   MotoI18n.t("Phone link"), MotoI18n.t("Voice"),   MotoI18n.t("Ride"),
+                         MotoI18n.t("Display"), MotoI18n.t("Maps"),       MotoI18n.t("Storage"), MotoI18n.t("About")};
+  }
   private ScrollView mRailScroll;
   private View mRailTopFade;
   private View mRailBottomFade;
@@ -152,7 +148,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         MotoSplash.save(this, uri, dark, ok -> {
           if (isFinishing())
             return;
-          mSplashStatus.setText(ok ? MotoI18n.t("Saved. Tap Preview to see it.") : MotoI18n.t("Couldn't use that image."));
+          mSplashStatus.setText(ok ? MotoI18n.t("Saved. Tap Preview to see it.")
+                                   : MotoI18n.t("Couldn't use that image."));
           renderSplashThumbs();
         });
       });
@@ -161,9 +158,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private LinearLayout mVoiceList;
   private final ActivityResultLauncher<Intent> mTryVoice =
       registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
-        ArrayList<String> heard = result.getData() == null
-                                    ? null
-                                    : result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        ArrayList<String> heard =
+            result.getData() == null ? null : result.getData().getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
         if (result.getResultCode() == RESULT_OK && heard != null && !heard.isEmpty())
           Toast.makeText(this, MotoI18n.t("Heard: \u201C") + heard.get(0) + "\u201D", Toast.LENGTH_LONG).show();
       });
@@ -178,9 +174,14 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private TextView mStorage;
   private TextView mStorageMaps;
   private TextView mStorageTrips;
+  private TextView mStorageMaintenance;
   private TextView mStorageVoices;
   private TextView mStorageCache;
   private TextView mStorageTotal;
+  @Nullable
+  private TextView mRideTripsSub;
+  @Nullable
+  private TextView mRideMaintenanceSub;
   private LinearLayout mBackupCard;
   private LinearLayout mBackupRows;
   private TextView mClearBackup;
@@ -278,8 +279,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     mPages[PAGE_SETUP] = page(mNeededCard, mFeaturesCard);
     mPages[PAGE_PHONE_LINK] = phoneLinkPage();
     mPages[PAGE_VOICE] = voicePage();
-    if (PAGE_RIDE >= 0)
-      mPages[PAGE_RIDE] = ridePage();
+    mPages[PAGE_RIDE] = ridePage();
     mPages[PAGE_DISPLAY] = page(themeCard(), splashCard());
     mPages[PAGE_MAPS] = mapsPage();
     mPages[PAGE_STORAGE] = storagePage();
@@ -327,10 +327,11 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     bg.setColor(mColors.dark ? 0xFF121418 : 0xFFF5F6F8);
     float r = dp(20);
     bg.setCornerRadii(new float[] {0, 0, r, r, 0, 0, 0, 0});
-    for (int i = 0; i < PAGES.length; i++)
+    String[] titles = pageTitles();
+    for (int i = 0; i < PAGE_COUNT; i++)
     {
       int index = i;
-      TextView item = text(PAGES[i].replace(' ', '\n'), 17, false, mColors.textDim);
+      TextView item = text(titles[i].replace(' ', '\n'), 17, false, mColors.textDim);
       item.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
       item.setLineSpacing(0, 0.95f);
       item.setGravity(Gravity.CENTER_VERTICAL);
@@ -358,8 +359,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     // rounded background fixed to the viewport instead of scrolling with content.
     // Edge fades over the half-visible next item are the cue that more entries wait.
     int railBg = mColors.dark ? 0xFF121418 : 0xFFF5F6F8;
-    mRailScroll = new ScrollView(this)
-    {
+    mRailScroll = new ScrollView(this) {
       @Override
       protected void onScrollChanged(int l, int t, int oldl, int oldt)
       {
@@ -372,16 +372,16 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
 
     android.widget.FrameLayout container = new android.widget.FrameLayout(this);
     container.setBackground(bg);
-    container.addView(mRailScroll, new android.widget.FrameLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+    container.addView(mRailScroll, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                                               ViewGroup.LayoutParams.MATCH_PARENT));
     mRailBottomFade = railFade(railBg, true);
-    android.widget.FrameLayout.LayoutParams bottomLp = new android.widget.FrameLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, dp(22));
+    android.widget.FrameLayout.LayoutParams bottomLp =
+        new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(22));
     bottomLp.gravity = Gravity.BOTTOM;
     container.addView(mRailBottomFade, bottomLp);
     mRailTopFade = railFade(railBg, false);
-    android.widget.FrameLayout.LayoutParams topLp = new android.widget.FrameLayout.LayoutParams(
-        ViewGroup.LayoutParams.MATCH_PARENT, dp(22));
+    android.widget.FrameLayout.LayoutParams topLp =
+        new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(22));
     topLp.gravity = Gravity.TOP;
     container.addView(mRailTopFade, topLp);
     mRailScroll.post(this::updateRailFades);
@@ -391,9 +391,9 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   @NonNull
   private View railFade(int bgColor, boolean bottom)
   {
-    GradientDrawable fade = new GradientDrawable(
-        bottom ? GradientDrawable.Orientation.TOP_BOTTOM : GradientDrawable.Orientation.BOTTOM_TOP,
-        new int[] {0x00000000, bgColor});
+    GradientDrawable fade =
+        new GradientDrawable(bottom ? GradientDrawable.Orientation.TOP_BOTTOM : GradientDrawable.Orientation.BOTTOM_TOP,
+                             new int[] {0x00000000, bgColor});
     View v = new View(this);
     v.setBackground(fade);
     v.setClickable(false);
@@ -433,7 +433,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private void showPage(int index)
   {
     mPage = index;
-    for (int i = 0; i < PAGES.length; i++)
+    for (int i = 0; i < PAGE_COUNT; i++)
     {
       boolean on = i == index;
       mPages[i].setVisibility(on ? View.VISIBLE : View.GONE);
@@ -477,11 +477,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
 
     prefs.edit().putBoolean(KEY_RESTORE_PROMPT_SHOWN, true).apply();
 
-    sheet(MotoI18n.t("Backup detected"),
-          MotoI18n.t("Backup data detected in RydnexPersistent. Want to restore now?"),
-          new String[0],
-          MotoI18n.t("Yes, restore now"),
-          () -> {
+    sheet(MotoI18n.t("Backup detected"), MotoI18n.t("Backup data detected in RydnexPersistent. Want to restore now?"),
+          new String[0], MotoI18n.t("Yes, restore now"), () -> {
             mAwaitingRestore = true;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager())
             {
@@ -539,11 +536,11 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       {
         mAwaitingRestore = false;
         // User tapped "restore now" but denied the permission: ask again next visit.
-        getSharedPreferences("moto", MODE_PRIVATE).edit()
-            .putBoolean(KEY_RESTORE_PROMPT_SHOWN, false).apply();
+        getSharedPreferences("moto", MODE_PRIVATE).edit().putBoolean(KEY_RESTORE_PROMPT_SHOWN, false).apply();
       }
     }
     renderSetup();
+    refreshRideSummary();
     if (BuildConfig.MOTO_ROOTED)
     {
       Boolean previousGranted = mRootGranted;
@@ -555,7 +552,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         renderSetup();
         // Rebuilding the page loses scroll/interaction state, so only do it when
         // the root verdict actually changed since the previous resume.
-        if (!changed || PAGE_RIDE < 0 || mPages[PAGE_RIDE] == null)
+        if (!changed)
           return;
         android.view.ViewGroup parent = (android.view.ViewGroup) mPages[PAGE_RIDE].getParent();
         if (parent == null)
@@ -644,27 +641,31 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     return page;
   }
 
-  /// Ride page: ignition card left, road card right.
+  /// Ride page: ignition card / maintenance card left, road card right.
   @NonNull
   private View ridePage()
   {
+    boolean isRootedVersion = BuildConfig.MOTO_ROOTED;
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setPadding(0, dp(4), 0, dp(10));
     LinearLayout l = column();
-    l.addView(ignitionCard());
+    l.addView(isRootedVersion ? ignitionCard() : maintenanceCard());
 
-    /// info if actions is disabled because root is not granted
-    TextView notGrantedInfo = text(MotoI18n.t("Root access required. Grant permission to enable disabled features."),
-                         14, false, mColors.warn);
-    notGrantedInfo.setPadding(dp(4), dp(4), dp(4), 0);
-    notGrantedInfo.setVisibility(View.GONE);
-    l.addView(notGrantedInfo);
+    if (isRootedVersion)
+    {
+      /// info if actions is disabled because root is not granted
+      TextView notGrantedInfo = text(MotoI18n.t("Root access required. Grant permission to enable disabled features."),
+                                     14, false, mColors.warn);
+      notGrantedInfo.setPadding(dp(4), dp(4), dp(4), 0);
+      notGrantedInfo.setVisibility(View.GONE);
+      l.addView(notGrantedInfo);
 
-    MotoRoot.check(granted -> {
-      if (!isFinishing() && !isDestroyed())
-        notGrantedInfo.setVisibility(granted ? View.GONE : View.VISIBLE);
-    });
+      MotoRoot.check(granted -> {
+        if (!isFinishing() && !isDestroyed())
+          notGrantedInfo.setVisibility(granted ? View.GONE : View.VISIBLE);
+      });
+    }
 
     row.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     LinearLayout r = column();
@@ -843,7 +844,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     mAsrList.removeAllViews();
     mAsrList.setAlpha(on ? 1f : 0.45f);
     if (!available)
-      mAsrList.addView(text(MotoI18n.t("No voice input on this device. Voice commands stay off."), 15, false, mColors.bad));
+      mAsrList.addView(
+          text(MotoI18n.t("No voice input on this device. Voice commands stay off."), 15, false, mColors.bad));
     listRow(mAsrList, MotoI18n.t("Language"), MotoI18n.t("You speak"), languageToggle(), false);
     addFeatureRow(mAsrList, MotoSetup.Feature.INTERCOM, MotoI18n.t("Intercom redial starts voice"),
                   MotoI18n.t("Redial listens instead of calling"));
@@ -974,20 +976,53 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       lp.leftMargin = mThemeRow.getChildCount() > 0 ? dp(4) : 0;
       mThemeRow.addView(t, lp);
     }
-    mThemeHint.setText(current.equals("auto") ? MotoI18n.t("Auto: light sensor · now ") + MotoI18n.t(mColors.dark ? "Dark" : "Light")
-                                              : MotoI18n.t("Always ") + MotoI18n.t(current.equals("dark") ? "Dark" : "Light"));
+    mThemeHint.setText(current.equals("auto")
+                           ? MotoI18n.t("Auto: light sensor · now ") + MotoI18n.t(mColors.dark ? "Dark" : "Light")
+                           : MotoI18n.t("Always ") + MotoI18n.t(current.equals("dark") ? "Dark" : "Light"));
+  }
+
+  private void renderMaintenanceRow(LinearLayout card)
+  {
+    MotoMaintenanceLog.OilInfo oil = MotoMaintenanceLog.cachedOilInfo(this);
+    int oilColor = switch (oil.kind)
+    {
+      case OVERDUE -> mColors.bad;
+      case DUE_SOON -> mColors.warn;
+      default -> mColors.textDim;
+    };
+    String oilSub = oil.kind == MotoMaintenanceLog.OilKind.NONE ? MotoI18n.t("Oil & fuel log · no oil logged yet")
+                                                                : MotoMaintenanceLog.oilLine(oil);
+
+    View row = addSetupRow(
+        card, MotoI18n.t("Maintenance"), oilSub, oilColor,
+        button(MotoI18n.t("Open"), false, v -> startActivity(new Intent(this, MotoMaintenanceActivity.class))));
+    mRideMaintenanceSub = (TextView) ((ViewGroup) ((ViewGroup) row).getChildAt(0)).getChildAt(1);
+  }
+
+  @NonNull
+  private View maintenanceCard()
+  {
+    LinearLayout card = bareCard();
+
+    card.addView(caption(MotoI18n.t("Maintenance")));
+
+    renderMaintenanceRow(card);
+
+    return card;
   }
 
   @NonNull
   private View ignitionCard()
   {
     LinearLayout card = bareCard();
-    
+
     card.addView(caption(MotoI18n.t("Ignition")));
-    View ignitionRow = addSwitchRow(card, MotoI18n.t("Follow the ignition"), MotoI18n.t("Wakes and sleeps with the charger"), MotoIgnitionService.isEnabled(this),
-                 on -> MotoIgnitionService.setEnabled(this, on));
-    View autoOffRow = addSwitchRow(card, MotoI18n.t("Power off when parked"), MotoI18n.t("After unplugged for"), MotoIgnitionService.isAutoOffEnabled(this),
-                 on -> MotoIgnitionService.setAutoOffEnabled(this, on));
+    View ignitionRow =
+        addSwitchRow(card, MotoI18n.t("Follow the ignition"), MotoI18n.t("Wakes and sleeps with the charger"),
+                     MotoIgnitionService.isEnabled(this), on -> MotoIgnitionService.setEnabled(this, on));
+    View autoOffRow =
+        addSwitchRow(card, MotoI18n.t("Power off when parked"), MotoI18n.t("After unplugged for"),
+                     MotoIgnitionService.isAutoOffEnabled(this), on -> MotoIgnitionService.setAutoOffEnabled(this, on));
 
     setRowEnabled(ignitionRow, false, null);
     setRowEnabled(autoOffRow, false, null);
@@ -1009,44 +1044,81 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         setRowEnabled(autoOffHoursRow, granted, null);
       }
     });
-    
+
     return card;
   }
 
   @NonNull
   private View roadCard()
   {
+    boolean isRootedApp = BuildConfig.MOTO_ROOTED;
     LinearLayout card = bareCard();
 
     card.addView(caption(MotoI18n.t("On the road")));
-    // System pop-ups cover the map; RYDNEX shows the same notifications in its own banner. Needs root.
-    SharedPreferences prefs = getSharedPreferences("moto", MODE_PRIVATE);
-    View popups = addSwitchRow(card, MotoI18n.t("Hide system pop-ups"), MotoI18n.t("Keeps Android pop-ups off the map"),
-                               prefs.getBoolean("hide_popups", false), on -> {
-                                 prefs.edit().putBoolean("hide_popups", on).apply();
-                                 MotoRoot.run("settings put global heads_up_notifications_enabled " + (on ? 0 : 1));
-                               });
+    if (isRootedApp)
+    {
+      // System pop-ups cover the map; RYDNEX shows the same notifications in its own banner. Needs root.
+      SharedPreferences prefs = getSharedPreferences("moto", MODE_PRIVATE);
+      View popups =
+          addSwitchRow(card, MotoI18n.t("Hide system pop-ups"), MotoI18n.t("Keeps Android pop-ups off the map"),
+                       prefs.getBoolean("hide_popups", false), on -> {
+                         prefs.edit().putBoolean("hide_popups", on).apply();
+                         MotoRoot.run("settings put global heads_up_notifications_enabled " + (on ? 0 : 1));
+                       });
 
-    setRowEnabled(popups, false, null);
+      setRowEnabled(popups, false, null);
+      MotoRoot.check(granted -> {
+        if (!isFinishing() && !isDestroyed())
+          setRowEnabled(popups, granted, v -> toggleChildSwitch(popups));
+      });
+    }
 
     double meters = 0;
     long from = MotoTripsActivity.startOfWeek();
     for (MotoTrips.Trip t : MotoTrips.get(this).load())
       if (t.start >= from)
         meters += t.meters;
-    addSetupRow(card, MotoI18n.t("Trips this week"), MotoTripsActivity.km(meters) + MotoI18n.t(" · auto recorded"), mColors.textDim,
-                button(MotoI18n.t("Open"), false, v -> startActivity(new Intent(this, MotoTripsActivity.class))));
+    View tripsRow =
+        addSetupRow(card, MotoI18n.t("Trips this week"), MotoTripsActivity.km(meters) + MotoI18n.t(" · auto recorded"),
+                    mColors.textDim,
+                    button(MotoI18n.t("Open"), false, v -> startActivity(new Intent(this, MotoTripsActivity.class))));
+    mRideTripsSub = (TextView) ((ViewGroup) ((ViewGroup) tripsRow).getChildAt(0)).getChildAt(1);
 
-    MotoRoot.check(granted -> {
-      if (!isFinishing())
-        setRowEnabled(popups, granted, v -> toggleChildSwitch(popups));
-    });
+    if (isRootedApp)
+      renderMaintenanceRow(card);
 
     return card;
   }
 
+  private void refreshRideSummary()
+  {
+    if (mRideTripsSub != null)
+    {
+      double meters = 0;
+      long from = MotoTripsActivity.startOfWeek();
+      for (MotoTrips.Trip t : MotoTrips.get(this).load())
+        if (t.start >= from)
+          meters += t.meters;
+      mRideTripsSub.setText(MotoTripsActivity.km(meters) + MotoI18n.t(" · auto recorded"));
+    }
+    if (mRideMaintenanceSub != null)
+    {
+      MotoMaintenanceLog.OilInfo oil = MotoMaintenanceLog.cachedOilInfo(this);
+      int oilColor = switch (oil.kind)
+      {
+        case OVERDUE -> mColors.bad;
+        case DUE_SOON -> mColors.warn;
+        default -> mColors.textDim;
+      };
+      String oilSub = oil.kind == MotoMaintenanceLog.OilKind.NONE ? MotoI18n.t("Oil & fuel log · no oil logged yet")
+                                                                  : MotoMaintenanceLog.oilLine(oil);
+      mRideMaintenanceSub.setText(oilSub);
+      mRideMaintenanceSub.setTextColor(oilColor);
+    }
+  }
+
   @NonNull
-  private View addSwitchRow(@NonNull LinearLayout card, @NonNull String title, @NonNull String sub, boolean value, 
+  private View addSwitchRow(@NonNull LinearLayout card, @NonNull String title, @NonNull String sub, boolean value,
                             @NonNull BoolSink sink)
   {
     SwitchCompat sw = new SwitchCompat(this);
@@ -1115,15 +1187,15 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     look.addView(caption(MotoI18n.t("Map look")));
     Framework.Params3dMode mode = new Framework.Params3dMode();
     Framework.nativeGet3dMode(mode);
-    addSwitchRow(look, MotoI18n.t("Light map"), MotoI18n.t("No 3D buildings, cooler phone"), !mode.enabled && !mode.buildings,
-                 on -> Framework.nativeSet3dMode(!on, !on));
+    addSwitchRow(look, MotoI18n.t("Light map"), MotoI18n.t("No 3D buildings, cooler phone"),
+                 !mode.enabled && !mode.buildings, on -> Framework.nativeSet3dMode(!on, !on));
     SharedPreferences prefs = getSharedPreferences("moto", MODE_PRIVATE);
     addSwitchRow(look, MotoI18n.t("Auto update"), MotoI18n.t("Over Wi-Fi only"), isMapsAutoUpdate(this),
                  on -> prefs.edit().putBoolean(KEY_MAPS_AUTO_UPDATE, on).apply());
-    mStorage =
-        (TextView) ((ViewGroup) ((ViewGroup) addSetupRow(look, MotoI18n.t("Storage"), " ", mColors.textDim, text("", 16, false, 0)))
-                        .getChildAt(0))
-            .getChildAt(1);
+    mStorage = (TextView) ((ViewGroup) ((ViewGroup) addSetupRow(look, MotoI18n.t("Storage"), " ", mColors.textDim,
+                                                                text("", 16, false, 0)))
+                               .getChildAt(0))
+                   .getChildAt(1);
     TextView note = text(MotoI18n.t("Maps work offline; nothing is sent while riding."), 14, false, mColors.textDim);
     note.setPadding(0, dp(6), 0, dp(4));
     look.addView(note);
@@ -1148,14 +1220,18 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     card.addView(caption(MotoI18n.t("Storage")));
     mStorageMaps = storageRow(card, MotoI18n.t("Maps"), false);
     mStorageTrips = storageRow(card, MotoI18n.t("Trips"), false);
+    mStorageMaintenance = storageRow(card, MotoI18n.t("Maintenance"), false);
     mStorageVoices = storageRow(card, MotoI18n.t("Voices"), false);
     mStorageCache = storageRow(card, MotoI18n.t("Cache"), false);
     mStorageTotal = storageRow(card, MotoI18n.t("Total"), true);
     TextView clear = button(MotoI18n.t("Clear cache"), false, v -> confirmClearCache());
-    LinearLayout.LayoutParams lp =
-        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
     lp.topMargin = dp(8);
     card.addView(clear, lp);
+    TextView clearLog = button(MotoI18n.t("Clear maintenance log"), false, v -> confirmClearMaintenance());
+    LinearLayout.LayoutParams clearLogLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+    clearLogLp.topMargin = dp(8);
+    card.addView(clearLog, clearLogLp);
     return card;
   }
 
@@ -1167,8 +1243,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     mBackupRows = column();
     mBackupCard.addView(mBackupRows);
     mClearBackup = button(MotoI18n.t("Clear backup"), false, v -> confirmClearBackup());
-    LinearLayout.LayoutParams lp =
-        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
     lp.topMargin = dp(8);
     mBackupCard.addView(mClearBackup, lp);
     mBackupCard.setVisibility(View.GONE);
@@ -1194,6 +1269,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       return;
     mStorageMaps.setText(MotoStorage.format(s.maps));
     mStorageTrips.setText(MotoStorage.format(s.trips));
+    mStorageMaintenance.setText(MotoStorage.format(s.maintenance));
     mStorageVoices.setText(MotoStorage.format(s.voices));
     mStorageCache.setText(MotoStorage.format(s.cache));
     mStorageTotal.setText(MotoStorage.format(s.total));
@@ -1228,6 +1304,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     case "plans": return MotoI18n.t("Trip plans");
     case "trips": return MotoI18n.t("Trips data");
     case "trips_files": return MotoI18n.t("Trips files");
+    case "maintenance": return MotoI18n.t("Maintenance");
     case "voices": return MotoI18n.t("Voices");
     case "maps": return MotoI18n.t("Maps");
     default: return entry;
@@ -1237,25 +1314,34 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private void confirmClearCache()
   {
     sheet(MotoI18n.t("Clear cache"),
-          MotoI18n.t("Preview tiles and temporary files will be downloaded again if needed."),
-          new String[0],
-          MotoI18n.t("Clear cache"),
-          () -> MotoStorage.clearCache(this, () -> {
+          MotoI18n.t("Preview tiles and temporary files will be downloaded again if needed."), new String[0],
+          MotoI18n.t("Clear cache"), () -> MotoStorage.clearCache(this, () -> {
             Toast.makeText(this, MotoI18n.t("Cache cleared"), Toast.LENGTH_SHORT).show();
             refreshStorage();
           }));
   }
 
+  private void confirmClearMaintenance()
+  {
+    sheet(MotoI18n.t("Clear maintenance log"),
+          MotoI18n.t("All oil, fuel and service entries will be deleted. Reminder settings are kept."), new String[0],
+          MotoI18n.t("Clear maintenance log"), () -> MotoStorage.clearMaintenance(this, () -> {
+            Toast.makeText(this, MotoI18n.t("Maintenance log cleared"), Toast.LENGTH_SHORT).show();
+            refreshStorage();
+            refreshRideSummary();
+          }));
+  }
+
   private void confirmClearBackup()
   {
-    sheet(MotoI18n.t("Clear backup"),
-          MotoI18n.t("The restore point in Documents/RydnexPersistent will be deleted. New backups are made on the next save."),
-          new String[0],
-          MotoI18n.t("Clear backup"),
-          () -> MotoStorage.clearBackup(this, () -> {
-            Toast.makeText(this, MotoI18n.t("Backup cleared"), Toast.LENGTH_SHORT).show();
-            refreshStorage();
-          }));
+    sheet(
+        MotoI18n.t("Clear backup"),
+        MotoI18n.t(
+            "The restore point in Documents/RydnexPersistent will be deleted. New backups are made on the next save."),
+        new String[0], MotoI18n.t("Clear backup"), () -> MotoStorage.clearBackup(this, () -> {
+          Toast.makeText(this, MotoI18n.t("Backup cleared"), Toast.LENGTH_SHORT).show();
+          refreshStorage();
+        }));
   }
 
   static final String KEY_MAPS_AUTO_UPDATE = "maps_auto_update";
@@ -1354,7 +1440,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       lock.setImageResource(app.organicmaps.R.drawable.ic_moto_lock);
       lock.setColorFilter(mColors.textDim);
       lock.setScaleType(ImageView.ScaleType.CENTER);
-      addSetupRow(mMapsList, MotoI18n.t("World map"), MotoI18n.t("Required base map · ") + mb(world), mColors.textDim, wrap(lock));
+      addSetupRow(mMapsList, MotoI18n.t("World map"), MotoI18n.t("Required base map · ") + mb(world), mColors.textDim,
+                  wrap(lock));
       // Downloaded islands first.
       for (boolean downloaded : new boolean[] {true, false})
         for (MotoIslands island : MotoIslands.values())
@@ -1420,8 +1507,11 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     }
     else
     {
-      String size = p.missing.isEmpty() ? mb(p.presentSize) : p.present.size() + MotoI18n.t(" of ") + p.ids.size() + MotoI18n.t(" downloaded");
-      sub = (count.isEmpty() ? "" : p.ids.size() + MotoI18n.t(" parts") + " · ") + (p.updatable.isEmpty() ? size : MotoI18n.t("update ready"));
+      String size = p.missing.isEmpty()
+                      ? mb(p.presentSize)
+                      : p.present.size() + MotoI18n.t(" of ") + p.ids.size() + MotoI18n.t(" downloaded");
+      sub = (count.isEmpty() ? "" : p.ids.size() + MotoI18n.t(" parts") + " · ")
+          + (p.updatable.isEmpty() ? size : MotoI18n.t("update ready"));
       LinearLayout icons = new LinearLayout(this);
       if (!p.updatable.isEmpty())
       {
@@ -1468,7 +1558,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   {
     String what = p.ids.size() > 1 ? p.present.size() + MotoI18n.t(" map parts") : MotoI18n.t("this map part");
     sheet(MotoI18n.t("Delete ") + title + "?",
-          MotoI18n.t("Removes ") + what + " (" + mb(p.presentSize) + "). Places there won't show offline until you download it "
+          MotoI18n.t("Removes ") + what + " (" + mb(p.presentSize)
+              + "). Places there won't show offline until you download it "
               + "again.",
           new String[0], MotoI18n.t("Delete"), () -> {
             for (String id : p.present)
@@ -1495,13 +1586,15 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     LinearLayout freeRow = new LinearLayout(this);
     freeRow.setGravity(Gravity.CENTER_VERTICAL);
     freeRow.setPadding(0, dp(6), 0, 0);
-    freeRow.addView(text(MotoI18n.t("Free, not for sale. Only official builds get updates."), 14, false, mColors.textDim),
-                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    freeRow.addView(infoButton("RYDNEX " + MotoUpdater.currentVersion(),
-                               MotoI18n.t("RYDNEX is free and not for sale. If you paid for it, ask for a refund and get the ")
-                                   + "official build from github.com/edgarjuvianno/moto-nav. Only official builds "
-                                   + "receive updates.\n\nAndroid " + Build.VERSION.RELEASE + " · " + Build.MODEL),
-                    new LinearLayout.LayoutParams(dp(48), dp(48)));
+    freeRow.addView(
+        text(MotoI18n.t("Free, not for sale. Only official builds get updates."), 14, false, mColors.textDim),
+        new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    freeRow.addView(
+        infoButton("RYDNEX " + MotoUpdater.currentVersion(),
+                   MotoI18n.t("RYDNEX is free and not for sale. If you paid for it, ask for a refund and get the ")
+                       + "official build from github.com/edgarjuvianno/moto-nav. Only official builds "
+                       + "receive updates.\n\nAndroid " + Build.VERSION.RELEASE + " · " + Build.MODEL),
+        new LinearLayout.LayoutParams(dp(48), dp(48)));
     card.addView(freeRow);
     MotoUpdater.InstallCallback progress = new MotoUpdater.InstallCallback() {
       @Override
@@ -1659,7 +1752,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     if (mLinkCountdown != null)
     {
       long left = (link.pairingRemainingMs() + 999) / 1000;
-      mLinkCountdown.setText(String.format(Locale.ENGLISH, MotoI18n.t("READY TO PAIR · %d:%02d LEFT"), left / 60, left % 60));
+      mLinkCountdown.setText(
+          String.format(Locale.ENGLISH, MotoI18n.t("READY TO PAIR · %d:%02d LEFT"), left / 60, left % 60));
     }
     if (mBondCountdown != null)
     {
@@ -1674,8 +1768,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     if (!link.isStarted())
     {
       l.addView(caption(MotoI18n.t("Phone link")));
-      addSetupRow(l, MotoI18n.t("Phone link is off"), MotoI18n.t("Shows phone notifications, calls and weather"), mColors.textDim,
-                  button(MotoI18n.t("Turn on"), true, v -> showPage(PAGE_SETUP)));
+      addSetupRow(l, MotoI18n.t("Phone link is off"), MotoI18n.t("Shows phone notifications, calls and weather"),
+                  mColors.textDim, button(MotoI18n.t("Turn on"), true, v -> showPage(PAGE_SETUP)));
       mLinkRight.setVisibility(View.GONE);
       return;
     }
@@ -1703,13 +1797,17 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       if (wrong != null)
       {
         int left = link.pinTriesLeft();
-        warnRow(l, wrong + MotoI18n.t(" typed a wrong PIN"), left + (left == 1 ? MotoI18n.t(" try") : MotoI18n.t(" tries")) + MotoI18n.t(" left, then pairing closes"));
+        warnRow(
+            l, wrong + MotoI18n.t(" typed a wrong PIN"),
+            left + (left == 1 ? MotoI18n.t(" try") : MotoI18n.t(" tries")) + MotoI18n.t(" left, then pairing closes"));
       }
       else if (old != null)
-        warnRow(l, old + MotoI18n.t(" needs a newer RYDNEX LINK"), MotoI18n.t("Update RYDNEX LINK to 1.6.0 or later, then pair"));
+        warnRow(l, old + MotoI18n.t(" needs a newer RYDNEX LINK"),
+                MotoI18n.t("Update RYDNEX LINK to 1.6.0 or later, then pair"));
       else if (link.getBondingPhone() != null)
         // Shown in case Android posts its pairing prompt as a notification instead of a dialog.
-        mBondCountdown = warnRow(l, MotoI18n.t("Android is asking to pair"), MotoI18n.t("Pull down from the top, tap Pair & connect"));
+        mBondCountdown = warnRow(l, MotoI18n.t("Android is asking to pair"),
+                                 MotoI18n.t("Pull down from the top, tap Pair & connect"));
       else
         pairSteps(l);
       l.addView(endButton(button(MotoI18n.t("Cancel"), false, v -> link.closePairing())));
@@ -1724,9 +1822,10 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     else if (used == null)
     {
       l.addView(caption(MotoI18n.t("In use")));
-      addSetupRow(l, phones.isEmpty() ? MotoI18n.t("No phone paired") : MotoI18n.t("No phone in use"),
-                  phones.isEmpty() ? MotoI18n.t("Pair one to see its notifications here") : MotoI18n.t("Pick one under Phones"),
-                  mColors.textDim, text("", 16, false, 0));
+      addSetupRow(
+          l, phones.isEmpty() ? MotoI18n.t("No phone paired") : MotoI18n.t("No phone in use"),
+          phones.isEmpty() ? MotoI18n.t("Pair one to see its notifications here") : MotoI18n.t("Pick one under Phones"),
+          mColors.textDim, text("", 16, false, 0));
       if (phones.isEmpty())
       {
         pairSteps(l);
@@ -1783,10 +1882,11 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       l.addView(line, new LinearLayout.LayoutParams(MATCH, dp(1)));
       long since = link.getLinkedSince();
       addSetupRow(l,
-                  linked && since > 0
-                      ? MotoI18n.t("Connected since ") + new SimpleDateFormat("HH:mm", Locale.ENGLISH).format(new Date(since))
-                      : MotoI18n.t("Not connected"),
-                  MotoI18n.t("What it sends: set in LINK"), mColors.textDim, button(MotoI18n.t("Forget"), false, v -> forgetPhone(link, used)));
+                  linked && since > 0 ? MotoI18n.t("Connected since ")
+                                            + new SimpleDateFormat("HH:mm", Locale.ENGLISH).format(new Date(since))
+                                      : MotoI18n.t("Not connected"),
+                  MotoI18n.t("What it sends: set in LINK"), mColors.textDim,
+                  button(MotoI18n.t("Forget"), false, v -> forgetPhone(link, used)));
     }
 
     LinearLayout r = mLinkRight;
@@ -1795,8 +1895,9 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     {
       boolean isUsed = p.address.equals(inUse);
       String seen = p.lastSeen > 0 ? MotoI18n.t("Seen ") + seenShort(p.lastSeen) : MotoI18n.t("Not seen yet");
-      addSetupRow(r, p.name, isUsed ? MotoI18n.t("In use") : seen, mColors.textDim,
-                  isUsed ? text("✓", 18, true, mColors.ok) : button(MotoI18n.t("Use"), false, v -> link.usePhone(p.address)));
+      addSetupRow(
+          r, p.name, isUsed ? MotoI18n.t("In use") : seen, mColors.textDim,
+          isUsed ? text("✓", 18, true, mColors.ok) : button(MotoI18n.t("Use"), false, v -> link.usePhone(p.address)));
     }
     if (!link.isPairing())
     {
@@ -1856,8 +1957,9 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   {
     if (locationOn())
       return;
-    TextView hint = text(MotoI18n.t("Turn on Location in Android settings to pair. Without it Android hides the pairing prompt."),
-                         14, false, mColors.warn);
+    TextView hint =
+        text(MotoI18n.t("Turn on Location in Android settings to pair. Without it Android hides the pairing prompt."),
+             14, false, mColors.warn);
     hint.setPadding(dp(4), dp(4), dp(4), 0);
     parent.addView(hint);
   }
@@ -1869,9 +1971,10 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
 
   private void pairSteps(@NonNull LinearLayout card)
   {
-    String[][] items = {{MotoI18n.t("Open RYDNEX LINK, tap Pair"), MotoI18n.t("Pick RYDNEX, then type the PIN")},
-                        {MotoI18n.t("Tap Pair on both screens"), MotoI18n.t("Android shows the same 6 digits")},
-                        {MotoI18n.t("Allow the last prompt here"), MotoI18n.t("Android asks once more on this screen")}};
+    String[][] items = {
+        {MotoI18n.t("Open RYDNEX LINK, tap Pair"), MotoI18n.t("Pick RYDNEX, then type the PIN")},
+        {MotoI18n.t("Tap Pair on both screens"), MotoI18n.t("Android shows the same 6 digits")},
+        {MotoI18n.t("Allow the last prompt here"), MotoI18n.t("Android asks once more on this screen")}};
     for (int i = 0; i < items.length; ++i)
     {
       LinearLayout row = new LinearLayout(this);
@@ -1904,14 +2007,15 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     input.setPadding(dp(16), dp(12), dp(16), dp(12));
     input.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI);
     input.requestFocus();
-    sheet(MotoI18n.t("Rename phone"), MotoI18n.t("Shown on the head unit only."), new String[0], input, MotoI18n.t("Save"),
-          () -> link.setPhoneAlias(phone.address, input.getText().toString()));
+    sheet(MotoI18n.t("Rename phone"), MotoI18n.t("Shown on the head unit only."), new String[0], input,
+          MotoI18n.t("Save"), () -> link.setPhoneAlias(phone.address, input.getText().toString()));
   }
 
   private void forgetPhone(@NonNull MotoLinkServer link, @NonNull MotoLinkServer.Phone phone)
   {
-    sheet(MotoI18n.t("Forget ") + phone.name + "?", MotoI18n.t("RYDNEX stops connecting to it. Pair it again to use it."), new String[0],
-          MotoI18n.t("Forget"), () -> link.forgetPhone(phone.address));
+    sheet(MotoI18n.t("Forget ") + phone.name + "?",
+          MotoI18n.t("RYDNEX stops connecting to it. Pair it again to use it."), new String[0], MotoI18n.t("Forget"),
+          () -> link.forgetPhone(phone.address));
   }
 
   /// "today", "yesterday" or "12 Nov".
@@ -2005,7 +2109,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       {
         String label = item == MotoSetup.Item.VOICE
                          ? (hasAnyInstalledVoice() ? MotoI18n.t("Use") : MotoI18n.t("Download"))
-                         : item == MotoSetup.Item.HOME ? MotoI18n.t("Set") : MotoI18n.t("Allow");
+                     : item == MotoSetup.Item.HOME ? MotoI18n.t("Set")
+                                                   : MotoI18n.t("Allow");
         action = button(label, item.required, v -> fixSetup(item));
       }
       addSetupRow(mNeededCard, item.title, item.description, mColors.textDim, action);
@@ -2038,7 +2143,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     sw.setScaleX(1.25f);
     sw.setScaleY(1.25f);
     sw.setOnCheckedChangeListener((b, checked) -> toggleFeature(b, f, checked));
-    addSetupRow(card, title, isOn ? MotoI18n.t("On · ") + MotoI18n.t(f.permission) + MotoI18n.t(" allowed") : offSub, mColors.textDim, sw)
+    addSetupRow(card, title, isOn ? MotoI18n.t("On · ") + MotoI18n.t(f.permission) + MotoI18n.t(" allowed") : offSub,
+                mColors.textDim, sw)
         .setOnClickListener(v -> sw.toggle());
   }
 
@@ -2214,7 +2320,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
           mPendingFeature = null;
           mAwaitingPersistentData = true;
           Intent intent = new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                                    android.net.Uri.parse("package:" + getPackageName()));
+                                     android.net.Uri.parse("package:" + getPackageName()));
           startActivity(intent);
           return;
         }
@@ -2242,12 +2348,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       MotoSetup.setWanted(this, f, true);
       MotoLinkServer.get(this).start();
       return;
-    case VOICE_COMMANDS:
-      MotoSetup.setWanted(this, f, true);
-      return;
-    case PERSISTENT_DATA:
-      MotoSetup.setWanted(this, f, true);
-      return;
+    case VOICE_COMMANDS: MotoSetup.setWanted(this, f, true); return;
+    case PERSISTENT_DATA: MotoSetup.setWanted(this, f, true); return;
     default: MotoSetup.setWanted(this, f, true);
     }
   }
@@ -2267,8 +2369,10 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private void restrictedSettingsSheet()
   {
     sheet(MotoI18n.t("Android blocked this for now"),
-          MotoI18n.t("Apps installed outside the Play Store need one extra step before notification access can be turned on."),
-          new String[] {MotoI18n.t("1  Tap Open app info below"), MotoI18n.t("2  Tap ⋮ in the top corner → Allow restricted settings"),
+          MotoI18n.t(
+              "Apps installed outside the Play Store need one extra step before notification access can be turned on."),
+          new String[] {MotoI18n.t("1  Tap Open app info below"),
+                        MotoI18n.t("2  Tap ⋮ in the top corner → Allow restricted settings"),
                         MotoI18n.t("3  Come back and turn Music controls on again")},
           MotoI18n.t("Open app info"),
           ()
@@ -2350,10 +2454,11 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     LinearLayout capRow = new LinearLayout(this);
     capRow.setGravity(Gravity.CENTER_VERTICAL);
     capRow.addView(caption("Splash"), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    capRow.addView(infoButton("Splash", MotoI18n.t("Shown when the screen turns on. Tap Light or Dark to pick a picture, such as ")
-                                            + "your bike. It's cropped to fill the screen, so keep the lower right "
-                                            + "clear for the loading bar."),
-                   new LinearLayout.LayoutParams(dp(48), dp(48)));
+    capRow.addView(
+        infoButton("Splash", MotoI18n.t("Shown when the screen turns on. Tap Light or Dark to pick a picture, such as ")
+                                 + "your bike. It's cropped to fill the screen, so keep the lower right "
+                                 + "clear for the loading bar."),
+        new LinearLayout.LayoutParams(dp(48), dp(48)));
     card.addView(capRow);
     LinearLayout thumbs = new LinearLayout(this);
     mSplashLight = splashThumb(false);
@@ -2461,7 +2566,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   {
     LinearLayout card = bareCard();
     card.addView(caption(MotoI18n.t("Device")));
-    String[] labels = {MotoI18n.t("Battery"), MotoI18n.t("Batt °C"), MotoI18n.t("Voltage"), "CPU °C", MotoI18n.t("RAM free"), MotoI18n.t("Storage")};
+    String[] labels = {MotoI18n.t("Battery"),  MotoI18n.t("Batt °C"), MotoI18n.t("Voltage"), "CPU °C",
+                       MotoI18n.t("RAM free"), MotoI18n.t("Storage")};
     for (int r = 0; r < 2; r++)
     {
       LinearLayout row = new LinearLayout(this);
