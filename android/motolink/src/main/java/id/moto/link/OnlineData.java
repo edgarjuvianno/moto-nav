@@ -78,22 +78,6 @@ final class OnlineData
     }
   }
 
-  static final class EtaResult
-  {
-    final FetchStatus status;
-    final int travelSec;
-    final int noTrafficSec;
-    final int lengthM;
-
-    EtaResult(FetchStatus status, int travelSec, int noTrafficSec, int lengthM)
-    {
-      this.status = status;
-      this.travelSec = travelSec;
-      this.noTrafficSec = noTrafficSec;
-      this.lengthM = lengthM;
-    }
-  }
-
   private OnlineData() {}
 
   private static SharedPreferences prefs(Context context)
@@ -256,51 +240,6 @@ final class OnlineData
       if (msg.contains("401"))
         return new FetchResult(FetchStatus.REJECTED, null);
       return new FetchResult(FetchStatus.ERROR, null);
-    }
-  }
-
-  /// Prices a sampled remaining route with live traffic via TomTom Routing v5:
-  /// the head unit sends its own route points, TomTom returns travel time with
-  /// and without traffic for (approximately) the same corridor.
-  /// Must be called from a background thread.
-  static EtaResult fetchRouteEta(Context context, java.util.List<double[]> points)
-  {
-    String key = tomTomKey(context);
-    if (key.isEmpty())
-      return new EtaResult(FetchStatus.NO_KEY, 0, 0, 0);
-    if (isBlocked(context))
-      return new EtaResult(FetchStatus.BLOCKED, 0, 0, 0);
-    StringBuilder locations = new StringBuilder();
-    for (double[] p : points)
-    {
-      if (locations.length() > 0)
-        locations.append(':');
-      locations.append(String.format(Locale.US, "%.6f,%.6f", p[0], p[1]));
-    }
-    String url = "https://api.tomtom.com/routing/5/calculateRoute/" + locations
-               + "/json?traffic=true&travelMode=car&key=" + URLEncoder.encode(key, StandardCharsets.UTF_8);
-    try
-    {
-      String body = Http.get(url);
-      org.json.JSONObject summary =
-          new org.json.JSONObject(body).optJSONArray("routes").optJSONObject(0).optJSONObject("summary");
-      if (summary == null)
-        return new EtaResult(FetchStatus.ERROR, 0, 0, 0);
-      noteSuccess(context);
-      return new EtaResult(FetchStatus.OK, summary.optInt("travelTimeInSeconds", 0),
-                           summary.optInt("noTrafficTravelTimeInSeconds", 0), summary.optInt("lengthInMeters", 0));
-    }
-    catch (Exception e)
-    {
-      String msg = String.valueOf(e.getMessage());
-      if (msg.contains("429") || msg.contains("403"))
-      {
-        noteQuotaExceeded(context);
-        return new EtaResult(FetchStatus.QUOTA, 0, 0, 0);
-      }
-      if (msg.contains("401"))
-        return new EtaResult(FetchStatus.REJECTED, 0, 0, 0);
-      return new EtaResult(FetchStatus.ERROR, 0, 0, 0);
     }
   }
 

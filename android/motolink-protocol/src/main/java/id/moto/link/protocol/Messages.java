@@ -275,38 +275,6 @@ public final class Messages
     }
   }
 
-  /// Sampled remaining-route points to price with live traffic, first = rider
-  /// position, last = destination.
-  public static final class RouteEtaReq
-  {
-    public final String id;
-    public final java.util.List<double[]> points;
-
-    public RouteEtaReq(String id, java.util.List<double[]> points)
-    {
-      this.id = id;
-      this.points = points;
-    }
-  }
-
-  public static final class RouteEtaRes
-  {
-    public final String id;
-    public final String status;
-    public final int travelSec;
-    public final int noTrafficSec;
-    public final int lengthM;
-
-    public RouteEtaRes(String id, String status, int travelSec, int noTrafficSec, int lengthM)
-    {
-      this.id = id;
-      this.status = status;
-      this.travelSec = travelSec;
-      this.noTrafficSec = noTrafficSec;
-      this.lengthM = lengthM;
-    }
-  }
-
   public static Message hello(String app, String name)
   {
     return hello(app, name, "");
@@ -830,78 +798,6 @@ public final class Messages
     if (id.isEmpty())
       throw new ProtocolException("incidents_res without id");
     return new IncidentsRes(id, Json.getString(o, "status", "error"), Json.getString(o, "data", ""));
-  }
-
-  /// Points travel as one flattened "lat,lon;lat,lon" string: the minimal JSON
-  /// writer needs no nested arrays for this.
-  public static Message routeEtaReq(String id, java.util.List<double[]> points)
-  {
-    StringBuilder sb = new StringBuilder();
-    for (double[] p : points)
-    {
-      if (sb.length() > 0)
-        sb.append(';');
-      sb.append(p[0]).append(',').append(p[1]);
-    }
-    Map<String, Object> o = new LinkedHashMap<>();
-    o.put("id", id);
-    o.put("points", sb.toString());
-    return Message.json(Protocol.ROUTE_ETA_REQ, Json.write(o));
-  }
-
-  public static RouteEtaReq parseRouteEtaReq(Message m) throws ProtocolException
-  {
-    Map<String, Object> o = object(m, Protocol.ROUTE_ETA_REQ);
-    String id = Json.getString(o, "id", "");
-    String raw = Json.getString(o, "points", "");
-    java.util.List<double[]> points = new java.util.ArrayList<>();
-    if (!raw.isEmpty())
-    {
-      for (String pair : raw.split(";"))
-      {
-        String[] xy = pair.split(",");
-        if (xy.length != 2)
-          throw new ProtocolException("bad route_eta_req point " + pair);
-        double lat;
-        double lon;
-        try
-        {
-          lat = Double.parseDouble(xy[0]);
-          lon = Double.parseDouble(xy[1]);
-        }
-        catch (NumberFormatException e)
-        {
-          throw new ProtocolException("bad route_eta_req point " + pair);
-        }
-        if (!(lat >= -90 && lat <= 90) || !(lon >= -180 && lon <= 180))
-          throw new ProtocolException("bad route_eta_req point " + pair);
-        points.add(new double[] {lat, lon});
-      }
-    }
-    if (id.isEmpty() || points.size() < 2 || points.size() > 30)
-      throw new ProtocolException("bad route_eta_req " + m.text());
-    return new RouteEtaReq(id, points);
-  }
-
-  public static Message routeEtaRes(String id, String status, int travelSec, int noTrafficSec, int lengthM)
-  {
-    Map<String, Object> o = new LinkedHashMap<>();
-    o.put("id", id);
-    o.put("status", status);
-    o.put("travel", travelSec);
-    o.put("noTraffic", noTrafficSec);
-    o.put("length", lengthM);
-    return Message.json(Protocol.ROUTE_ETA_RES, Json.write(o));
-  }
-
-  public static RouteEtaRes parseRouteEtaRes(Message m) throws ProtocolException
-  {
-    Map<String, Object> o = object(m, Protocol.ROUTE_ETA_RES);
-    String id = Json.getString(o, "id", "");
-    if (id.isEmpty())
-      throw new ProtocolException("route_eta_res without id");
-    return new RouteEtaRes(id, Json.getString(o, "status", "error"), Json.getInt(o, "travel", 0),
-                           Json.getInt(o, "noTraffic", 0), Json.getInt(o, "length", 0));
   }
 
   private static String cut(String s, int max)

@@ -71,8 +71,6 @@ public final class MotoLinkServer
     void onTrafficResult(@NonNull Messages.TrafficRes result);
 
     void onIncidentsResult(@NonNull Messages.IncidentsRes result);
-
-    void onRouteEtaResult(@NonNull Messages.RouteEtaRes result);
   }
 
   /// What the phone forwards: notifications, calls, and icons as they arrive. Separate from {@link Listener} so the
@@ -675,11 +673,6 @@ public final class MotoLinkServer
     return mPhone != null && !mVersionMismatch && Protocol.supportsIncidents(mPhoneMinor);
   }
 
-  public boolean supportsPhoneRouteEta()
-  {
-    return mPhone != null && !mVersionMismatch && Protocol.supportsRouteEta(mPhoneMinor);
-  }
-
   private static boolean isValidCoord(double lat, double lon)
   {
     return !Double.isNaN(lat) && !Double.isNaN(lon) && lat >= -90.0 && lat <= 90.0 && lon >= -180.0 && lon <= 180.0;
@@ -704,20 +697,6 @@ public final class MotoLinkServer
     if (!isValidCoord(minLat, minLon) || !isValidCoord(maxLat, maxLon) || minLon > maxLon || minLat > maxLat)
       return false;
     send(phone, Messages.incidentsReq(requestId, minLon, minLat, maxLon, maxLat, language));
-    return true;
-  }
-
-  public boolean requestRouteEta(@NonNull String requestId, @NonNull java.util.List<double[]> points)
-  {
-    Peer phone = mPhone;
-    if (!supportsPhoneRouteEta() || phone == null || points.size() < 2 || points.size() > 30)
-      return false;
-    for (double[] p : points)
-    {
-      if (p == null || p.length < 2 || !isValidCoord(p[0], p[1]))
-        return false;
-    }
-    send(phone, Messages.routeEtaReq(requestId, points));
     return true;
   }
 
@@ -1403,14 +1382,6 @@ public final class MotoLinkServer
         OnlineDataListener listener = mOnlineDataListener;
         if (listener != null)
           listener.onIncidentsResult(res);
-        break;
-      }
-      case Protocol.ROUTE_ETA_RES:
-      {
-        Messages.RouteEtaRes res = Messages.parseRouteEtaRes(m);
-        OnlineDataListener listener = mOnlineDataListener;
-        if (listener != null)
-          listener.onRouteEtaResult(res);
         break;
       }
       default: Log.i(TAG, "Ignoring " + m);

@@ -42,11 +42,6 @@ public final class MotoOnlineRelay
     void onResult(@NonNull String status, @Nullable JSONObject data);
   }
 
-  public interface RouteEtaCallback
-  {
-    void onResult(@NonNull String status, int travelSec, int noTrafficSec);
-  }
-
   private static final class PendingTraffic
   {
     final TrafficCallback callback;
@@ -71,18 +66,6 @@ public final class MotoOnlineRelay
     }
   }
 
-  private static final class PendingRouteEta
-  {
-    final RouteEtaCallback callback;
-    final Runnable timeoutTask;
-
-    PendingRouteEta(@NonNull RouteEtaCallback callback, @NonNull Runnable timeoutTask)
-    {
-      this.callback = callback;
-      this.timeoutTask = timeoutTask;
-    }
-  }
-
   private static MotoOnlineRelay sInstance;
 
   private final MotoLinkServer mServer;
@@ -90,7 +73,6 @@ public final class MotoOnlineRelay
   private final ExecutorService mParserExecutor = Executors.newSingleThreadExecutor();
   private final Map<String, PendingTraffic> mPendingTraffic = new ConcurrentHashMap<>();
   private final Map<String, PendingIncidents> mPendingIncidents = new ConcurrentHashMap<>();
-  private final Map<String, PendingRouteEta> mPendingRouteEta = new ConcurrentHashMap<>();
 
   private MotoOnlineRelay(@NonNull Context context)
   {
@@ -106,12 +88,6 @@ public final class MotoOnlineRelay
       public void onIncidentsResult(@NonNull Messages.IncidentsRes result)
       {
         handleIncidentsResult(result);
-      }
-
-      @Override
-      public void onRouteEtaResult(@NonNull Messages.RouteEtaRes result)
-      {
-        handleRouteEtaResult(result);
       }
     });
   }
@@ -132,11 +108,6 @@ public final class MotoOnlineRelay
   public boolean isIncidentsAvailable()
   {
     return mServer.supportsPhoneIncidents();
-  }
-
-  public boolean isRouteEtaAvailable()
-  {
-    return mServer.supportsPhoneRouteEta();
   }
 
   public void traffic(double lat, double lon, int zoom, @NonNull TrafficCallback callback)
@@ -196,43 +167,6 @@ public final class MotoOnlineRelay
       return;
     }
     mMain.postDelayed(timeoutTask, TIMEOUT_MS);
-  }
-
-  public void routeEta(@NonNull java.util.List<double[]> points, @NonNull RouteEtaCallback callback)
-  {
-    if (!mServer.supportsPhoneRouteEta())
-    {
-      callback.onResult(STATUS_NO_LINK, 0, 0);
-      return;
-    }
-
-    String id = UUID.randomUUID().toString();
-    Runnable timeoutTask = () ->
-    {
-      PendingRouteEta pending = mPendingRouteEta.remove(id);
-      if (pending != null)
-        pending.callback.onResult(STATUS_TIMEOUT, 0, 0);
-    };
-    mPendingRouteEta.put(id, new PendingRouteEta(callback, timeoutTask));
-
-    if (!mServer.requestRouteEta(id, points))
-    {
-      mMain.removeCallbacks(timeoutTask);
-      mPendingRouteEta.remove(id);
-      callback.onResult(STATUS_NO_LINK, 0, 0);
-      return;
-    }
-    mMain.postDelayed(timeoutTask, TIMEOUT_MS);
-  }
-
-  private void handleRouteEtaResult(@NonNull Messages.RouteEtaRes res)
-  {
-    PendingRouteEta pending = res.id != null ? mPendingRouteEta.remove(res.id) : null;
-    if (pending == null)
-      return;
-    mMain.removeCallbacks(pending.timeoutTask);
-    boolean ok = STATUS_OK.equals(res.status) && res.travelSec > 0;
-    pending.callback.onResult(res.status, ok ? res.travelSec : 0, ok ? res.noTrafficSec : 0);
   }
 
   private void handleTrafficResult(@NonNull Messages.TrafficRes res)

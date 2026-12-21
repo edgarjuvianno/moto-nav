@@ -1,7 +1,5 @@
 package app.organicmaps.sdk.routing;
 
-import app.organicmaps.sdk.settings.RoadType;
-
 import android.text.TextUtils;
 import androidx.annotation.IntRange;
 import androidx.annotation.MainThread;
@@ -12,6 +10,7 @@ import app.organicmaps.sdk.Framework;
 import app.organicmaps.sdk.Router;
 import app.organicmaps.sdk.bookmarks.data.MapObject;
 import app.organicmaps.sdk.location.LocationHelper;
+import app.organicmaps.sdk.settings.RoadType;
 import app.organicmaps.sdk.util.concurrency.UiThread;
 import app.organicmaps.sdk.util.log.Logger;
 import org.chromium.base.ObserverList;
@@ -363,17 +362,6 @@ public class RoutingController
 
   private void build()
   {
-    build(false);
-  }
-
-  /// Builds the route again and also looks for an alternative (the rider asked for one).
-  public void buildWithAlternatives()
-  {
-    build(true);
-  }
-
-  private void build(boolean alternatives)
-  {
     Framework.nativeRemoveRoute();
 
     Logger.d(TAG, "build");
@@ -389,10 +377,7 @@ public class RoutingController
     // This build uses the current settings and route marks, so it consumes any deferred options change.
     mPendingOptionsRebuild = false;
     enforceMotoOptions();
-    if (alternatives)
-      Framework.nativeBuildRouteWithAlternatives();
-    else
-      Framework.nativeBuildRoute();
+    Framework.nativeBuildRoute();
   }
 
   public void restoreRoute()

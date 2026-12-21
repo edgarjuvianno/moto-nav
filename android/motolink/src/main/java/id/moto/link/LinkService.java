@@ -72,7 +72,6 @@ public final class LinkService extends Service implements GattClient.Callback
   private static final long MIN_SEARCH_INTERVAL_MS = 350L;
   private static final long MIN_TRAFFIC_INTERVAL_MS = 5_000L;
   private static final long MIN_INCIDENTS_INTERVAL_MS = 30_000L;
-  private static final long MIN_ROUTE_ETA_INTERVAL_MS = 60_000L;
   private static final long SEARCH_CACHE_TTL_MS = 60_000L;
 
   private static LinkService sLinked;
@@ -91,7 +90,6 @@ public final class LinkService extends Service implements GattClient.Callback
 
   private long mLastTrafficMs;
   private long mLastIncidentsMs;
-  private long mLastRouteEtaMs;
 
   private int mBatteryLevel = -1;
   private boolean mBatteryCharging;
@@ -581,25 +579,6 @@ public final class LinkService extends Service implements GattClient.Callback
         fetchIncidentsAsync(req);
         break;
       }
-      case Protocol.ROUTE_ETA_REQ:
-      {
-        if (!Protocol.supportsRouteEta(mPeerMinor))
-        {
-          Log.w(TAG, "Ignoring ROUTE_ETA_REQ: peer minor " + mPeerMinor + " lacks route ETA");
-          break;
-        }
-        Messages.RouteEtaReq req = Messages.parseRouteEtaReq(m);
-        long now = SystemClock.elapsedRealtime();
-        if (now - mLastRouteEtaMs < MIN_ROUTE_ETA_INTERVAL_MS)
-        {
-          forwardReply(
-              Messages.routeEtaRes(req.id, OnlineData.FetchStatus.BLOCKED.name().toLowerCase(Locale.ROOT), 0, 0, 0));
-          break;
-        }
-        mLastRouteEtaMs = now;
-        fetchRouteEtaAsync(req);
-        break;
-      }
       default: Log.i(TAG, "Ignoring " + m);
       }
     }
@@ -637,22 +616,6 @@ public final class LinkService extends Service implements GattClient.Callback
           OnlineData.fetchIncidents(appContext, req.minLon, req.minLat, req.maxLon, req.maxLat, req.language);
       String payload = compressIfSmaller(res.body);
       Message reply = Messages.incidentsRes(req.id, res.status.name().toLowerCase(Locale.ROOT), payload);
-      mHandler.post(() -> {
-        if (sLinked == this)
-          forwardReply(reply);
-      });
-    });
-  }
-
-  private void fetchRouteEtaAsync(Messages.RouteEtaReq req)
-  {
-    Context appContext = getApplicationContext();
-    mOnlineExecutor.execute(() -> {
-      if (sLinked != this)
-        return;
-      OnlineData.EtaResult res = OnlineData.fetchRouteEta(appContext, req.points);
-      Message reply = Messages.routeEtaRes(req.id, res.status.name().toLowerCase(Locale.ROOT), res.travelSec,
-                                           res.noTrafficSec, res.lengthM);
       mHandler.post(() -> {
         if (sLinked == this)
           forwardReply(reply);

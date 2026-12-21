@@ -11,8 +11,9 @@ public final class Protocol
   /// 1: trips ({@link #TRIP}). 2: bike position and ride history ({@link #BIKE_POS}, {@link #TRIPS_REQ}).
   /// 3: online place search and traffic relay ({@link #SEARCH_REQ}, {@link #TRAFFIC_REQ}).
   /// 4: traffic incidents relay ({@link #INCIDENTS_REQ}, {@link #INCIDENTS_RES}).
-  /// 5: traffic-aware route ETA relay ({@link #ROUTE_ETA_REQ}, {@link #ROUTE_ETA_RES}).
-  public static final int MINOR = 5;
+  /// NOTE: MINOR = 5 and opcodes 0x86..0x87 (ROUTE_ETA_REQ/RES) shipped in RYDNEX 2.9.0 / LINK 1.12.0 and were
+  /// reverted; NEVER reuse 5 or 0x86..0x87 — the next protocol addition must use MINOR = 6 and opcode >= 0x88.
+  public static final int MINOR = 4;
 
   // The last six bytes spell "\0MotoL" in ASCII.
   public static final UUID SERVICE = UUID.fromString("8d3f0001-6b2a-4e1c-9b7e-004d6f746f4c");
@@ -75,10 +76,6 @@ public final class Protocol
   public static final int INCIDENTS_REQ = 0x84;
   /// Phone → head unit: traffic incidents response (raw JSON or status error).
   public static final int INCIDENTS_RES = 0x85;
-  /// Head unit → phone: traffic-aware ETA request for a sampled route (relayed to TomTom Routing).
-  public static final int ROUTE_ETA_REQ = 0x86;
-  /// Phone → head unit: traffic-aware ETA response (travel vs no-traffic seconds).
-  public static final int ROUTE_ETA_RES = 0x87;
 
   /// App icons are square PNGs of this size, identified by an {@link #ICON_HASH_BYTES}-byte hash.
   public static final int ICON_SIZE = 64;
@@ -117,12 +114,6 @@ public final class Protocol
   public static boolean supportsIncidents(int minor)
   {
     return minor >= 4;
-  }
-
-  /// Traffic-aware route ETA relay needs a head unit that speaks minor 5+.
-  public static boolean supportsRouteEta(int minor)
-  {
-    return minor >= 5;
   }
 
   public static boolean isCompatible(int version)
@@ -166,8 +157,6 @@ public final class Protocol
     case TRAFFIC_RES: return "traffic_res";
     case INCIDENTS_REQ: return "incidents_req";
     case INCIDENTS_RES: return "incidents_res";
-    case ROUTE_ETA_REQ: return "route_eta_req";
-    case ROUTE_ETA_RES: return "route_eta_res";
     default: return String.format("0x%02x", type);
     }
   }
