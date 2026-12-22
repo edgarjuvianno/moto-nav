@@ -59,7 +59,7 @@ final class MotoHeaderStatus extends LinearLayout
     addView(mSignalText);
     // Oil reminder marker next to the battery/signal row: amber when the
     // change is due soon, red when overdue, hidden otherwise.
-    mOilIcon = icon(R.drawable.ic_moto_drop);
+    mOilIcon = icon(R.drawable.ic_moto_engine);
     mOilIcon.setContentDescription(MotoI18n.t("Maintenance"));
     mOilIcon.setOnClickListener(v -> {
       if (getContext() instanceof MotoMaintenanceActivity)

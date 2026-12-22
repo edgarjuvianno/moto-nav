@@ -20,8 +20,9 @@ import app.organicmaps.R;
 import java.util.List;
 
 // The notifications card of the left column (spec home-cards.html). Navigation off: a list that scrolls inside the
-// card with a fixed MotoI18n.t("Clear all") under it. Navigation on: one notification at a time, swiped left / right, no clear.
-// Empty: a bell and MotoI18n.t("No notifications"); no phone linked: MotoI18n.t("Phone not connected") with a shortcut to Phone link settings.
+// card with a fixed MotoI18n.t("Clear all") under it. Navigation on: one notification at a time, swiped left / right,
+// no clear. Empty: a bell and MotoI18n.t("No notifications"); no phone linked: MotoI18n.t("Phone not connected") with a
+// shortcut to Phone link settings.
 final class MotoNotifCard extends FrameLayout
 {
   interface Listener
@@ -30,7 +31,12 @@ final class MotoNotifCard extends FrameLayout
 
     void onOpenPhoneLink();
 
-    void onOpenList();
+    default void onOpenList() {}
+
+    default void onItemClick(int index)
+    {
+      onOpenList();
+    }
   }
 
   static final class Item
@@ -91,8 +97,8 @@ final class MotoNotifCard extends FrameLayout
     mList = new LinearLayout(context);
     mList.setOrientation(LinearLayout.VERTICAL);
     mList.setPadding(dp(12), dp(8), dp(12), dp(4));
-    mScroll.addView(mList, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                                                      ViewGroup.LayoutParams.WRAP_CONTENT));
+    mScroll.addView(
+        mList, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     mHome.addView(mScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
     mClearLine = new View(context);
     mHome.addView(mClearLine, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, hairline()));
@@ -134,7 +140,8 @@ final class MotoNotifCard extends FrameLayout
       }
 
       @Override
-      public void onInteraction() {}
+      public void onInteraction()
+      {}
     });
     addView(mNav, fill());
 
@@ -189,8 +196,13 @@ final class MotoNotifCard extends FrameLayout
       int page = Math.min(mPager.getPage(), mItems.size() - 1);
       while (mPager.getPageCount() > 0)
         mPager.removePage(mPager.getChildAt(0));
-      for (Item it : mItems)
-        mPager.addPage(row(c, it));
+      for (int i = 0; i < mItems.size(); i++)
+      {
+        final int idx = i;
+        View pageView = row(c, mItems.get(idx));
+        pageView.setOnClickListener(v -> mListener.onItemClick(idx));
+        mPager.addPage(pageView);
+      }
       mPager.setPage(Math.max(0, page), false);
       mDots.removeAllViews();
       int dots = Math.min(mItems.size(), 5);
@@ -206,12 +218,14 @@ final class MotoNotifCard extends FrameLayout
       {
         View div = new View(getContext());
         div.setBackgroundColor(c.surfaceHigh);
-        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, hairline());
+        LinearLayout.LayoutParams divLp =
+            new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, hairline());
         divLp.setMargins(0, dp(6), 0, dp(6));
         mList.addView(div, divLp);
       }
-      View row = row(c, mItems.get(i));
-      row.setOnClickListener(v -> mListener.onOpenList());
+      final int idx = i;
+      View row = row(c, mItems.get(idx));
+      row.setOnClickListener(v -> mListener.onItemClick(idx));
       mList.addView(row);
     }
   }
@@ -320,10 +334,10 @@ final class MotoNotifCard extends FrameLayout
         sub.setText(MotoI18n.t("Connect RYDNEX LINK"));
         col.addView(sub);
       }
-      LinearLayout.LayoutParams colLp = notLinked
-                                          ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                                          : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                                                                          ViewGroup.LayoutParams.WRAP_CONTENT);
+      LinearLayout.LayoutParams colLp =
+          notLinked
+              ? new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+              : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
       colLp.leftMargin = dp(notLinked ? 8 : 6);
       mState.addView(col, colLp);
       if (pill != null)

@@ -4,6 +4,8 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.location.Location;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -19,6 +21,11 @@ import org.json.JSONObject;
 
 public final class MotoTrips
 {
+  public interface Listener
+  {
+    void onTripFinished(@NonNull Trip trip);
+  }
+
   public static final class Trip
   {
     public final long start;
@@ -80,8 +87,8 @@ public final class MotoTrips
       int[] pathSec = new int[pt == null || pt.length() * 2 != path.length ? 0 : pt.length()];
       for (int i = 0; i < pathSec.length; i++)
         pathSec[i] = pt.optInt(i);
-      return new Trip(o.optLong("s"), o.optLong("e"), o.optDouble("m"), o.optLong("mv"), (float) o.optDouble("x"),
-                      path, pathSec);
+      return new Trip(o.optLong("s"), o.optLong("e"), o.optDouble("m"), o.optLong("mv"), (float) o.optDouble("x"), path,
+                      pathSec);
     }
   }
 
@@ -119,6 +126,8 @@ public final class MotoTrips
   // Full track of the ride in progress, for the phone.
   @Nullable
   private MotoTripTrack.Recorder mTrack;
+  @Nullable
+  private Listener mListener;
 
   private MotoTrips(@NonNull Context context)
   {
@@ -128,7 +137,8 @@ public final class MotoTrips
     // On Android 10+, getExternalFilesDir returns a directory on shared/external storage
     // that is removed when the user uninstalls the app, but can be manually backed up
     File extDir = context.getApplicationContext().getExternalFilesDir(null);
-    mSamplesDir = extDir != null ? new File(extDir, EXTERNAL_TRIPS_DIR) : new File(context.getApplicationContext().getFilesDir(), "trips");
+    mSamplesDir = extDir != null ? new File(extDir, EXTERNAL_TRIPS_DIR)
+                                 : new File(context.getApplicationContext().getFilesDir(), "trips");
     restoreActive();
   }
 
@@ -143,6 +153,17 @@ public final class MotoTrips
   public boolean isRecording()
   {
     return mTracker.active;
+  }
+
+  public void setListener(@Nullable Listener listener)
+  {
+    mListener = listener;
+  }
+
+  public void finishNow()
+  {
+    if (isRecording())
+      finish();
   }
 
   public double currentMeters()
@@ -339,10 +360,19 @@ public final class MotoTrips
     writeTrack();
     mSamples = null;
     mTrack = null;
+    Trip finished = snapshot();
     List<Trip> trips = load();
-    trips.add(0, snapshot());
+    trips.add(0, finished);
     save(trips);
     clearPath();
+    Listener l = mListener;
+    if (l != null)
+    {
+      if (Looper.myLooper() == Looper.getMainLooper())
+        l.onTripFinished(finished);
+      else
+        new Handler(Looper.getMainLooper()).post(() -> l.onTripFinished(finished));
+    }
   }
 
   private long mPathStart;
@@ -402,8 +432,7 @@ public final class MotoTrips
       sec[i] = (int) mPath.get(i)[2];
     if (sec.length > mPath.size() && mLastFix != null)
       sec[sec.length - 1] = (int) mLastFix[2];
-    return new Trip(mTracker.start, mTracker.lastMove, mTracker.meters, mTracker.movingMs, mTracker.maxKmh, path,
-                    sec);
+    return new Trip(mTracker.start, mTracker.lastMove, mTracker.meters, mTracker.movingMs, mTracker.maxKmh, path, sec);
   }
 
   @NonNull
@@ -417,8 +446,7 @@ public final class MotoTrips
         result.add(Trip.fromJson(arr.getJSONObject(i)));
     }
     catch (JSONException ignored)
-    {
-    }
+    {}
     return result;
   }
 
@@ -439,14 +467,13 @@ public final class MotoTrips
       for (int i = 0; i < Math.min(trips.size(), MAX_TRIPS); i++)
         arr.put(trips.get(i).toJson());
       for (int i = MAX_TRIPS; i < trips.size(); i++)
-        {
-          samplesFile(trips.get(i).start).delete();
-          trackFile(trips.get(i).start).delete();
-        }
+      {
+        samplesFile(trips.get(i).start).delete();
+        trackFile(trips.get(i).start).delete();
+      }
     }
     catch (JSONException ignored)
-    {
-    }
+    {}
     // commit(), not apply(): backup() below copies the prefs file and must see the new content.
     mPrefs.edit().putString(KEY_TRIPS, arr.toString()).commit();
     MotoPersistentData.backup(mContext);
@@ -459,13 +486,10 @@ public final class MotoTrips
     writeTrack();
     try
     {
-      mPrefs.edit()
-          .putString(KEY_ACTIVE, snapshot().toJson().toString())
-          .apply();
+      mPrefs.edit().putString(KEY_ACTIVE, snapshot().toJson().toString()).apply();
     }
     catch (JSONException ignored)
-    {
-    }
+    {}
   }
 
   private void restoreSamples(long start)

@@ -107,3 +107,4 @@ build-log.txt
 build-release.txt
 
 .ai
+android/motolink-protocol/bin/

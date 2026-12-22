@@ -685,6 +685,17 @@ public final class MotoI18n
            "Tile pratinjau dan file sementara akan diunduh lagi bila diperlukan.");
     ID.put("The restore point in Documents/RydnexPersistent will be deleted. New backups are made on the next save.",
            "Titik restore di Documents/RydnexPersistent akan dihapus. Backup baru dibuat pada penyimpanan berikutnya.");
+    // Batch 2: mini-features & dashboard polish.
+    ID.put("Mute voice guidance", "Bisukan suara navigasi");
+    ID.put("Unmute voice guidance", "Nyalakan suara navigasi");
+    ID.put("Trip finished", "Perjalanan selesai");
+    ID.put("Avg %d km/h · Saved to Trip History", "Rata-rata %d km/jam · Tersimpan di Riwayat");
+    ID.put("Details", "Detail");
+    ID.put("Dusk reminder", "Peringatan senja");
+    ID.put("Sunset in ~30 minutes", "Matahari terbenam ~30 menit lagi");
+    ID.put("Prepare clear visor or plan a rest stop", "Siapkan visor bening atau titik istirahat");
+    ID.put("Dismiss", "Hapus");
+    ID.put("Close", "Tutup");
   }
 
   private MotoI18n() {}

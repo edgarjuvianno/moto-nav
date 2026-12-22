@@ -37,11 +37,13 @@ final class MotoSpeedCard extends LinearLayout
   private final LinearLayout mSpeedCol;
   private final View mDivider;
   private final LinearLayout mCompact;
+  private final View mRecDot;
   private final Rose mRose2;
   private final TextView mHeading2;
   private final TextView mAltitude2;
   private final ImageView mGpsIcon2;
   private final TextView mGps2;
+  private boolean mRecording;
 
   MotoSpeedCard(@NonNull Context context)
   {
@@ -63,8 +65,19 @@ final class MotoSpeedCard extends LinearLayout
     TextView unit = text(10, 0.65f);
     unit.setText("KM/H");
     unit.setLetterSpacing(0.06f);
-    unit.setPadding(0, dp(3), 0, 0);
-    speedCol.addView(unit);
+    LinearLayout unitRow = new LinearLayout(context);
+    unitRow.setOrientation(HORIZONTAL);
+    unitRow.setGravity(Gravity.CENTER_VERTICAL);
+    unitRow.setPadding(0, dp(3), 0, 0);
+    unitRow.addView(unit);
+    mRecDot = new View(context);
+    mRecDot.setBackground(MotoColors.oval(0xFFCECECE));
+    mRecDot.setVisibility(VISIBLE);
+    LayoutParams dotLp = new LayoutParams(dp(6), dp(6));
+    dotLp.leftMargin = dp(5);
+    unitRow.addView(mRecDot, dotLp);
+    speedCol.addView(unitRow,
+                     new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     mSpeedCol = speedCol;
     addView(speedCol, new LayoutParams(dp(76), ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -81,7 +94,8 @@ final class MotoSpeedCard extends LinearLayout
     stats.setOrientation(HORIZONTAL);
     mRose = new Rose(context);
     mHeading = text(17, 1f);
-    stats.addView(stat(MotoI18n.t("HEADING"), mRose, dp(18), mHeading), new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    stats.addView(stat(MotoI18n.t("HEADING"), mRose, dp(18), mHeading),
+                  new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     ImageView mountain = new ImageView(context);
     mountain.setImageResource(R.drawable.ic_moto_mountain);
     mountain.setColorFilter(0x99FFFFFF);
@@ -123,6 +137,20 @@ final class MotoSpeedCard extends LinearLayout
     mCompact.addView(row, new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     mCompact.setVisibility(GONE);
     addView(mCompact, new LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+  }
+
+  void setRecording(boolean recording)
+  {
+    if (recording == mRecording)
+      return;
+    mRecording = recording;
+    mRecDot.setBackground(MotoColors.oval(recording ? 0xFF3DDC84 : 0xFFCECECE));
+  }
+
+  void setOnSpeedClickListener(@Nullable Runnable onClick)
+  {
+    mSpeedCol.setOnClickListener(onClick != null ? v -> onClick.run() : null);
+    mSpeedCol.setClickable(onClick != null);
   }
 
   /// The weather tile shown under the icon row while there is a forecast.
@@ -251,7 +279,8 @@ final class MotoSpeedCard extends LinearLayout
       super(context);
       mRing.setStyle(Paint.Style.STROKE);
       mRing.setColor(0x59FFFFFF);
-      mRing.setStrokeWidth(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 1, getResources().getDisplayMetrics()));
+      mRing.setStrokeWidth(
+          TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 1, getResources().getDisplayMetrics()));
     }
 
     void set(boolean on, float deg)
