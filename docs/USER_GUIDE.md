@@ -95,10 +95,12 @@ Short and clear phrases work best. Words like "nearest" and "near me" are fine. 
 
 ## 6. Saved places
 
+Bookmarks and Trip planner open in a **floating left panel** over the full map with a quick **`Saved | Trips`** tab switcher:
+
 - **Save where you are:** tap ⭐ → **Save my current location**.
-- **Save a place:** tap a place on the map or in the search results, then tap **☆ Save**.
+- **Save a place:** tap a place on the map or in the search results, then tap **☆ Save**. Place previews also show distance and compass **Bearing**, plus **`+ Plan`** to start or add to a multi-stop route directly from that spot.
 - Give each place a short nickname you can say, such as **home**, **office** or **gym**. Then say "take me home" or "navigate to office".
-- **Delete:** open the app drawer → **Bookmarks**, tap the place, then **Delete**.
+- **Delete:** open **Saved** (⭐ or the app drawer → **Bookmarks**), tap the place, then **Delete**.
 
 ## 7. Connecting your main phone (RYDNEX LINK)
 
@@ -171,11 +173,18 @@ When you switch off the ignition, RYDNEX sends the parking spot to your phone. R
 
 ### Trip planner
 
-Plan a ride with several stops, save it, and start it whenever you like. Open the menu → **Trip planner**.
+Plan a ride with several stops, save it, and start it whenever you like. Open the menu → **Trip planner** (or switch to **Trips** in the floating **`Saved | Trips`** left panel over the full map). You can also tap **`+ Plan`** on any place preview on the map to plan a route to that spot.
 
 - **New trip:** tap **+ New trip**, pick the destination, then add stops by search, by tapping the map or from your saved places. Drag **≡** to reorder stops. Tap **Save trip**.
 - **Ride a trip:** tap the red button on a trip. Tap the trip itself to see its route first, then **Ride**.
 - **Edit or delete:** tap a trip, then the pencil or the bin button.
+
+### Maintenance & fuel log
+
+Open **Menu → Maintenance** to track your bike's upkeep:
+- **Oil change:** log oil changes with distance or day-based reminders; an engine indicator appears in the status bar when service is due.
+- **Fuel economy:** tap **Log Refuel** to record fuel stops and track consumption in `km/L` or `L/100 km`.
+- **Service notes:** log parts, repairs and general service entries in the history list.
 
 ### Importing a GPX file
 
@@ -216,9 +225,10 @@ The pages are listed on the left:
 - **Setup:** what's still needed, and the optional features you can switch on or off.
 - **Phone link:** the phone in use with **Find phone**, **Rename** and **Forget**, all paired phones and **+ Pair a phone**. See section 7.
 - **Voice:** guidance voices (download, use, **Test**, speed and street names) and voice input: the switch for voice commands, the Whisper models and the intercom button.
-- **Ride:** ignition automation and **Hide system pop-ups** (both need root, see below), plus this week's trips. **Hide system pop-ups** stops Android's notification pop-ups over the map; RYDNEX shows them in its own banner instead. Sounds and the notification shade are unchanged.
+- **Ride:** dedicated to root-based features — ignition automation (**Follow the ignition**) and **Hide system pop-ups** — and automatically hidden on non-root builds, since **Trips** and **Maintenance** live directly in the **Menu**. **Hide system pop-ups** stops Android's notification pop-ups over the map; RYDNEX shows them in its own banner instead. Sounds and the notification shade are unchanged.
 - **Display:** **Theme**: **Auto** follows the light sensor; you can also force **Light** or **Dark**. Until the light sensor has seen daylight once, for example when it's broken or covered, Auto follows sunrise and sunset at your location instead, and the screen is kept at full brightness during the day. **Falling petals** adds drifting petals over your own splash. **Splash**: tap the Light or Dark picture to pick your own photo, such as your bike; **Preview** checks it and **Use default** goes back.
 - **Maps:** the World map, which is always needed, and Indonesia grouped by island. Tap **Download** next to an island, the red update button when an update is ready, or the bin to delete it. Tap an island to pick single parts. **Light map** turns 3D buildings off, and **Auto update** updates maps over Wi-Fi when you're not riding.
+- **Storage:** segmented disk-usage overview for **Maps**, **Voices**, **Trips & logs**, **Temp cache** and **Backup**, with **Clear cache**, **Clear log** and **Clear backup** actions.
 - **About:** the app version, **Check again** for updates, and device status: battery, temperatures, memory and storage. A tile turns amber when it's hot or low.
 
 A **heat warning** appears when the head unit's battery reaches 43 °C or the CPU 80 °C. Close it with ✕; it also clears itself once the phone cools down. Shade the phone or let it rest if you see it often.

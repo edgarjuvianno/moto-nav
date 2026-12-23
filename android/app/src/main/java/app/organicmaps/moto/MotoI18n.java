@@ -696,6 +696,21 @@ public final class MotoI18n
     ID.put("Prepare clear visor or plan a rest stop", "Siapkan visor bening atau titik istirahat");
     ID.put("Dismiss", "Hapus");
     ID.put("Close", "Tutup");
+    ID.put("Connect RYDNEX LINK to see\nyour phone’s notifications",
+           "Hubungkan RYDNEX LINK untuk\nmelihat notifikasi ponsel Anda");
+    ID.put("No maintenance entries yet", "Belum ada catatan perawatan");
+    ID.put("Log oil, fuel, or service notes to track bike health.",
+           "Catat ganti oli, bensin, atau servis untuk memantau kondisi motor.");
+    ID.put("Temp cache", "Cache sementara");
+    ID.put("Clear log", "Hapus log");
+    ID.put("Searching maps…", "Mencari di peta…");
+    ID.put("Saved", "Tersimpan");
+    ID.put("Bearing", "Arah");
+    ID.put("Plan", "Rencanakan");
+    ID.put("+ Service note", "+ Catatan servis");
+    ID.put("Trips & logs", "Perjalanan & log");
+    ID.put("Paired", "Disandingkan");
+    ID.put("Coordinates", "Koordinat");
   }
 
   private MotoI18n() {}

@@ -29,12 +29,15 @@ public final class MotoTripsActivity extends AppCompatActivity
 
   private MotoColors mColors;
   private LinearLayout mContent;
+  private TextView mDayLabel;
+  private TextView mDayNext;
   // Start of the day whose trips are listed; 0 means today.
   private long mDay;
 
   private int dp(int value)
   {
-    return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
+    return Math.round(
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
   }
 
   @Override
@@ -58,7 +61,9 @@ public final class MotoTripsActivity extends AppCompatActivity
                    MotoColors.backParams(this));
     TextView title = text(MotoI18n.t("Trips"), 22, true, mColors.text);
     title.setPadding(dp(12), 0, 0, 0);
-    header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    header.addView(title);
+    header.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
+    header.addView(compactDayBar());
     header.addView(new MotoHeaderStatus(this, mColors));
     root.addView(header);
 
@@ -114,12 +119,13 @@ public final class MotoTripsActivity extends AppCompatActivity
     if (mDay == 0 || mDay > today)
       mDay = today;
     long dayEnd = nextDay(mDay);
-    mContent.addView(dayBar(today));
+    updateDayBar(today);
 
     if (mDay == today && recorder.isRecording())
     {
       TextView live = text(MotoI18n.t("● Recording · ") + km(recorder.currentMeters()) + MotoI18n.t(" since ")
-                               + time(recorder.currentStart()), 15, true, mColors.ok);
+                               + time(recorder.currentStart()),
+                           15, true, mColors.ok);
       live.setPadding(dp(4), dp(4), 0, dp(4));
       mContent.addView(live);
     }
@@ -137,7 +143,8 @@ public final class MotoTripsActivity extends AppCompatActivity
 
     if (count == 0)
     {
-      String hint = trips.isEmpty() ? MotoI18n.t("No trips yet. A trip starts automatically when you ride faster than 10 km/h and ends after 5 minutes stopped.")
+      String hint = trips.isEmpty() ? MotoI18n.t("No trips yet. A trip starts automatically when you ride faster than "
+                                                 + "10 km/h and ends after 5 minutes stopped.")
                                     : MotoI18n.t("No trips on this day.");
       TextView empty = text(hint, 15, false, mColors.textDim);
       empty.setPadding(dp(4), dp(12), dp(4), 0);
@@ -145,8 +152,9 @@ public final class MotoTripsActivity extends AppCompatActivity
       return;
     }
 
-    TextView total = text(count + (count == 1 ? MotoI18n.t(" trip · ") : MotoI18n.t(" trips · ")) + km(meters) + " · " + duration(ms), 14,
-                          false, mColors.textDim);
+    TextView total = text(
+        count + (count == 1 ? MotoI18n.t(" trip · ") : MotoI18n.t(" trips · ")) + km(meters) + " · " + duration(ms), 14,
+        false, mColors.textDim);
     total.setPadding(dp(4), dp(4), 0, dp(6));
     mContent.addView(total);
     // Trips are stored newest first; a day reads better oldest first.
@@ -159,46 +167,54 @@ public final class MotoTripsActivity extends AppCompatActivity
   }
 
   @NonNull
-  private View dayBar(long today)
+  private View compactDayBar()
   {
     LinearLayout bar = new LinearLayout(this);
     bar.setOrientation(LinearLayout.HORIZONTAL);
     bar.setGravity(Gravity.CENTER_VERTICAL);
+    bar.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(19)));
     TextView prev = dayButton("◀", true);
     prev.setOnClickListener(v -> {
       mDay = previousDay(mDay);
       render();
     });
-    TextView label = text(dayLabel(mDay, today), 17, true, mColors.text);
-    label.setGravity(Gravity.CENTER);
-    label.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(16)));
-    label.setOnClickListener(v -> pickDay(today));
-    boolean canGoNext = mDay < today;
-    TextView next = dayButton("▶", canGoNext);
-    if (canGoNext)
-      next.setOnClickListener(v -> {
+    mDayLabel = text("", 14, true, mColors.text);
+    mDayLabel.setGravity(Gravity.CENTER);
+    mDayLabel.setMinWidth(dp(108));
+    mDayLabel.setPadding(dp(8), 0, dp(8), 0);
+    mDayLabel.setOnClickListener(v -> pickDay(startOfDay(0)));
+    mDayNext = dayButton("▶", false);
+    mDayNext.setOnClickListener(v -> {
+      long today = startOfDay(0);
+      if (mDay < today)
+      {
         mDay = nextDay(mDay);
         render();
-      });
-    bar.addView(prev, new LinearLayout.LayoutParams(dp(64), dp(48)));
-    LinearLayout.LayoutParams labelLp = new LinearLayout.LayoutParams(0, dp(48), 1f);
-    labelLp.setMargins(dp(8), 0, dp(8), 0);
-    bar.addView(label, labelLp);
-    bar.addView(next, new LinearLayout.LayoutParams(dp(64), dp(48)));
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                                                                 ViewGroup.LayoutParams.WRAP_CONTENT);
-    lp.setMargins(dp(4), dp(16), dp(4), dp(8));
+      }
+    });
+    bar.addView(prev, new LinearLayout.LayoutParams(dp(38), dp(38)));
+    bar.addView(mDayLabel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)));
+    bar.addView(mDayNext, new LinearLayout.LayoutParams(dp(38), dp(38)));
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
+    lp.rightMargin = dp(14);
     bar.setLayoutParams(lp);
     return bar;
+  }
+
+  private void updateDayBar(long today)
+  {
+    mDayLabel.setText(dayLabel(mDay, today));
+    boolean canGoNext = mDay < today;
+    mDayNext.setTextColor(canGoNext ? mColors.text : mColors.textDim);
+    mDayNext.setAlpha(canGoNext ? 1f : 0.4f);
   }
 
   @NonNull
   private TextView dayButton(@NonNull String arrow, boolean enabled)
   {
-    TextView b = text(arrow, 18, true, enabled ? mColors.text : mColors.textDim);
+    TextView b = text(arrow, 15, true, enabled ? mColors.text : mColors.textDim);
     b.setGravity(Gravity.CENTER);
     b.setAlpha(enabled ? 1f : 0.4f);
-    b.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(16)));
     return b;
   }
 
@@ -246,13 +262,14 @@ public final class MotoTripsActivity extends AppCompatActivity
       }
     LinearLayout card = new LinearLayout(this);
     card.setOrientation(LinearLayout.VERTICAL);
-    card.setPadding(dp(16), dp(12), dp(16), dp(12));
-    card.setBackground(MotoColors.rounded(mColors.card, dp(18)));
-    card.addView(text(label, 13, false, mColors.textDim));
-    card.addView(text(km(meters), 26, true, mColors.text));
-    card.addView(text(count + (count == 1 ? MotoI18n.t(" trip · ") : MotoI18n.t(" trips · ")) + duration(ms), 13, false, mColors.textDim));
+    card.setPadding(dp(12), dp(8), dp(12), dp(8));
+    card.setBackground(MotoColors.rounded(mColors.card, dp(14)));
+    card.addView(text(label, 12, false, mColors.textDim));
+    card.addView(text(km(meters), 22, true, mColors.text));
+    card.addView(text(count + (count == 1 ? MotoI18n.t(" trip · ") : MotoI18n.t(" trips · ")) + duration(ms), 12, false,
+                      mColors.textDim));
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-    lp.setMargins(dp(4), dp(4), dp(4), dp(4));
+    lp.setMargins(dp(4), dp(2), dp(4), dp(2));
     card.setLayoutParams(lp);
     return card;
   }
@@ -294,22 +311,23 @@ public final class MotoTripsActivity extends AppCompatActivity
     TextView chevron = text("›", 28, false, mColors.textDim);
     chevron.setPadding(dp(8), 0, 0, dp(4));
     row.addView(chevron);
-    row.setOnClickListener(v -> startActivity(
-        new android.content.Intent(this, MotoTripDetailActivity.class).putExtra(MotoTripDetailActivity.EXTRA_START,
-                                                                               t.start)));
+    row.setOnClickListener(v
+                           -> startActivity(new android.content.Intent(this, MotoTripDetailActivity.class)
+                                                .putExtra(MotoTripDetailActivity.EXTRA_START, t.start)));
     row.setOnLongClickListener(v -> {
       new AlertDialog.Builder(this)
           .setMessage(MotoI18n.t("Delete this trip?"))
-          .setPositiveButton(MotoI18n.t("Delete"), (d, w) -> {
-            MotoTrips.get(this).delete(t);
-            render();
-          })
+          .setPositiveButton(MotoI18n.t("Delete"),
+                             (d, w) -> {
+                               MotoTrips.get(this).delete(t);
+                               render();
+                             })
           .setNegativeButton(MotoI18n.t("Cancel"), null)
           .show();
       return true;
     });
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                                                                 ViewGroup.LayoutParams.WRAP_CONTENT);
+    LinearLayout.LayoutParams lp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
     lp.setMargins(dp(4), dp(4), dp(4), dp(4));
     row.setLayoutParams(lp);
     return row;

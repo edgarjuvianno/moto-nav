@@ -73,11 +73,9 @@ public final class MotoMaintenanceActivity extends AppCompatActivity
     header.setPadding(dp(12), dp(10), dp(12), dp(10));
     header.addView(MotoColors.backButton(this, mColors.surfaceHigh, mColors.text, v -> finish()),
                    MotoColors.backParams(this));
-    TextView brand = text(MotoI18n.t("Ride") + " | ", 22, false, mColors.textDim);
-    brand.setPadding(dp(12), 0, 0, 0);
-    header.addView(brand);
-    header.addView(text(MotoI18n.t("Maintenance"), 22, true, mColors.text),
-                   new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    TextView title = text(MotoI18n.t("Maintenance"), 22, true, mColors.text);
+    title.setPadding(dp(12), 0, 0, 0);
+    header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     header.addView(new MotoHeaderStatus(this, mColors));
     root.addView(header);
 
@@ -92,21 +90,28 @@ public final class MotoMaintenanceActivity extends AppCompatActivity
     leftScroll.addView(mLeft);
     body.addView(leftScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
-    LinearLayout right = new LinearLayout(this);
-    right.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout right = card();
     LinearLayout.LayoutParams rightLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.15f);
     rightLp.leftMargin = dp(12);
     body.addView(right, rightLp);
 
-    TextView addService = pillButtonWithIcon(MotoI18n.t("Add Service / Part Note"), R.drawable.ic_moto_wrench,
-                                             mColors.surfaceHigh, mColors.text);
-    addService.setOnClickListener(v -> showServiceDialog(null));
-    right.addView(addService, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+    LinearLayout rightHead = new LinearLayout(this);
+    rightHead.setOrientation(LinearLayout.HORIZONTAL);
+    rightHead.setGravity(Gravity.CENTER_VERTICAL);
+    rightHead.setPadding(0, 0, 0, dp(8));
 
     mChips = new LinearLayout(this);
     mChips.setOrientation(LinearLayout.HORIZONTAL);
-    mChips.setPadding(0, dp(10), 0, dp(10));
-    right.addView(mChips);
+    mChips.setGravity(Gravity.CENTER_VERTICAL);
+    rightHead.addView(mChips, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+    TextView addService =
+        pillButtonWithIcon(MotoI18n.t("+ Service note"), R.drawable.ic_moto_wrench, mColors.surfaceHigh, mColors.text);
+    addService.setOnClickListener(v -> showServiceDialog(null));
+    LinearLayout.LayoutParams addLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
+    addLp.leftMargin = dp(6);
+    rightHead.addView(addService, addLp);
+    right.addView(rightHead);
 
     ScrollView listScroll = new ScrollView(this);
     listScroll.setVerticalScrollBarEnabled(false);
@@ -164,8 +169,8 @@ public final class MotoMaintenanceActivity extends AppCompatActivity
 
     LinearLayout head = new LinearLayout(this);
     head.setGravity(Gravity.CENTER_VERTICAL);
-    head.addView(icon(R.drawable.ic_moto_drop, mColors.accent, dp(24)));
-    TextView title = text(MotoI18n.t("Oil Change"), 19, true, mColors.text);
+    head.addView(icon(R.drawable.ic_moto_drop, mColors.accent, dp(22)));
+    TextView title = text(MotoI18n.t("Oil Change"), 16, true, mColors.text);
     LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
     titleLp.leftMargin = dp(8);
     title.setLayoutParams(titleLp);
@@ -182,7 +187,7 @@ public final class MotoMaintenanceActivity extends AppCompatActivity
       };
       TextView pill = text(badge.toUpperCase(Locale.ENGLISH), 11, true, 0xFFFFFFFF);
       pill.setBackground(MotoColors.rounded(color, dp(10)));
-      pill.setPadding(dp(10), dp(5), dp(10), dp(5));
+      pill.setPadding(dp(8), dp(3), dp(8), dp(3));
       head.addView(pill);
     }
 
@@ -191,70 +196,76 @@ public final class MotoMaintenanceActivity extends AppCompatActivity
     gearBtn.setContentDescription(MotoI18n.t("Reminder settings"));
     gearBtn.setOnClickListener(v -> showReminderDialog());
     LinearLayout.LayoutParams gearLp = new LinearLayout.LayoutParams(dp(36), dp(36));
-    gearLp.leftMargin = dp(8);
+    gearLp.leftMargin = dp(6);
     gearBtn.setLayoutParams(gearLp);
     head.addView(gearBtn);
 
     card.addView(head);
 
-    if (mOil.lastOil == null)
+    LinearLayout meterRow = new LinearLayout(this);
+    meterRow.setOrientation(LinearLayout.HORIZONTAL);
+    LinearLayout.LayoutParams rowLp =
+        new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+    rowLp.topMargin = dp(4);
+    meterRow.setLayoutParams(rowLp);
+
+    boolean hasOil = mOil.lastOil != null;
+    LinearLayout distCol = new LinearLayout(this);
+    distCol.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout.LayoutParams distLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+    distLp.rightMargin = dp(5);
+    distCol.setLayoutParams(distLp);
+    String distLabel =
+        MotoI18n.t("Distance: ") + (hasOil ? grouped(mOil.distKm) : "0") + " / " + grouped(mIntervalKm) + " km";
+    addMeter(distCol, distLabel, hasOil ? mOil.progressKm : 0f, color);
+
+    LinearLayout timeCol = new LinearLayout(this);
+    timeCol.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout.LayoutParams timeLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+    timeLp.leftMargin = dp(5);
+    timeCol.setLayoutParams(timeLp);
+    String timeLabel = hasOil
+                         ? MotoI18n.t("Time: ") + String.format(Locale.US, "%.1f", mOil.monthsUsed) + " / "
+                               + String.format(Locale.US, "%.1f", (double) mIntervalMonths) + " " + MotoI18n.t("months")
+                         : MotoI18n.t("Time: ") + "0 / " + (mIntervalMonths * 30) + " d";
+    addMeter(timeCol, timeLabel, hasOil ? mOil.progressTime : 0f, color);
+
+    meterRow.addView(distCol);
+    meterRow.addView(timeCol);
+    card.addView(meterRow);
+
+    String infoText;
+    if (!hasOil)
     {
-      TextView empty =
-          text(MotoI18n.t("No oil logged yet. Log a change to start the reminder."), 14, false, mColors.textDim);
-      empty.setPadding(0, dp(10), 0, dp(12));
-      card.addView(empty);
+      infoText = MotoI18n.t("No oil logged yet. Log a change to start the reminder.");
     }
     else
     {
-      LinearLayout meterRow = new LinearLayout(this);
-      meterRow.setOrientation(LinearLayout.HORIZONTAL);
-      LinearLayout.LayoutParams rowLp =
-          new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-      rowLp.bottomMargin = dp(4);
-      meterRow.setLayoutParams(rowLp);
-
-      LinearLayout distCol = new LinearLayout(this);
-      distCol.setOrientation(LinearLayout.VERTICAL);
-      LinearLayout.LayoutParams distLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-      distLp.rightMargin = dp(6);
-      distCol.setLayoutParams(distLp);
-      addMeter(distCol, MotoI18n.t("Distance: ") + grouped(mOil.distKm) + " / " + grouped(mIntervalKm) + " km",
-               mOil.progressKm, color);
-
-      LinearLayout timeCol = new LinearLayout(this);
-      timeCol.setOrientation(LinearLayout.VERTICAL);
-      LinearLayout.LayoutParams timeLp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-      timeLp.leftMargin = dp(6);
-      timeCol.setLayoutParams(timeLp);
-      addMeter(timeCol,
-               MotoI18n.t("Time: ") + String.format(Locale.US, "%.1f", mOil.monthsUsed) + " / "
-                   + String.format(Locale.US, "%.1f", (double) mIntervalMonths) + " " + MotoI18n.t("months"),
-               mOil.progressTime, color);
-
-      meterRow.addView(distCol);
-      meterRow.addView(timeCol);
-      card.addView(meterRow);
-
       String last = MotoI18n.t("Last: ") + dateFmt(mOil.lastOil.dateDay);
       String brand = mOil.lastOil.brand;
-      String line = (brand.isEmpty() ? "" : brand + " · ") + volFmt(mOil.lastOil.volumeL) + " · " + last;
-      TextView lastLine = text(line, 13, false, mColors.textDim);
-      lastLine.setPadding(0, dp(10), 0, dp(12));
-      card.addView(lastLine);
+      infoText = (brand.isEmpty() ? "" : brand + " · ") + volFmt(mOil.lastOil.volumeL) + " · " + last;
     }
+
+    LinearLayout bottomRow = new LinearLayout(this);
+    bottomRow.setOrientation(LinearLayout.HORIZONTAL);
+    bottomRow.setGravity(Gravity.CENTER_VERTICAL);
+    LinearLayout.LayoutParams bottomLp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    bottomLp.topMargin = dp(8);
+    bottomRow.setLayoutParams(bottomLp);
+
+    TextView lastLine = text(infoText, 12, false, mColors.textDim);
+    lastLine.setMaxLines(2);
+    lastLine.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    LinearLayout.LayoutParams lastLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    lastLp.rightMargin = dp(8);
+    bottomRow.addView(lastLine, lastLp);
 
     TextView log =
         pillButtonWithIcon(MotoI18n.t("Log Oil Change"), R.drawable.ic_moto_drop, mColors.accent, mColors.onAccent);
     log.setOnClickListener(v -> showOilDialog(null));
-    card.addView(log, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
-
-    TextView settings = text(MotoI18n.t("Reminder settings") + " · "
-                                 + String.format(MotoI18n.t("Every %d km / %d months"), mIntervalKm, mIntervalMonths),
-                             13, false, mColors.textDim);
-    settings.setGravity(Gravity.CENTER);
-    settings.setPadding(0, dp(10), 0, 0);
-    settings.setOnClickListener(v -> showReminderDialog());
-    card.addView(settings);
+    bottomRow.addView(log, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)));
+    card.addView(bottomRow);
     return card;
   }
 
@@ -263,15 +274,15 @@ public final class MotoMaintenanceActivity extends AppCompatActivity
   {
     LinearLayout card = card();
     LinearLayout.LayoutParams cardLp = (LinearLayout.LayoutParams) card.getLayoutParams();
-    cardLp.topMargin = dp(12);
+    cardLp.topMargin = dp(8);
     card.setLayoutParams(cardLp);
 
     LinearLayout head = new LinearLayout(this);
     head.setOrientation(LinearLayout.HORIZONTAL);
     head.setGravity(Gravity.CENTER_VERTICAL);
-    head.addView(icon(R.drawable.ic_moto_fuel, mColors.accent, dp(24)));
+    head.addView(icon(R.drawable.ic_moto_fuel, mColors.accent, dp(22)));
 
-    TextView title = text(MotoI18n.t("Fuel Economy"), 19, true, mColors.text);
+    TextView title = text(MotoI18n.t("Fuel Economy"), 16, true, mColors.text);
     LinearLayout.LayoutParams titleLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
     titleLp.leftMargin = dp(8);
     titleLp.rightMargin = dp(8);
@@ -281,6 +292,8 @@ public final class MotoMaintenanceActivity extends AppCompatActivity
     LinearLayout formatRow = new LinearLayout(this);
     formatRow.setOrientation(LinearLayout.HORIZONTAL);
     formatRow.setGravity(Gravity.CENTER_VERTICAL);
+    formatRow.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(15)));
+    formatRow.setPadding(dp(2), dp(2), dp(2), dp(2));
     formatRow.addView(formatChip("km/L", !mFuelL100, v -> {
       MotoMaintenanceLog.saveFuelFormat(this, false);
       render();
@@ -291,17 +304,31 @@ public final class MotoMaintenanceActivity extends AppCompatActivity
       render();
     });
     LinearLayout.LayoutParams otherLp = (LinearLayout.LayoutParams) other.getLayoutParams();
-    otherLp.leftMargin = dp(6);
+    otherLp.leftMargin = dp(2);
     formatRow.addView(other, otherLp);
 
     head.addView(formatRow);
     card.addView(head);
 
-    TextView caption = text(MotoI18n.t("Average Efficiency"), 13, false, mColors.textDim);
-    caption.setPadding(0, dp(12), 0, 0);
-    card.addView(caption);
+    LinearLayout bottomRow = new LinearLayout(this);
+    bottomRow.setOrientation(LinearLayout.HORIZONTAL);
+    bottomRow.setGravity(Gravity.CENTER_VERTICAL);
+    LinearLayout.LayoutParams bottomLp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    bottomLp.topMargin = dp(8);
+    bottomRow.setLayoutParams(bottomLp);
+
+    LinearLayout statsCol = new LinearLayout(this);
+    statsCol.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout.LayoutParams statsLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    statsLp.rightMargin = dp(8);
+    statsCol.setLayoutParams(statsLp);
+
     String avg = mFuel.avgKmPerL > 0 ? effFmt(mFuel.avgKmPerL) : "—";
-    card.addView(text(avg, 30, true, mColors.text));
+    TextView avgView = text(avg, 24, true, mColors.text);
+    avgView.setMaxLines(1);
+    avgView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    statsCol.addView(avgView);
 
     String lastLine;
     if (mFuel.lastFuel == null)
@@ -309,17 +336,20 @@ public final class MotoMaintenanceActivity extends AppCompatActivity
     else
     {
       Double seg = mFuel.segmentKm.get(mFuel.lastFuel.id);
-      lastLine = MotoI18n.t("Last Refuel: ") + volFmt(mFuel.lastFuel.volumeL)
+      lastLine = MotoI18n.t("Last: ") + volFmt(mFuel.lastFuel.volumeL)
                + (seg != null ? " · " + grouped(seg) + " km" : "") + " · " + dateFmt(mFuel.lastFuel.dateDay);
     }
-    TextView last = text(lastLine, 13, false, mColors.textDim);
-    last.setPadding(0, dp(2), 0, dp(12));
-    card.addView(last);
+    TextView last = text(lastLine, 12, false, mColors.textDim);
+    last.setMaxLines(2);
+    last.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    statsCol.addView(last);
+    bottomRow.addView(statsCol);
 
     TextView log =
         pillButtonWithIcon(MotoI18n.t("Log Refuel"), R.drawable.ic_moto_fuel, mColors.accent, mColors.onAccent);
     log.setOnClickListener(v -> showFuelDialog(null));
-    card.addView(log, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+    bottomRow.addView(log, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38)));
+    card.addView(bottomRow);
     return card;
   }
 
@@ -357,9 +387,24 @@ public final class MotoMaintenanceActivity extends AppCompatActivity
     }
     if (!any)
     {
-      TextView empty = text(MotoI18n.t("No entries yet."), 14, false, mColors.textDim);
-      empty.setPadding(dp(4), dp(16), dp(4), 0);
-      mList.addView(empty);
+      LinearLayout emptyBox = new LinearLayout(this);
+      emptyBox.setOrientation(LinearLayout.VERTICAL);
+      emptyBox.setGravity(Gravity.CENTER_HORIZONTAL);
+      emptyBox.setPadding(dp(12), dp(24), dp(12), dp(12));
+      emptyBox.addView(icon(R.drawable.ic_moto_wrench, mColors.textDim, dp(28)));
+
+      TextView emptyTitle = text(MotoI18n.t("No maintenance entries yet"), 14, true, mColors.text);
+      emptyTitle.setGravity(Gravity.CENTER);
+      emptyTitle.setPadding(0, dp(8), 0, dp(4));
+      emptyBox.addView(emptyTitle);
+
+      TextView emptySub =
+          text(MotoI18n.t("Log oil, fuel, or service notes to track bike health."), 12, false, mColors.textDim);
+      emptySub.setGravity(Gravity.CENTER);
+      emptyBox.addView(emptySub);
+
+      mList.addView(emptyBox, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                                                            ViewGroup.LayoutParams.WRAP_CONTENT));
     }
   }
 
@@ -925,7 +970,7 @@ public final class MotoMaintenanceActivity extends AppCompatActivity
   {
     LinearLayout card = new LinearLayout(this);
     card.setOrientation(LinearLayout.VERTICAL);
-    card.setPadding(dp(16), dp(14), dp(16), dp(14));
+    card.setPadding(dp(14), dp(10), dp(14), dp(10));
     card.setBackground(MotoColors.rounded(mColors.card, dp(18)));
     card.setLayoutParams(
         new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -936,20 +981,22 @@ public final class MotoMaintenanceActivity extends AppCompatActivity
   {
     LinearLayout row = new LinearLayout(this);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setPadding(0, dp(12), 0, dp(6));
-    TextView l = text(label, 15, true, mColors.text);
+    row.setPadding(0, dp(4), 0, dp(4));
+    TextView l = text(label, 12, true, mColors.text);
+    l.setMaxLines(1);
+    l.setEllipsize(android.text.TextUtils.TruncateAt.END);
     l.setLayoutParams(new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
     row.addView(l);
     parent.addView(row);
 
     LinearLayout track = new LinearLayout(this);
     track.setOrientation(LinearLayout.HORIZONTAL);
-    track.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8)));
-    track.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(4)));
+    track.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(5)));
+    track.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(3)));
     track.setClipToOutline(true);
     float p = Math.max(0f, Math.min(1f, progress));
     View fill = new View(this);
-    fill.setBackground(MotoColors.rounded(color, dp(4)));
+    fill.setBackground(MotoColors.rounded(color, dp(3)));
     track.addView(fill, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, p));
     View rest = new View(this);
     track.addView(rest, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f - p));
@@ -969,28 +1016,36 @@ public final class MotoMaintenanceActivity extends AppCompatActivity
   @NonNull
   private TextView pillButtonWithIcon(@NonNull String label, int iconRes, int bg, int fg)
   {
-    TextView b = pillButton(label, bg, fg);
+    TextView b = text(label, 13, true, fg);
+    b.setGravity(Gravity.CENTER);
+    b.setBackground(MotoColors.rounded(bg, dp(19)));
+    b.setPadding(dp(14), 0, dp(14), 0);
+    b.setMaxLines(1);
+    b.setEllipsize(android.text.TextUtils.TruncateAt.END);
     android.graphics.drawable.Drawable d = androidx.core.content.ContextCompat.getDrawable(this, iconRes);
     if (d != null)
     {
       d = d.mutate();
       d.setTint(fg);
-      b.setCompoundDrawablesWithIntrinsicBounds(d, null, null, null);
+      int sz = dp(16);
+      d.setBounds(0, 0, sz, sz);
+      b.setCompoundDrawables(d, null, null, null);
     }
-    b.setCompoundDrawablePadding(dp(10));
+    b.setCompoundDrawablePadding(dp(6));
     return b;
   }
 
   @NonNull
   private TextView chip(@NonNull String label, boolean selected, @NonNull Runnable onClick)
   {
-    TextView c = text(label, 14, true, selected ? mColors.onAccent : mColors.textDim);
-    c.setBackground(MotoColors.rounded(selected ? mColors.accent : mColors.surfaceHigh, dp(16)));
-    c.setPadding(dp(16), dp(8), dp(16), dp(8));
+    int activeBg = (mColors.accent & 0x00FFFFFF) | (mColors.dark ? 0x33000000 : 0x1F000000);
+    TextView c = text(label, 13, selected, selected ? mColors.accent : mColors.textDim);
+    c.setBackground(MotoColors.rounded(selected ? activeBg : mColors.surfaceHigh, dp(14)));
+    c.setPadding(dp(12), dp(6), dp(12), dp(6));
     c.setOnClickListener(v -> onClick.run());
     LinearLayout.LayoutParams lp =
         new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    lp.rightMargin = dp(8);
+    lp.rightMargin = dp(6);
     c.setLayoutParams(lp);
     return c;
   }
@@ -998,12 +1053,13 @@ public final class MotoMaintenanceActivity extends AppCompatActivity
   @NonNull
   private TextView formatChip(@NonNull String label, boolean selected, @NonNull View.OnClickListener onClick)
   {
-    TextView c = text(label, 13, true, selected ? mColors.onAccent : mColors.textDim);
-    c.setBackground(MotoColors.rounded(selected ? mColors.accent : mColors.surfaceHigh, dp(14)));
-    c.setPadding(dp(14), dp(7), dp(14), dp(7));
+    TextView c = text(label, 12, selected, selected ? mColors.text : mColors.textDim);
+    c.setGravity(Gravity.CENTER);
+    if (selected)
+      c.setBackground(MotoColors.rounded(mColors.card, dp(13)));
+    c.setPadding(dp(10), 0, dp(10), 0);
     c.setOnClickListener(onClick);
-    c.setLayoutParams(
-        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    c.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(26)));
     return c;
   }
 

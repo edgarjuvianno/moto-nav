@@ -47,8 +47,9 @@ RYDNEX turns a spare Android phone into a dashboard for your motorcycle. It runs
 - Splash animation on start and every time the screen turns on, with your own artwork if you like (see [Custom splash](#custom-splash))
 - Heat warning when the battery or CPU gets too hot
 - Trip history
+- Maintenance & fuel economy log: accessible directly from the Menu with distance/time oil-change reminders and a check-engine indicator
 - Optional persistent data keeps downloaded maps, trips, bookmarks and saved places across reinstalls (Settings → Setup → Persistent Data; asks for all-files access)
-- Settings → Storage shows disk usage for maps, trips, voices, cache and backup folders, with one-tap clearing for cache and backups
+- Settings → Storage shows a compact disk-usage breakdown for Maps, Voices, Trips & logs, Temp cache and Backup, with `Clear cache`, `Clear log` and `Clear backup` actions
 
 **Phone link (RYDNEX LINK)**
 - A companion app for your main phone links to the head unit over encrypted Bluetooth

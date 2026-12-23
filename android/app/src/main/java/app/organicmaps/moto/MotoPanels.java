@@ -168,6 +168,7 @@ final class MotoPanels implements SearchListener
   private LinearLayout mResults;
   @Nullable
   private TextView mStatus;
+  private LinearLayout mLoading;
   private boolean mCategory;
   private long mSearchStamp;
   private boolean mListening = true;
@@ -465,6 +466,15 @@ final class MotoPanels implements SearchListener
       case WEATHER -> buildWeather();
       default -> new View(mActivity);
     };
+    if (mMode == Mode.SAVED)
+    {
+      LinearLayout wrap = new LinearLayout(mActivity);
+      wrap.setOrientation(LinearLayout.VERTICAL);
+      wrap.addView(savedHeader());
+      content.setPadding(content.getPaddingLeft(), dp(6), content.getPaddingRight(), content.getPaddingBottom());
+      wrap.addView(content, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+      content = wrap;
+    }
     mRoot.addView(content, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                                                         ViewGroup.LayoutParams.MATCH_PARENT));
   }
@@ -605,7 +615,8 @@ final class MotoPanels implements SearchListener
   @NonNull
   private View hourRow(@NonNull id.moto.link.protocol.Messages.Weather.Hour h, boolean hot, boolean dark)
   {
-    int accent = dark ? 0xFF8FC2FF : 0xFF0B3D91;
+    // The card is blue in both themes, so the highlight is white-on-blue rather than theme-tinted.
+    int accent = 0xFFFFFFFF;
     LinearLayout row = new LinearLayout(mActivity);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
@@ -614,7 +625,7 @@ final class MotoPanels implements SearchListener
     {
       android.graphics.drawable.LayerDrawable bg =
           new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[] {
-              MotoColors.rounded(0x1FFFFFFF, dp(12)), MotoColors.rounded(accent, dp(2))});
+              MotoColors.rounded(0x2EFFFFFF, dp(12)), MotoColors.rounded(accent, dp(2))});
       bg.setLayerWidth(1, dp(3));
       bg.setLayerInset(1, 0, dp(8), 0, dp(8));
       row.setBackground(bg);
@@ -642,9 +653,9 @@ final class MotoPanels implements SearchListener
     row.addView(temp, new LinearLayout.LayoutParams(dp(46), ViewGroup.LayoutParams.WRAP_CONTENT));
     int pct = Math.max(0, Math.min(100, h.pop));
     LinearLayout bar = new LinearLayout(mActivity);
-    bar.setBackground(MotoColors.rounded(0x1FFFFFFF, dp(3)));
+    bar.setBackground(MotoColors.rounded(0x40FFFFFF, dp(3)));
     View fill = new View(mActivity);
-    fill.setBackground(MotoColors.rounded(hot ? accent : 0xB3FFFFFF, dp(3)));
+    fill.setBackground(MotoColors.rounded(hot ? accent : 0xCCFFFFFF, dp(3)));
     bar.addView(fill, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, pct));
     bar.addView(new View(mActivity), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 100 - pct));
     bar.setWeightSum(100);
@@ -696,6 +707,8 @@ final class MotoPanels implements SearchListener
 
     HorizontalScrollView chipScroll = new HorizontalScrollView(mActivity);
     chipScroll.setHorizontalScrollBarEnabled(false);
+    chipScroll.setHorizontalFadingEdgeEnabled(true);
+    chipScroll.setFadingEdgeLength(dp(24));
     LinearLayout chips = new LinearLayout(mActivity);
     chips.setOrientation(LinearLayout.HORIZONTAL);
     for (String[] cat : mPickStop ? STOP_CATEGORIES : CATEGORIES)
@@ -704,11 +717,10 @@ final class MotoPanels implements SearchListener
       chip.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
       chip.setText(MotoI18n.t(cat[0]));
       chip.setGravity(Gravity.CENTER);
-      chip.setPadding(dp(10), 0, dp(14), 0);
+      chip.setPadding(dp(12), 0, dp(14), 0);
       android.graphics.drawable.GradientDrawable chipBg = new android.graphics.drawable.GradientDrawable();
-      chipBg.setCornerRadius(dp(16));
-      chipBg.setColor(c.card);
-      chipBg.setStroke(Math.max(1, dp(1)), (c.textDim & 0x00FFFFFF) | 0x55000000);
+      chipBg.setCornerRadius(dp(19));
+      chipBg.setColor(c.surfaceHigh);
       chip.setBackground(chipBg);
       int[] style = categoryStyle(cat[0]);
       android.graphics.drawable.Drawable icon = tinted(style[0], style[1]);
@@ -719,7 +731,7 @@ final class MotoPanels implements SearchListener
         chip.setCompoundDrawablePadding(dp(6));
       }
       chip.setOnClickListener(v -> setQuery(cat[1], true));
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32));
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(38));
       lp.rightMargin = dp(6);
       chips.addView(chip, lp);
     }
@@ -737,6 +749,13 @@ final class MotoPanels implements SearchListener
     slp.topMargin = dp(10);
     col.addView(mStatus, slp);
 
+    mLoading = buildLoading(c);
+    mLoading.setVisibility(View.GONE);
+    LinearLayout.LayoutParams llp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    llp.topMargin = dp(10);
+    col.addView(mLoading, llp);
+
     ScrollView scroll = new ScrollView(mActivity);
     mResults = new LinearLayout(mActivity);
     mResults.setOrientation(LinearLayout.VERTICAL);
@@ -747,6 +766,40 @@ final class MotoPanels implements SearchListener
     col.addView(scroll, rlp);
     renderResults();
     return col;
+  }
+
+  @NonNull
+  private LinearLayout buildLoading(@NonNull MotoColors c)
+  {
+    LinearLayout box = new LinearLayout(mActivity);
+    box.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout line = new LinearLayout(mActivity);
+    line.setGravity(Gravity.CENTER_VERTICAL);
+    line.setPadding(dp(4), 0, 0, 0);
+    android.widget.ProgressBar spinner = new android.widget.ProgressBar(mActivity);
+    spinner.setIndeterminate(true);
+    spinner.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(c.accent));
+    line.addView(spinner, new LinearLayout.LayoutParams(dp(18), dp(18)));
+    TextView label = text(SMALL_SP + 1, false, c.textDim);
+    label.setText(MotoI18n.t("Searching maps…"));
+    label.setPadding(dp(8), 0, 0, 0);
+    line.addView(label);
+    box.addView(line);
+    for (int i = 0; i < 2; ++i)
+    {
+      View card = new View(mActivity);
+      card.setBackground(MotoColors.rounded(c.surfaceHigh, dp(12)));
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+      lp.topMargin = dp(6);
+      box.addView(card, lp);
+    }
+    return box;
+  }
+
+  private void setLoading(boolean loading)
+  {
+    if (mLoading != null)
+      mLoading.setVisibility(loading ? View.VISIBLE : View.GONE);
   }
 
   private void ensureQuery()
@@ -804,6 +857,7 @@ final class MotoPanels implements SearchListener
     {
       mLastResults = null;
       SearchEngine.INSTANCE.cancel();
+      setLoading(false);
       renderResults();
       mQuery.requestFocus();
       mQuery.post(this::showKeyboard);
@@ -831,6 +885,7 @@ final class MotoPanels implements SearchListener
     {
       mLastResults = null;
       SearchEngine.INSTANCE.cancel();
+      setLoading(false);
       renderResults();
       return;
     }
@@ -844,7 +899,8 @@ final class MotoPanels implements SearchListener
     boolean started = SearchEngine.INSTANCE.searchInteractive(
         query, mCategory, mCategory ? "en" : Language.getKeyboardLocale(mActivity), mSearchStamp, true, loc != null,
         loc != null ? loc.getLatitude() : 0, loc != null ? loc.getLongitude() : 0);
-    setStatus(started ? MotoI18n.t("Searching…") : MotoI18n.t("Search unavailable"));
+    setStatus(started ? "" : MotoI18n.t("Search unavailable"));
+    setLoading(started && (mLastResults == null || mLastResults.length == 0));
   }
 
   private void setStatus(@NonNull String status)
@@ -861,6 +917,7 @@ final class MotoPanels implements SearchListener
     SearchEngine.INSTANCE.removeListener(this);
     SearchEngine.INSTANCE.cancel();
     mLastResults = null;
+    setLoading(false);
     mListening = false;
     if (mQuery != null)
       mQuery.setText("");
@@ -873,6 +930,7 @@ final class MotoPanels implements SearchListener
     if (timestamp != mSearchStamp)
       return;
     mLastResults = results;
+    setLoading(false);
     renderResults();
   }
 
@@ -881,6 +939,7 @@ final class MotoPanels implements SearchListener
   {
     if (timestamp != mSearchStamp)
       return;
+    setLoading(false);
     setStatus(mLastResults == null || mLastResults.length == 0 ? MotoI18n.t("No places found") : "");
   }
 
@@ -1216,22 +1275,41 @@ final class MotoPanels implements SearchListener
   @NonNull
   private View emptyTrips()
   {
+    return emptyState(app.organicmaps.R.drawable.ic_moto_route, MotoI18n.t("No saved trips yet"),
+                      MotoI18n.t("Plan one here, import a .gpx file, or send one from RYDNEX LINK."));
+  }
+
+  @NonNull
+  private View emptyState(int iconRes, @NonNull String title, @Nullable String sub)
+  {
     MotoColors c = mHost.colors();
     LinearLayout box = new LinearLayout(mActivity);
     box.setOrientation(LinearLayout.VERTICAL);
     box.setGravity(Gravity.CENTER);
     box.setPadding(dp(16), 0, dp(16), 0);
+    android.graphics.drawable.Drawable ico = tinted(iconRes, c.textDim);
+    if (ico != null)
+    {
+      ImageView iv = new ImageView(mActivity);
+      iv.setImageDrawable(ico);
+      LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(dp(28), dp(28));
+      ilp.bottomMargin = dp(8);
+      box.addView(iv, ilp);
+    }
     TextView t = text(BODY_SP, true, c.text);
-    t.setText(MotoI18n.t("No saved trips yet"));
+    t.setText(title);
     t.setGravity(Gravity.CENTER);
     box.addView(t);
-    TextView s = text(SMALL_SP, false, c.textDim);
-    s.setText(MotoI18n.t("Plan one here, import a .gpx file, or send one from RYDNEX LINK."));
-    s.setGravity(Gravity.CENTER);
-    LinearLayout.LayoutParams slp =
-        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    slp.topMargin = dp(4);
-    box.addView(s, slp);
+    if (sub != null)
+    {
+      TextView s = text(SMALL_SP, false, c.textDim);
+      s.setText(sub);
+      s.setGravity(Gravity.CENTER);
+      LinearLayout.LayoutParams slp =
+          new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      slp.topMargin = dp(4);
+      box.addView(s, slp);
+    }
     return box;
   }
 
@@ -2331,66 +2409,101 @@ final class MotoPanels implements SearchListener
     return mMode == Mode.SAVED && !mSavedTrips;
   }
 
-  // A full screen of its own: MotoBar hides the dock and shows mHeader.
+  // Saved and Trips live in the floating side panel, so the dock and map stay put.
   boolean isScreen()
   {
-    return mMode == Mode.SAVED;
+    return false;
   }
 
+  // The full-screen header is unused now; the controls sit at the top of the panel (savedHeader).
   private void renderHeader()
   {
     mHeader.removeAllViews();
-    if (!isScreen())
-    {
-      mHeader.setVisibility(View.GONE);
-      return;
-    }
+    mHeader.setVisibility(View.GONE);
+  }
+
+  @NonNull
+  private View savedHeader()
+  {
     MotoColors c = mHost.colors();
     boolean editing = mSavedTrips && mTripEdit != EDIT_NONE;
-    if (editing)
+    LinearLayout head = new LinearLayout(mActivity);
+    head.setOrientation(LinearLayout.HORIZONTAL);
+    head.setGravity(Gravity.CENTER_VERTICAL);
+    head.setPadding(dp(10), dp(10), dp(10), 0);
+    if (editing || mImport != null)
     {
       TextView cancel = text(14, true, c.text);
       cancel.setText(MotoI18n.t("Cancel"));
       cancel.setGravity(Gravity.CENTER);
-      cancel.setPadding(dp(16), dp(10), dp(16), dp(10));
-      cancel.setBackground(MotoColors.rounded(c.pill, dp(18)));
-      cancel.setOnClickListener(v -> cancelTripEdit());
-      mHeader.addView(cancel);
-    }
-    else
-    {
-      mHeader.addView(MotoColors.backButton(mActivity, c.pill, c.text, v -> {
-        if (mSavedTrips && mImport != null)
-          cancelImport();
+      cancel.setPadding(dp(14), 0, dp(14), 0);
+      cancel.setBackground(MotoColors.rounded(c.pill, dp(21)));
+      cancel.setOnClickListener(v -> {
+        if (editing)
+          cancelTripEdit();
         else
-          backFromSaved();
-      }), MotoColors.backParams(mActivity));
-    }
-    TextView t = text(22, true, c.text);
-    t.setText(!mSavedTrips                  ? MotoI18n.t("Bookmarks")
-              : mImport != null && !editing ? MotoI18n.t("Import trip")
-              : mTripEdit == EDIT_TRIP      ? MotoI18n.t("Edit trip")
-              : mTripEdit == EDIT_NEW       ? MotoI18n.t("New trip")
-                                            : MotoI18n.t("Trip planner"));
-    t.setPadding(dp(12), 0, 0, 0);
-    mHeader.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-    if (editing)
-    {
-      TextView save = pill(MotoI18n.t("✓  Save"), true);
-      save.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-      boolean ready = !mDraft.isEmpty();
-      save.setAlpha(ready ? 1f : 0.45f);
-      save.setOnClickListener(v -> {
-        if (!mDraft.isEmpty())
-          saveTripEdit();
+          cancelImport();
       });
-      mHeader.addView(save, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)));
+      head.addView(cancel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)));
+      TextView t = text(BODY_SP, true, c.text);
+      t.setText(mTripEdit == EDIT_TRIP  ? MotoI18n.t("Edit trip")
+                : mTripEdit == EDIT_NEW ? MotoI18n.t("New trip")
+                                        : MotoI18n.t("Import trip"));
+      t.setSingleLine(true);
+      t.setEllipsize(TextUtils.TruncateAt.END);
+      t.setGravity(Gravity.CENTER);
+      head.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+      if (editing)
+      {
+        TextView save = pill(MotoI18n.t("✓  Save"), true);
+        save.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        save.setBackground(MotoColors.rounded(c.accent, dp(21)));
+        save.setAlpha(mDraft.isEmpty() ? 0.45f : 1f);
+        save.setOnClickListener(v -> {
+          if (!mDraft.isEmpty())
+            saveTripEdit();
+        });
+        head.addView(save, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(42)));
+      }
+      return head;
     }
-    LinearLayout.LayoutParams slp =
-        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-    slp.leftMargin = dp(20);
-    mHeader.addView(new MotoHeaderStatus(mActivity, c), slp);
-    mHeader.setVisibility(View.VISIBLE);
+    head.addView(backButton(this::backFromSaved, c.pill, c.text), new LinearLayout.LayoutParams(dp(42), dp(42)));
+    LinearLayout tabs = new LinearLayout(mActivity);
+    tabs.setOrientation(LinearLayout.HORIZONTAL);
+    tabs.setBackground(MotoColors.rounded(c.surfaceHigh, dp(21)));
+    tabs.setPadding(dp(3), dp(3), dp(3), dp(3));
+    for (int i = 0; i < 2; ++i)
+    {
+      boolean trips = i == 1;
+      boolean active = trips == mSavedTrips;
+      LinearLayout tab = new LinearLayout(mActivity);
+      tab.setOrientation(LinearLayout.HORIZONTAL);
+      tab.setGravity(Gravity.CENTER);
+      tab.setClickable(true);
+      if (active)
+        tab.setBackground(MotoColors.rounded(c.accent, dp(18)));
+      ImageView icon = new ImageView(mActivity);
+      icon.setImageDrawable(
+          tinted(trips ? app.organicmaps.R.drawable.ic_moto_route : app.organicmaps.R.drawable.ic_moto_star,
+                 active ? c.onAccent : c.text));
+      tab.addView(icon, new LinearLayout.LayoutParams(dp(15), dp(15)));
+      TextView label = text(14, true, active ? c.onAccent : c.text);
+      label.setText(MotoI18n.t(trips ? "Trips" : "Saved"));
+      label.setSingleLine(true);
+      LinearLayout.LayoutParams llp =
+          new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+      llp.leftMargin = dp(6);
+      tab.addView(label, llp);
+      tab.setOnClickListener(v -> {
+        if (trips != mSavedTrips)
+          openSaved(trips);
+      });
+      tabs.addView(tab, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+    }
+    LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+    tlp.leftMargin = dp(8);
+    head.addView(tabs, tlp);
+    return head;
   }
 
   @NonNull
@@ -2407,9 +2520,8 @@ final class MotoPanels implements SearchListener
       list.addView(bookmarkRow(p, distanceTo(loc, p.lat, p.lon), p.nickname.equals(mSelectedPlace)), rowParams());
     if (places.isEmpty())
     {
-      TextView empty = text(BODY_SP, false, c.textDim);
-      empty.setText(MotoI18n.t("No bookmarks yet"));
-      list.addView(empty);
+      list.addView(emptyState(app.organicmaps.R.drawable.ic_moto_star_outline, MotoI18n.t("No bookmarks yet"), null),
+                   new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(220)));
     }
     scroll.addView(
         list, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -2839,6 +2951,41 @@ final class MotoPanels implements SearchListener
   }
 
   @NonNull
+  private View infoTile(@NonNull String value, @NonNull String label, int valueColor)
+  {
+    MotoColors c = mHost.colors();
+    LinearLayout tile = new LinearLayout(mActivity);
+    tile.setOrientation(LinearLayout.VERTICAL);
+    tile.setPadding(dp(10), dp(8), dp(10), dp(8));
+    tile.setBackground(MotoColors.rounded(c.surfaceHigh, dp(12)));
+    TextView v = text(BODY_SP, true, valueColor);
+    v.setText(value);
+    v.setSingleLine(true);
+    v.setEllipsize(TextUtils.TruncateAt.END);
+    tile.addView(v);
+    TextView l = text(SMALL_SP - 1, false, c.textDim);
+    l.setText(label);
+    tile.addView(l);
+    return tile;
+  }
+
+  // Opens the trip planner with this place as the destination.
+  private void planTripTo(@NonNull MapObject p, @NonNull String title)
+  {
+    mFromSearch = false;
+    mPickStop = false;
+    stopSearch();
+    MotoTripPlans.Waypoint w =
+        new MotoTripPlans.Waypoint(title, p.getLat(), p.getLon(), false, MotoStopTypes.near(p.getLat(), p.getLon()));
+    mLocalPlace = false;
+    mPlace = null;
+    mActivity.closePlacePage();
+    openSaved(true);
+    mFromMenu = false;
+    openEditor(EDIT_NEW, "", null, List.of(w));
+  }
+
+  @NonNull
   private View buildPlace()
   {
     MotoColors c = mHost.colors();
@@ -2857,12 +3004,27 @@ final class MotoPanels implements SearchListener
     body.setOrientation(LinearLayout.VERTICAL);
     Location loc = MwmApplication.from(mActivity).getLocationHelper().getSavedLocation();
     String dist = distanceTo(loc, p.getLat(), p.getLon());
-    if (!dist.isEmpty())
+    String coords = String.format(Locale.US, "%.5f, %.5f", p.getLat(), p.getLon());
+    LinearLayout tiles = new LinearLayout(mActivity);
+    tiles.setOrientation(LinearLayout.HORIZONTAL);
+    String bearing;
+    if (loc != null)
     {
-      TextView d = text(TITLE_SP + 2, true, c.accent);
-      d.setText(dist);
-      body.addView(d);
+      Location target = new Location("");
+      target.setLatitude(p.getLat());
+      target.setLongitude(p.getLon());
+      int deg = (((int) Math.round(loc.bearingTo(target))) % 360 + 360) % 360;
+      String[] rose = {"N", "NE", "E", "SE", "S", "SW", "W", "NW"};
+      bearing = rose[((deg + 22) / 45) % 8] + " · " + deg + "°";
     }
+    else
+      bearing = "—";
+    tiles.addView(infoTile(dist.isEmpty() ? "—" : dist, MotoI18n.t("Distance"), c.accent),
+                  new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    LinearLayout.LayoutParams brlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    brlp.leftMargin = dp(6);
+    tiles.addView(infoTile(bearing, MotoI18n.t("Bearing"), c.text), brlp);
+    body.addView(tiles);
     String address = p.getAddress();
     if (address != null && !address.isEmpty())
     {
@@ -2870,9 +3032,23 @@ final class MotoPanels implements SearchListener
       a.setText(address);
       LinearLayout.LayoutParams lp =
           new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-      lp.topMargin = dp(6);
+      lp.topMargin = dp(10);
       body.addView(a, lp);
     }
+    LinearLayout coordCard = new LinearLayout(mActivity);
+    coordCard.setOrientation(LinearLayout.VERTICAL);
+    coordCard.setPadding(dp(12), dp(8), dp(12), dp(8));
+    coordCard.setBackground(MotoColors.rounded(c.surfaceHigh, dp(12)));
+    TextView cl = text(SMALL_SP - 1, false, c.textDim);
+    cl.setText(MotoI18n.t("Coordinates"));
+    coordCard.addView(cl);
+    TextView cc = text(SMALL_SP, false, c.text);
+    cc.setText(coords);
+    coordCard.addView(cc);
+    LinearLayout.LayoutParams cclp =
+        new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+    cclp.topMargin = dp(8);
+    body.addView(coordCard, cclp);
     scroll.addView(
         body, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
     LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
@@ -2891,6 +3067,14 @@ final class MotoPanels implements SearchListener
       save.setOnClickListener(v -> mHost.savePlace(placeTitle, p.getLat(), p.getLon()));
       buttons.addView(save, new LinearLayout.LayoutParams(0, dp(BUTTON_DP), 1f));
     }
+    if (!planning)
+    {
+      TextView plan = button("+ " + MotoI18n.t("Plan"), false);
+      plan.setOnClickListener(v -> planTripTo(p, placeTitle));
+      LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(0, dp(BUTTON_DP), 1f);
+      plp.leftMargin = dp(8);
+      buttons.addView(plan, plp);
+    }
     TextView go = button(planning ? MotoI18n.t("Add stop") : MotoI18n.t("Start"), true);
     go.setOnClickListener(v -> {
       mFromSearch = false;
@@ -2905,7 +3089,7 @@ final class MotoPanels implements SearchListener
       else
         mActivity.startLocationToPoint(p);
     });
-    LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(0, dp(BUTTON_DP), 2f);
+    LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(0, dp(BUTTON_DP), planning ? 2f : 1.35f);
     if (!navigating)
       glp.leftMargin = dp(8);
     buttons.addView(go, glp);

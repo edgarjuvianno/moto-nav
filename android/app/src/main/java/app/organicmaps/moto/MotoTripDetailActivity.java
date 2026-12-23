@@ -4,13 +4,13 @@ import android.graphics.Typeface;
 import android.os.Bundle;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
-import android.view.View;
-import androidx.appcompat.app.AlertDialog;
 import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
@@ -30,7 +30,8 @@ public final class MotoTripDetailActivity extends AppCompatActivity
 
   private int dp(int value)
   {
-    return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
+    return Math.round(
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value, getResources().getDisplayMetrics()));
   }
 
   @Override
@@ -111,10 +112,13 @@ public final class MotoTripDetailActivity extends AppCompatActivity
     left.addView(tileRow(tile(MotoI18n.t("Distance"), String.format(Locale.US, "%.1f", trip.meters / 1000), "km"),
                          tile(MotoI18n.t("Riding time"), String.valueOf(Math.round(trip.movingMs / 60_000.0)), "min"),
                          tile(MotoI18n.t("Average"), String.valueOf(Math.round(trip.avgKmh())), "km/h")));
-    left.addView(tileRow(tile(MotoI18n.t("Top speed"), String.valueOf(Math.round(trip.maxKmh)), "km/h"),
-                         tile(MotoI18n.t("Climb"), Float.isNaN(climb) ? "–" : "+" + Math.round(climb), "m"),
-                         tile(MotoI18n.t("Max lean L/R"), Float.isNaN(leanL) ? "–" : Math.round(leanL) + "°" + (Float.isNaN(leanR) ? "" : "/" + Math.round(leanR) + "°"),
-                              "")));
+    left.addView(tileRow(
+        tile(MotoI18n.t("Top speed"), String.valueOf(Math.round(trip.maxKmh)), "km/h"),
+        tile(MotoI18n.t("Climb"), Float.isNaN(climb) ? "–" : "+" + Math.round(climb), "m"),
+        tile(MotoI18n.t("Max lean L/R"),
+             Float.isNaN(leanL) ? "–"
+                                : Math.round(leanL) + "°" + (Float.isNaN(leanR) ? "" : "/" + Math.round(leanR) + "°"),
+             "")));
     LinearLayout.LayoutParams leftLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.4f);
     leftLp.rightMargin = dp(8);
     body.addView(left, leftLp);
@@ -132,7 +136,8 @@ public final class MotoTripDetailActivity extends AppCompatActivity
     clp.topMargin = dp(6);
     if (series == null)
     {
-      TextView none = text(MotoI18n.t("Charts are recorded for trips ridden from v1.10 on."), 15, false, mColors.textDim);
+      TextView none =
+          text(MotoI18n.t("Charts are recorded for trips ridden from v1.10 on."), 15, false, mColors.textDim);
       none.setGravity(Gravity.CENTER);
       right.addView(none, clp);
     }
@@ -158,15 +163,20 @@ public final class MotoTripDetailActivity extends AppCompatActivity
     }
     tabs.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
     TextView delete = text(MotoI18n.t("Delete trip"), 13, true, mColors.accent);
-    delete.setPadding(dp(8), dp(6), dp(4), dp(6));
-    delete.setOnClickListener(v -> new AlertDialog.Builder(this)
-                                        .setMessage(MotoI18n.t("Delete this trip?"))
-                                        .setPositiveButton(MotoI18n.t("Delete"), (d, w) -> {
-                                          MotoTrips.get(this).delete(shown);
-                                          finish();
-                                        })
-                                        .setNegativeButton(MotoI18n.t("Cancel"), null)
-                                        .show());
+    delete.setGravity(Gravity.CENTER);
+    delete.setMinHeight(dp(36));
+    delete.setPadding(dp(14), 0, dp(14), 0);
+    delete.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(18)));
+    delete.setOnClickListener(v
+                              -> new AlertDialog.Builder(this)
+                                     .setMessage(MotoI18n.t("Delete this trip?"))
+                                     .setPositiveButton(MotoI18n.t("Delete"),
+                                                        (d, w) -> {
+                                                          MotoTrips.get(this).delete(shown);
+                                                          finish();
+                                                        })
+                                     .setNegativeButton(MotoI18n.t("Cancel"), null)
+                                     .show());
     tabs.addView(delete);
     body.addView(right, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.6f));
 

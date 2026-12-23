@@ -97,10 +97,12 @@ Kalimat pendek dan jelas paling mudah dikenali. Kata seperti "nearest" atau "nea
 
 ## 6. Tempat tersimpan
 
+Bookmarks dan Trip planner kini tampil sebagai **floating left panel** di atas peta penuh dengan tab switcher cepat **`Saved | Trips`**:
+
 - **Simpan lokasi sekarang:** tekan ⭐ → **Save my current location**.
-- **Simpan tempat:** ketuk tempat di peta atau di hasil pencarian, lalu tekan **☆ Save**.
+- **Simpan tempat:** ketuk tempat di peta atau di hasil pencarian, lalu tekan **☆ Save**. Preview tempat juga menampilkan jarak dan arah kompas (**Bearing**), serta tombol **`+ Plan`** untuk langsung merencanakan rute multi-stop ke titik tersebut.
 - Beri nama panggilan pendek yang gampang diucapkan, misalnya **home**, **office**, atau **gym**. Lalu bilang "take me home" atau "navigate to office".
-- **Hapus:** buka menu aplikasi → **Bookmarks**, ketuk tempatnya, lalu tekan **Delete**.
+- **Hapus:** buka **Saved** (⭐ atau menu aplikasi → **Bookmarks**), ketuk tempatnya, lalu tekan **Delete**.
 
 ## 7. Menghubungkan HP utama (RYDNEX LINK)
 
@@ -173,11 +175,18 @@ Saat kontak dimatikan, RYDNEX mengirim lokasi parkir ke ponsel. RYDNEX LINK mena
 
 ### Trip planner
 
-Rencanakan perjalanan dengan beberapa stop, simpan, lalu mulai kapan saja. Buka menu → **Trip planner**.
+Rencanakan perjalanan dengan beberapa stop, simpan, lalu mulai kapan saja. Buka menu → **Trip planner** (atau geser ke tab **Trips** di floating left panel **`Saved | Trips`** di atas peta penuh). Kamu juga bisa menekan **`+ Plan`** di preview tempat mana pun di peta untuk langsung merencanakan rute ke titik tersebut.
 
 - **Trip baru:** tekan **+ New trip**, pilih tujuan, lalu tambah stop lewat pencarian, ketuk peta, atau dari tempat tersimpan. Geser **≡** untuk mengubah urutan stop. Tekan **Save trip**.
 - **Jalankan trip:** ketuk tombol merah di sebuah trip. Ketuk trip-nya untuk melihat rutenya dulu, lalu **Ride**.
 - **Ubah atau hapus:** ketuk sebuah trip, lalu tombol pensil atau tempat sampah.
+
+### Maintenance & fuel log
+
+Buka **Menu → Maintenance** untuk memantau perawatan motor:
+- **Ganti oli:** catat penggantian oli dengan pengingat berbasis jarak atau hari; indikator check-engine tampil di status bar saat servis jatuh tempo.
+- **Konsumsi BBM:** tekan **Log Refuel** untuk mencatat pengisian BBM dan memantau konsumsi dalam `km/L` atau `L/100 km`.
+- **Catatan servis:** simpan catatan servis, penggantian part, dan perbaikan di daftar riwayat.
 
 ### Import file GPX
 
@@ -218,9 +227,10 @@ Halaman-halamannya ada di kiri:
 - **Setup:** langkah yang masih dibutuhkan, dan fitur opsional yang bisa dinyalakan atau dimatikan.
 - **Phone link:** HP yang sedang dipakai dengan **Find phone**, **Rename**, dan **Forget**, semua HP yang pernah di-pairing, dan **+ Pair a phone**. Lihat bagian 7.
 - **Voice:** suara panduan (download, pakai, **Test**, kecepatan, dan nama jalan) serta voice input: tombol perintah suara, model Whisper, dan tombol intercom.
-- **Ride:** otomatis ikut kunci kontak dan **Hide system pop-ups** (keduanya butuh root, lihat di bawah), plus trip minggu ini. **Hide system pop-ups** menyembunyikan pop-up notifikasi Android di atas peta; RYDNEX tetap menampilkannya lewat banner sendiri. Suara dan panel notifikasi tidak berubah.
+- **Ride:** kini khusus fitur berbasis root — otomatis ikut kunci kontak (**Follow the ignition**) dan **Hide system pop-ups** — serta otomatis disembunyikan pada build non-root, karena **Trips** dan **Maintenance** sudah berada langsung di Bento **Menu**. **Hide system pop-ups** menyembunyikan pop-up notifikasi Android di atas peta; RYDNEX tetap menampilkannya lewat banner sendiri. Suara dan panel notifikasi tidak berubah.
 - **Display:** **Theme**: **Auto** mengikuti sensor cahaya; bisa juga dipaksa **Light** atau **Dark**. **Falling petals** menambahkan kelopak bunga di atas splash milikmu. **Splash**: ketuk gambar Light atau Dark untuk memilih foto sendiri, misalnya foto motormu; **Preview** untuk mencoba dan **Use default** untuk kembali ke bawaan.
 - **Maps:** peta dunia (selalu dibutuhkan) dan Indonesia per pulau. Tekan **Download** di sebelah pulau, tombol update merah kalau ada update, atau ikon tempat sampah untuk menghapus. Ketuk pulau untuk memilih bagian tertentu saja. **Light map** mematikan gedung 3D, dan **Auto update** meng-update peta lewat Wi-Fi saat tidak riding.
+- **Storage:** ringkasan penggunaan ruang tersegmentasi untuk **Maps**, **Voices**, **Trips & logs**, **Temp cache**, dan **Backup**, dengan tombol **Clear cache**, **Clear log**, dan **Clear backup**.
 - **About:** versi app, **Check again** untuk cek update, dan status perangkat: baterai, suhu, memori, dan penyimpanan. Kotaknya berubah kuning kalau panas atau hampir habis.
 
 **Peringatan panas** muncul saat baterai HP head unit mencapai 43 °C atau CPU 80 °C. Tutup dengan ✕; peringatan juga hilang sendiri setelah HP dingin. Kalau sering muncul, beri peneduh atau istirahatkan HP sebentar.

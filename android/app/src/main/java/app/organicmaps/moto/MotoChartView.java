@@ -221,6 +221,7 @@ final class MotoChartView extends View
     canvas.drawText(time(n - 1), right, timeY, mLabel);
 
     // One averaged point per ~2 dp column; gaps (NaN) break the line.
+    // Buckets containing hiIndex/loIndex preserve the exact extreme point(s) so the peak dot never floats.
     int columns = Math.max(1, Math.min(n, (int) ((right - left) / dp(2))));
     mPath.reset();
     mArea.reset();
@@ -229,16 +230,15 @@ final class MotoChartView extends View
     for (int c = 0; c < columns; c++)
     {
       int from = (int) ((long) c * n / columns);
-      int to = Math.max(from + 1, (int) ((long) (c + 1) * n / columns));
+      int to = Math.min(n, Math.max(from + 1, (int) ((long) (c + 1) * n / columns)));
       float sum = 0;
       int count = 0;
-      for (int i = from; i < Math.min(to, n); i++)
+      for (int i = from; i < to; i++)
         if (!Float.isNaN(mValues[i]))
         {
           sum += mValues[i];
           count++;
         }
-      float x = left + (columns == 1 ? 0.5f : c / (float) (columns - 1)) * (right - left);
       if (count == 0)
       {
         if (open)
@@ -246,20 +246,45 @@ final class MotoChartView extends View
         open = false;
         continue;
       }
-      float py = y(sum / count, lo, hi, top, bottom);
-      if (!open)
+      boolean hasHi = hiIndex >= from && hiIndex < to;
+      boolean hasLo = loIndex >= from && loIndex < to && loIndex != hiIndex;
+      int pts = (hasHi && hasLo) ? 2 : 1;
+      for (int p = 0; p < pts; p++)
       {
-        mPath.moveTo(x, py);
-        mArea.moveTo(x, baseY);
-        mArea.lineTo(x, py);
-        open = true;
+        float px;
+        float val;
+        if (hasHi && hasLo)
+        {
+          int idx = p == 0 ? Math.min(hiIndex, loIndex) : Math.max(hiIndex, loIndex);
+          px = xOf(idx, left, right);
+          val = mValues[idx];
+        }
+        else if (hasHi || hasLo)
+        {
+          int idx = hasHi ? hiIndex : loIndex;
+          px = xOf(idx, left, right);
+          val = mValues[idx];
+        }
+        else
+        {
+          px = left + (columns == 1 ? 0.5f : c / (float) (columns - 1)) * (right - left);
+          val = sum / count;
+        }
+        float py = y(val, lo, hi, top, bottom);
+        if (!open)
+        {
+          mPath.moveTo(px, py);
+          mArea.moveTo(px, baseY);
+          mArea.lineTo(px, py);
+          open = true;
+        }
+        else
+        {
+          mPath.lineTo(px, py);
+          mArea.lineTo(px, py);
+        }
+        lastX = px;
       }
-      else
-      {
-        mPath.lineTo(x, py);
-        mArea.lineTo(x, py);
-      }
-      lastX = x;
     }
     if (open)
       mArea.lineTo(lastX, baseY);
@@ -297,8 +322,8 @@ final class MotoChartView extends View
     float w = mPeak.measureText(label);
     // Kept inside the chart: flips left near the right edge, below near the top.
     float lx = x + dp(8) + w > right ? x - dp(8) - w : x + dp(8);
-    float ly = upper ? (py - dp(8) < top + dp(12) ? py + dp(18) : py - dp(8)) : (py + dp(18) > bottom ? py - dp(8)
-                                                                                                         : py + dp(18));
+    float ly = upper ? (py - dp(8) < top + dp(12) ? py + dp(18) : py - dp(8))
+                     : (py + dp(18) > bottom ? py - dp(8) : py + dp(18));
     canvas.drawText(label, lx, ly, mPeak);
   }
 

@@ -173,17 +173,17 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private TextView mUpdateAll;
   private TextView mStorage;
   private TextView mStorageMaps;
-  private TextView mStorageTrips;
-  private TextView mStorageMaintenance;
+  private TextView mStorageTripsMaint;
   private TextView mStorageVoices;
   private TextView mStorageCache;
   private TextView mStorageTotal;
-  @Nullable
-  private TextView mRideTripsSub;
-  @Nullable
-  private TextView mRideMaintenanceSub;
+  private View mSegMaps;
+  private View mSegVoices;
+  private View mSegTripsMaint;
+  private View mSegCache;
   private LinearLayout mBackupCard;
   private LinearLayout mBackupRows;
+  private TextView mBackupTotal;
   private TextView mClearBackup;
   @Nullable
   private MotoIslands mIsland;
@@ -265,7 +265,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
 
     LinearLayout body = new LinearLayout(this);
     body.setOrientation(LinearLayout.HORIZONTAL);
-    LinearLayout.LayoutParams railLp = new LinearLayout.LayoutParams(dp(98), ViewGroup.LayoutParams.MATCH_PARENT);
+    LinearLayout.LayoutParams railLp = new LinearLayout.LayoutParams(dp(118), ViewGroup.LayoutParams.MATCH_PARENT);
     railLp.topMargin = dp(4);
     body.addView(rail(), railLp);
     root.addView(body, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
@@ -331,16 +331,17 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     for (int i = 0; i < PAGE_COUNT; i++)
     {
       int index = i;
-      TextView item = text(titles[i].replace(' ', '\n'), 17, false, mColors.textDim);
+      TextView item = text(titles[i], 15, false, mColors.textDim);
       item.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-      item.setLineSpacing(0, 0.95f);
+      item.setSingleLine(true);
+      item.setEllipsize(TextUtils.TruncateAt.END);
       item.setGravity(Gravity.CENTER_VERTICAL);
-      item.setMinHeight(dp(40));
-      item.setPadding(dp(12), dp(3), dp(4), dp(3));
+      item.setMinHeight(dp(34));
+      item.setPadding(dp(12), dp(2), dp(6), dp(2));
       item.setOnClickListener(v -> showPage(index));
       mRailItems[i] = item;
       android.widget.FrameLayout slot = new android.widget.FrameLayout(this);
-      slot.addView(item, new android.widget.FrameLayout.LayoutParams(dp(84), ViewGroup.LayoutParams.WRAP_CONTENT));
+      slot.addView(item, new android.widget.FrameLayout.LayoutParams(dp(104), ViewGroup.LayoutParams.WRAP_CONTENT));
       if (i == PAGE_SETUP)
       {
         mSetupDot = new View(this);
@@ -350,6 +351,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         dot.setMargins(0, dp(8), dp(6), 0);
         slot.addView(mSetupDot, dot);
       }
+      if (!BuildConfig.MOTO_ROOTED && i == PAGE_RIDE)
+        slot.setVisibility(View.GONE);
       LinearLayout.LayoutParams lp =
           new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
       lp.bottomMargin = dp(1);
@@ -432,6 +435,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
 
   private void showPage(int index)
   {
+    if (!BuildConfig.MOTO_ROOTED && index == PAGE_RIDE)
+      index = PAGE_SETUP;
     mPage = index;
     for (int i = 0; i < PAGE_COUNT; i++)
     {
@@ -540,7 +545,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       }
     }
     renderSetup();
-    refreshRideSummary();
     if (BuildConfig.MOTO_ROOTED)
     {
       Boolean previousGranted = mRootGranted;
@@ -641,7 +645,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     return page;
   }
 
-  /// Ride page: ignition card / maintenance card left, road card right.
+  /// Ride page: ignition card left, road card right (rooted builds only).
   @NonNull
   private View ridePage()
   {
@@ -650,10 +654,9 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setPadding(0, dp(4), 0, dp(10));
     LinearLayout l = column();
-    l.addView(isRootedVersion ? ignitionCard() : maintenanceCard());
-
     if (isRootedVersion)
     {
+      l.addView(ignitionCard());
       /// info if actions is disabled because root is not granted
       TextView notGrantedInfo = text(MotoI18n.t("Root access required. Grant permission to enable disabled features."),
                                      14, false, mColors.warn);
@@ -723,12 +726,8 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       if (before >= 0 && "div".equals(list.getChildAt(before).getTag()))
         list.removeViewAt(before);
       row.setTag("cur");
-      row.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(14)));
-      row.setPadding(dp(8), 0, dp(8), 0);
-      LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) row.getLayoutParams();
-      lp.leftMargin = -dp(8);
-      lp.rightMargin = -dp(8);
-      row.setLayoutParams(lp);
+      row.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(12)));
+      row.setPadding(dp(12), dp(2), dp(12), dp(2));
     }
     return row;
   }
@@ -743,7 +742,10 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       return text(MotoI18n.t("In use"), 16, true, mColors.ok);
     if (installed)
       return button(MotoI18n.t("Use"), false, v -> use.run());
-    return button(MotoI18n.t("Download · ") + size, false, v -> download.run());
+    TextView btn = button(MotoI18n.t("Download · ") + size, false, v -> download.run());
+    btn.setTextSize(13);
+    btn.setPadding(dp(12), dp(8), dp(12), dp(8));
+    return btn;
   }
 
   private void confirmDelete(@NonNull View row, @NonNull String what, @NonNull Runnable delete)
@@ -863,14 +865,15 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     for (String[] l : MotoVoice.LANGUAGES)
     {
       boolean on = l[0].equals(current);
-      TextView t = text(l[1], 16, true, on ? mColors.onAccent : mColors.text);
+      TextView t = text(l[1], 14, true, on ? mColors.onAccent : mColors.text);
       t.setGravity(Gravity.CENTER);
+      t.setPadding(dp(12), 0, dp(12), 0);
       t.setBackground(on ? MotoColors.rounded(mColors.accent, dp(12)) : null);
       t.setOnClickListener(v -> {
         MotoVoice.setLanguage(this, l[0]);
         renderVoiceCommands();
       });
-      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(104), dp(40));
+      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
       lp.leftMargin = row.getChildCount() > 0 ? dp(4) : 0;
       row.addView(t, lp);
     }
@@ -981,27 +984,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
                            : MotoI18n.t("Always ") + MotoI18n.t(current.equals("dark") ? "Dark" : "Light"));
   }
 
-  private void renderMaintenanceRow(LinearLayout card)
-  {
-    View row = addSetupRow(
-        card, MotoI18n.t("Maintenance"), " ", mColors.textDim,
-        button(MotoI18n.t("Open"), false, v -> startActivity(new Intent(this, MotoMaintenanceActivity.class))));
-    mRideMaintenanceSub = (TextView) ((ViewGroup) ((ViewGroup) row).getChildAt(0)).getChildAt(1);
-    refreshRideSummary();
-  }
-
-  @NonNull
-  private View maintenanceCard()
-  {
-    LinearLayout card = bareCard();
-
-    card.addView(caption(MotoI18n.t("Maintenance")));
-
-    renderMaintenanceRow(card);
-
-    return card;
-  }
-
   @NonNull
   private View ignitionCard()
   {
@@ -1064,44 +1046,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
       });
     }
 
-    View tripsRow =
-        addSetupRow(card, MotoI18n.t("Trips this week"), " ", mColors.textDim,
-                    button(MotoI18n.t("Open"), false, v -> startActivity(new Intent(this, MotoTripsActivity.class))));
-    mRideTripsSub = (TextView) ((ViewGroup) ((ViewGroup) tripsRow).getChildAt(0)).getChildAt(1);
-    refreshRideSummary();
-
-    if (isRootedApp)
-      renderMaintenanceRow(card);
-
     return card;
-  }
-
-  private void refreshRideSummary()
-  {
-    if (mRideTripsSub != null)
-    {
-      double meters = 0;
-      long from = MotoTripsActivity.startOfWeek();
-      for (MotoTrips.Trip t : MotoTrips.get(this).load())
-        if (t.start >= from)
-          meters += t.meters;
-      mRideTripsSub.setText(MotoTripsActivity.km(meters) + MotoI18n.t(" · auto recorded"));
-    }
-    if (mRideMaintenanceSub != null)
-    {
-      MotoMaintenanceLog.OilInfo oil = MotoMaintenanceLog.cachedOilInfo(this);
-      int oilColor = switch (oil.kind)
-      {
-        case OVERDUE -> mColors.bad;
-        case DUE_SOON -> mColors.warn;
-        default -> mColors.textDim;
-      };
-      String oilSub = oil.kind == MotoMaintenanceLog.OilKind.NONE ? MotoI18n.t("Oil & fuel log · no oil logged yet")
-                                                                  : MotoMaintenanceLog.oilLine(oil);
-      mRideMaintenanceSub.setText(oilSub);
-      mRideMaintenanceSub.setTextColor(oilColor);
-      mRideMaintenanceSub.setMaxLines(oilColor == mColors.warn ? 2 : 1);
-    }
   }
 
   @NonNull
@@ -1204,21 +1149,60 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private LinearLayout storageCard()
   {
     LinearLayout card = bareCard();
-    card.addView(caption(MotoI18n.t("Storage")));
-    mStorageMaps = storageRow(card, MotoI18n.t("Maps"), false);
-    mStorageTrips = storageRow(card, MotoI18n.t("Trips"), false);
-    mStorageMaintenance = storageRow(card, MotoI18n.t("Maintenance"), false);
-    mStorageVoices = storageRow(card, MotoI18n.t("Voices"), false);
-    mStorageCache = storageRow(card, MotoI18n.t("Cache"), false);
-    mStorageTotal = storageRow(card, MotoI18n.t("Total"), true);
+
+    LinearLayout head = new LinearLayout(this);
+    head.setOrientation(LinearLayout.HORIZONTAL);
+    head.setGravity(Gravity.CENTER_VERTICAL);
+    TextView cap = caption(MotoI18n.t("Storage"));
+    cap.setPadding(0, 0, 0, 0);
+    head.addView(cap, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    mStorageTotal = text("…", 18, true, mColors.text);
+    head.addView(mStorageTotal);
+    card.addView(head);
+
+    LinearLayout bar = new LinearLayout(this);
+    bar.setOrientation(LinearLayout.HORIZONTAL);
+    bar.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(4)));
+    bar.setClipToOutline(true);
+    LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(MATCH, dp(8));
+    barLp.setMargins(0, dp(10), 0, dp(10));
+    mSegMaps = segmentView(mColors.accent);
+    mSegVoices = segmentView(0xFF3DDC84);
+    mSegTripsMaint = segmentView(mColors.warn);
+    mSegCache = segmentView(0xFF64748B);
+    bar.addView(mSegMaps, new LinearLayout.LayoutParams(0, MATCH, 1f));
+    bar.addView(mSegVoices, new LinearLayout.LayoutParams(0, MATCH, 0f));
+    bar.addView(mSegTripsMaint, new LinearLayout.LayoutParams(0, MATCH, 0f));
+    bar.addView(mSegCache, new LinearLayout.LayoutParams(0, MATCH, 0f));
+    card.addView(bar, barLp);
+
+    LinearLayout row1 = new LinearLayout(this);
+    row1.setOrientation(LinearLayout.HORIZONTAL);
+    mStorageMaps = metricTile(row1, MotoI18n.t("Maps"), mColors.accent, false);
+    mStorageVoices = metricTile(row1, MotoI18n.t("Voices"), 0xFF3DDC84, true);
+    card.addView(row1);
+
+    LinearLayout row2 = new LinearLayout(this);
+    row2.setOrientation(LinearLayout.HORIZONTAL);
+    LinearLayout.LayoutParams r2Lp = new LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT);
+    r2Lp.topMargin = dp(8);
+    mStorageTripsMaint = metricTile(row2, MotoI18n.t("Trips & logs"), mColors.warn, false);
+    mStorageCache = metricTile(row2, MotoI18n.t("Temp cache"), 0xFF64748B, true);
+    card.addView(row2, r2Lp);
+
+    LinearLayout actions = new LinearLayout(this);
+    actions.setOrientation(LinearLayout.HORIZONTAL);
+    LinearLayout.LayoutParams actLp = new LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT);
+    actLp.topMargin = dp(10);
     TextView clear = button(MotoI18n.t("Clear cache"), false, v -> confirmClearCache());
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
-    lp.topMargin = dp(8);
-    card.addView(clear, lp);
-    TextView clearLog = button(MotoI18n.t("Clear maintenance log"), false, v -> confirmClearMaintenance());
-    LinearLayout.LayoutParams clearLogLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
-    clearLogLp.topMargin = dp(8);
-    card.addView(clearLog, clearLogLp);
+    TextView clearLog = button(MotoI18n.t("Clear log"), false, v -> confirmClearMaintenance());
+    LinearLayout.LayoutParams b1Lp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+    b1Lp.rightMargin = dp(4);
+    LinearLayout.LayoutParams b2Lp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+    b2Lp.leftMargin = dp(4);
+    actions.addView(clear, b1Lp);
+    actions.addView(clearLog, b2Lp);
+    card.addView(actions, actLp);
     return card;
   }
 
@@ -1226,23 +1210,71 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   private LinearLayout backupCard()
   {
     mBackupCard = bareCard();
-    mBackupCard.addView(caption(MotoI18n.t("Backup")));
+    LinearLayout head = new LinearLayout(this);
+    head.setOrientation(LinearLayout.HORIZONTAL);
+    head.setGravity(Gravity.CENTER_VERTICAL);
+    TextView cap = caption(MotoI18n.t("Backup"));
+    cap.setPadding(0, 0, 0, 0);
+    head.addView(cap, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+    mBackupTotal = text("", 14, true, mColors.text);
+    mBackupTotal.setPadding(0, 0, dp(8), 0);
+    head.addView(mBackupTotal);
+    mClearBackup = button(MotoI18n.t("Clear backup"), false, v -> confirmClearBackup());
+    mClearBackup.setTextSize(13);
+    mClearBackup.setPadding(dp(12), 0, dp(12), 0);
+    head.addView(mClearBackup, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(30)));
+    LinearLayout.LayoutParams headLp = new LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT);
+    headLp.bottomMargin = dp(10);
+    mBackupCard.addView(head, headLp);
+
     mBackupRows = column();
     mBackupCard.addView(mBackupRows);
-    mClearBackup = button(MotoI18n.t("Clear backup"), false, v -> confirmClearBackup());
-    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
-    lp.topMargin = dp(8);
-    mBackupCard.addView(mClearBackup, lp);
     mBackupCard.setVisibility(View.GONE);
     return mBackupCard;
   }
 
   @NonNull
-  private TextView storageRow(@NonNull LinearLayout card, @NonNull String title, boolean bold)
+  private View segmentView(int color)
   {
-    TextView v = text("…", 16, bold, bold ? mColors.text : mColors.textDim);
-    addSetupRow(card, title, "", mColors.textDim, v);
+    View v = new View(this);
+    v.setBackgroundColor(color);
     return v;
+  }
+
+  @NonNull
+  private TextView metricTile(@NonNull LinearLayout row, @NonNull String label, int dotColor, boolean rightCol)
+  {
+    LinearLayout tile = new LinearLayout(this);
+    tile.setOrientation(LinearLayout.VERTICAL);
+    tile.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(10)));
+    tile.setPadding(dp(10), dp(7), dp(10), dp(7));
+
+    LinearLayout top = new LinearLayout(this);
+    top.setOrientation(LinearLayout.HORIZONTAL);
+    top.setGravity(Gravity.CENTER_VERTICAL);
+    View dot = new View(this);
+    dot.setBackground(MotoColors.oval(dotColor));
+    LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(8), dp(8));
+    dotLp.rightMargin = dp(6);
+    top.addView(dot, dotLp);
+    TextView lbl = text(label, 11, false, mColors.textDim);
+    lbl.setSingleLine(true);
+    lbl.setEllipsize(TextUtils.TruncateAt.END);
+    top.addView(lbl);
+    tile.addView(top);
+
+    TextView val = text("…", 15, true, mColors.text);
+    val.setSingleLine(true);
+    val.setPadding(0, dp(2), 0, 0);
+    tile.addView(val);
+
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    if (rightCol)
+      lp.leftMargin = dp(4);
+    else
+      lp.rightMargin = dp(4);
+    row.addView(tile, lp);
+    return val;
   }
 
   private void refreshStorage()
@@ -1254,12 +1286,18 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
   {
     if (isFinishing() || isDestroyed() || mStorageMaps == null)
       return;
+    long tripsMaint = s.trips + s.maintenance;
     mStorageMaps.setText(MotoStorage.format(s.maps));
-    mStorageTrips.setText(MotoStorage.format(s.trips));
-    mStorageMaintenance.setText(MotoStorage.format(s.maintenance));
     mStorageVoices.setText(MotoStorage.format(s.voices));
+    mStorageTripsMaint.setText(MotoStorage.format(tripsMaint));
     mStorageCache.setText(MotoStorage.format(s.cache));
     mStorageTotal.setText(MotoStorage.format(s.total));
+
+    long sum = s.maps + s.voices + tripsMaint + s.cache;
+    setSegWeight(mSegMaps, segWeight(s.maps, sum, true));
+    setSegWeight(mSegVoices, segWeight(s.voices, sum, false));
+    setSegWeight(mSegTripsMaint, segWeight(tripsMaint, sum, false));
+    setSegWeight(mSegCache, segWeight(s.cache, sum, false));
 
     mBackupCard.setVisibility(s.backupVisible ? View.VISIBLE : View.GONE);
     if (!s.backupVisible)
@@ -1267,18 +1305,75 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     mBackupRows.removeAllViews();
     if (s.backupEntries.isEmpty())
     {
-      mBackupRows.addView(text(MotoI18n.t("No backup data"), 16, false, mColors.text));
+      mBackupTotal.setText("");
+      mBackupRows.addView(text(MotoI18n.t("No backup data"), 14, false, mColors.textDim));
       mClearBackup.setVisibility(View.GONE);
       return;
     }
+    mBackupTotal.setText(MotoStorage.format(s.backupTotal));
+    LinearLayout pair = null;
     for (Map.Entry<String, Long> e : s.backupEntries.entrySet())
     {
-      TextView v = text(MotoStorage.format(e.getValue()), 16, false, mColors.textDim);
-      addSetupRow(mBackupRows, backupLabel(e.getKey()), "", mColors.textDim, v);
+      if (pair == null)
+      {
+        pair = new LinearLayout(this);
+        pair.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(MATCH, ViewGroup.LayoutParams.WRAP_CONTENT);
+        if (mBackupRows.getChildCount() > 0)
+          rLp.topMargin = dp(6);
+        mBackupRows.addView(pair, rLp);
+        addBackupCell(pair, backupLabel(e.getKey()), MotoStorage.format(e.getValue()), false);
+      }
+      else
+      {
+        addBackupCell(pair, backupLabel(e.getKey()), MotoStorage.format(e.getValue()), true);
+        pair = null;
+      }
     }
-    TextView total = text(MotoStorage.format(s.backupTotal), 16, true, mColors.text);
-    addSetupRow(mBackupRows, MotoI18n.t("Total"), "", mColors.textDim, total);
+    if (pair != null)
+    {
+      LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(0, 1, 1f);
+      spLp.leftMargin = dp(4);
+      pair.addView(new View(this), spLp);
+    }
     mClearBackup.setVisibility(View.VISIBLE);
+  }
+
+  private static float segWeight(long bytes, long sum, boolean fallback)
+  {
+    if (sum <= 0)
+      return fallback ? 1f : 0f;
+    if (bytes <= 0)
+      return 0f;
+    return Math.max(0.03f, (float) bytes / sum);
+  }
+
+  private void setSegWeight(@NonNull View seg, float weight)
+  {
+    LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) seg.getLayoutParams();
+    lp.weight = weight;
+    seg.setLayoutParams(lp);
+  }
+
+  private void addBackupCell(@NonNull LinearLayout row, @NonNull String label, @NonNull String value, boolean rightCol)
+  {
+    LinearLayout cell = new LinearLayout(this);
+    cell.setOrientation(LinearLayout.VERTICAL);
+    cell.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(10)));
+    cell.setPadding(dp(10), dp(6), dp(10), dp(6));
+    TextView lbl = text(label, 12, false, mColors.textDim);
+    lbl.setSingleLine(true);
+    lbl.setEllipsize(TextUtils.TruncateAt.END);
+    cell.addView(lbl);
+    TextView val = text(value, 14, true, mColors.text);
+    val.setSingleLine(true);
+    cell.addView(val);
+    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+    if (rightCol)
+      lp.leftMargin = dp(4);
+    else
+      lp.rightMargin = dp(4);
+    row.addView(cell, lp);
   }
 
   @NonNull
@@ -1315,7 +1410,6 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
           MotoI18n.t("Clear maintenance log"), () -> MotoStorage.clearMaintenance(this, () -> {
             Toast.makeText(this, MotoI18n.t("Maintenance log cleared"), Toast.LENGTH_SHORT).show();
             refreshStorage();
-            refreshRideSummary();
           }));
   }
 
@@ -1824,7 +1918,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     {
       boolean linked = link.isLinked();
       boolean mismatch = link.isVersionMismatch();
-      l.addView(caption(MotoI18n.t("In use")));
+      l.addView(caption(MotoI18n.t(linked ? "In use" : "Paired")));
       String app = used.app.isEmpty() ? "" : " · LINK " + used.app;
       int battery = link.getPhoneBattery();
       String state = mismatch          ? MotoI18n.t("Update needed")
@@ -1848,14 +1942,19 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
         why.setPadding(0, 0, 0, dp(6));
         l.addView(why);
       }
-      TextView find = button(MotoI18n.t("Find phone"), true, v -> {
+      boolean canFind = linked && !mismatch;
+      TextView find = button(MotoI18n.t("Find phone"), canFind, v -> {
         if (link.setFindPhone(true))
           startActivity(new Intent(this, app.organicmaps.MwmActivity.class)
                             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         else
           Toast.makeText(this, MotoI18n.t("Connect your phone first"), Toast.LENGTH_SHORT).show();
       });
-      find.setAlpha(linked && !mismatch ? 1f : 0.4f);
+      if (!canFind)
+      {
+        find.setTextColor(mColors.textDim);
+        find.setAlpha(0.55f);
+      }
       LinearLayout buttons = new LinearLayout(this);
       buttons.setPadding(0, dp(2), 0, dp(10));
       LinearLayout.LayoutParams wide = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -2065,25 +2164,21 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     if (mNeededCard == null)
       return;
     java.util.List<MotoSetup.Item> items = MotoSetup.items(this);
-    int needed = 0;
+    int total = items.size();
     int done = 0;
     for (MotoSetup.Item item : items)
-      if (item.required)
-      {
-        needed++;
-        if (MotoSetup.isDone(this, item))
-          done++;
-      }
-    mSetupDot.setVisibility(done < needed ? View.VISIBLE : View.GONE);
+      if (MotoSetup.isDone(this, item))
+        done++;
+    mSetupDot.setVisibility(MotoSetup.missingRequired(this) > 0 ? View.VISIBLE : View.GONE);
 
     mNeededCard.removeAllViews();
-    mNeededCard.addView(caption(MotoI18n.t("Needed · ") + done + MotoI18n.t(" of ") + needed + MotoI18n.t(" done")));
+    mNeededCard.addView(caption(MotoI18n.t("Needed · ") + done + MotoI18n.t(" of ") + total + MotoI18n.t(" done")));
     LinearLayout bar = new LinearLayout(this);
     bar.setBackground(MotoColors.rounded(mColors.surfaceHigh, dp(3)));
     View fill = new View(this);
     fill.setBackground(MotoColors.rounded(mColors.accent, dp(3)));
     bar.addView(fill, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, done));
-    bar.addView(new View(this), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, needed - done));
+    bar.addView(new View(this), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, total - done));
     LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(6));
     barLp.topMargin = dp(6);
     mNeededCard.addView(bar, barLp);
@@ -2229,7 +2324,7 @@ public final class MotoSettingsActivity extends AppCompatActivity implements Mot
     LinearLayout row = new LinearLayout(this);
     row.setOrientation(LinearLayout.HORIZONTAL);
     row.setGravity(Gravity.CENTER_VERTICAL);
-    row.setMinimumHeight(dp(64));
+    row.setMinimumHeight(dp(52));
     row.setTag("row");
     LinearLayout texts = column();
     TextView t = text(title, 18, true, mColors.text);

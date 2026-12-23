@@ -71,8 +71,8 @@ final class MotoSpeedCard extends LinearLayout
     unitRow.setPadding(0, dp(3), 0, 0);
     unitRow.addView(unit);
     mRecDot = new View(context);
-    mRecDot.setBackground(MotoColors.oval(0xFFCECECE));
-    mRecDot.setVisibility(VISIBLE);
+    mRecDot.setBackground(MotoColors.oval(0xFF3DDC84));
+    mRecDot.setVisibility(GONE);
     LayoutParams dotLp = new LayoutParams(dp(6), dp(6));
     dotLp.leftMargin = dp(5);
     unitRow.addView(mRecDot, dotLp);
@@ -144,7 +144,7 @@ final class MotoSpeedCard extends LinearLayout
     if (recording == mRecording)
       return;
     mRecording = recording;
-    mRecDot.setBackground(MotoColors.oval(recording ? 0xFF3DDC84 : 0xFFCECECE));
+    mRecDot.setVisibility(recording ? VISIBLE : GONE);
   }
 
   void setOnSpeedClickListener(@Nullable Runnable onClick)
