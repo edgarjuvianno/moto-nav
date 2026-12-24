@@ -1,3 +1,7 @@
+> [!IMPORTANT]
+> **RYDNEX has moved to a standalone engine (v3.0+)!**
+> Active development, new releases, and regional offline map packs now live at **[edgarjuvianno/rydnex](https://github.com/edgarjuvianno/rydnex)**.
+
 <h1 align="center">RYDNEX</h1>
 
 <p align="center">An offline motorcycle head unit for Android, built on <a href="https://organicmaps.app">Organic Maps</a>.</p>
@@ -23,6 +27,7 @@ RYDNEX turns a spare Android phone into a dashboard for your motorcycle. It runs
 ## Features
 
 **Navigation**
+
 - Offline maps and turn-by-turn routing from Organic Maps (OpenStreetMap data)
 - Built-in offline voice guidance (Piper voices) that starts by itself when navigation starts
 - Thicker, high-contrast route line, auto-recenter and a driving layout
@@ -30,17 +35,20 @@ RYDNEX turns a spare Android phone into a dashboard for your motorcycle. It runs
 - Offline maps update automatically over Wi-Fi when you're not riding
 
 **Trip planner**
+
 - Plan trips with several stops, save them and start them later from the home screen
 - Import GPX routes and tracks (Kurviger, Calimoto, Google My Maps and others, up to 5 MB) and review them before saving
 - Tracks without stops get silent via points, so RYDNEX follows the track's roads
 - If a trip starts far from you, Join route takes you to its nearest point
 
 **Voice commands**
+
 - Offline English speech recognition (Whisper Tiny or Base, English or multilingual), with no cloud service involved
 - Works from the mic button or an intercom double tap, using the helmet microphone over Bluetooth
 - Examples: "navigate to Garut", "find a gas station", "next song", "pause music", "open Musicolet"
 
 **Dashboard**
+
 - Bottom bar with clock, date, phone battery and an app dock
 - Weather card with a rain warning, and a music card that also shows notifications
 - Light, dark or automatic theme that follows the light sensor, or sunrise and sunset when the sensor doesn't work
@@ -52,6 +60,7 @@ RYDNEX turns a spare Android phone into a dashboard for your motorcycle. It runs
 - Settings → Storage shows a compact disk-usage breakdown for Maps, Voices, Trips & logs, Temp cache and Backup, with `Clear cache`, `Clear log` and `Clear backup` actions
 
 **Phone link (RYDNEX LINK)**
+
 - A companion app for your main phone links to the head unit over encrypted Bluetooth
 - Notifications from the apps you pick, with their icons, and incoming call banners (WhatsApp calls too)
 - Weather with a 12-hour rain chart and rain warnings
@@ -63,12 +72,14 @@ RYDNEX turns a spare Android phone into a dashboard for your motorcycle. It runs
 - Every feature is opt-in: the app asks only for what you switch on
 
 **Ignition automation (root)**
+
 - Charger plugged in: the screen wakes, location turns on and airplane mode turns off, and your position comes back on the map by itself
 - Charger unplugged: the screen turns off, then location turns off and airplane mode turns on after 15 seconds; Bluetooth turns off at the same time if nothing is connected, or 2 minutes later if a device stays connected
 - Optionally powers off after 48 hours unplugged, for phones that boot by themselves on charger
 - When the screen turns off, RYDNEX comes back to the front, so the map is always the first thing you see
 
 **In-app updates**
+
 - Settings → About → Check again checks the latest GitHub release, then downloads and installs it
 - On Wi-Fi it also checks every few hours and shows a banner when a new version is out
 
@@ -137,6 +148,7 @@ ext {
 Without that file, release builds are signed with the debug key and can't update an installed release.
 
 Useful Gradle properties:
+
 - `-PmotoVersion=1.3.0` sets the version shown in the app and compared during update checks. The default lives in `android/app/build.gradle`.
 - `-PmotoUpdateApi=<url>` points the update check at a different release API, which is handy for testing.
 
@@ -161,6 +173,7 @@ RYDNEX-specific code lives in `android/app/src/main/java/app/organicmaps/moto/`.
 The source code is licensed under the Apache License 2.0, the same as Organic Maps. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
 The APK also bundles third-party components under their own licenses, including:
+
 - [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and ONNX Runtime (Apache 2.0, MIT)
 - [espeak-ng](https://github.com/espeak-ng/espeak-ng), used for voice guidance (GPL-3.0)
 
